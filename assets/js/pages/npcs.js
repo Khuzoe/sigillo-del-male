@@ -599,6 +599,8 @@ function parseYamlLite(yamlText) {
 
         async function loadNpcRecencyData(base_path) {
             try {
+                const campaign = await window.CriptaApp?.campaigns?.ready?.();
+                if (!(campaign?.hasNpcRecency ?? window.CriptaApp.campaigns.isDefault())) return { byId: {} };
                 const payload = typeof window.CriptaApp?.data?.json === 'function'
                     ? await window.CriptaApp.data.json('npc-recency.json')
                     : await window.CriptaApp.fetchJson(window.CriptaApp?.urls?.data?.('npc-recency.json') || base_path + 'data/npc-recency.json', { clone: true });
@@ -1379,7 +1381,7 @@ function parseYamlLite(yamlText) {
                     ? `<span class="npc-sync-badge is-pending"><i class="fas fa-clock"></i>${Number(sync.pending)} in attesa</span>`
                     : '';
             const avatarMarkup = avatarImage
-                ? `<img src="${resolveNpcImageUrl(npc, avatarImage, base_path)}" data-original-src="${resolveNpcImageUrl(npc, avatarImage, base_path)}" data-fallback-src="${resolveNpcImageUrl(npc, avatarFallback, base_path)}" data-media-dedicated="${hasDedicatedIdle ? 'true' : 'false'}" alt="${escapeNpcAttribute(npc.name)}" class="npc-img-pop img-main" loading="eager" decoding="async" fetchpriority="auto" style="${buildImageStyle('avatar', npc.images.idleAdjust || npc.images.avatarAdjust, npc.images.hoverAdjust)}"><img src="${resolveNpcImageUrl(npc, hoverImage, base_path)}" data-original-src="${resolveNpcImageUrl(npc, hoverImage, base_path)}" data-fallback-src="${resolveNpcImageUrl(npc, hoverFallback, base_path)}" data-media-dedicated="${hasDedicatedHover ? 'true' : 'false'}" alt="${escapeNpcAttribute(npc.name)} Reveal" class="npc-img-pop img-hover" loading="lazy" decoding="async" fetchpriority="low" style="${buildImageStyle('hover', npc.images.hoverAdjust, npc.images.idleAdjust || npc.images.avatarAdjust)}">`
+                ? `<img src="${resolveNpcImageUrl(npc, avatarImage, base_path)}" data-original-src="${resolveNpcImageUrl(npc, avatarImage, base_path)}" data-fallback-src="${resolveNpcImageUrl(npc, avatarFallback, base_path)}" data-media-dedicated="${hasDedicatedIdle ? 'true' : 'false'}" alt="${escapeNpcAttribute(npc.name)}" class="npc-img-pop img-main" loading="lazy" decoding="async" fetchpriority="auto" style="${buildImageStyle('avatar', npc.images.idleAdjust || npc.images.avatarAdjust, npc.images.hoverAdjust)}"><img src="${resolveNpcImageUrl(npc, hoverImage, base_path)}" data-original-src="${resolveNpcImageUrl(npc, hoverImage, base_path)}" data-fallback-src="${resolveNpcImageUrl(npc, hoverFallback, base_path)}" data-media-dedicated="${hasDedicatedHover ? 'true' : 'false'}" alt="${escapeNpcAttribute(npc.name)} Reveal" class="npc-img-pop img-hover" loading="lazy" decoding="async" fetchpriority="low" style="${buildImageStyle('hover', npc.images.hoverAdjust, npc.images.idleAdjust || npc.images.avatarAdjust)}">`
                 : '<span class="npc-avatar-placeholder"><i class="fas fa-hourglass-half"></i></span>';
 
             card.innerHTML = `

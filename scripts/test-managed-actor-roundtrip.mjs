@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { CalendarStoreBase } from "../workers/main-worker/src/calendar-store.js";
+import { ActorCardGeneration } from "../workers/main-worker/src/actor-card.js";
 
 const copy = value => value === undefined ? undefined : structuredClone(value);
 const get = (value, path) => path.split(".").reduce((entry, key) => entry?.[key], value);
@@ -67,6 +68,14 @@ actor.overrides = { system: { abilities: { str: { value: 24 } } } };
 equal((await moduleApi.applyManagedActorDocumentUpdate(actor, { patches: [{ path: "system.abilities.str.value", baseValue: 24, value: 26 }] })).status, "failed", "effect-modified scores cannot accidentally receive the displayed value as their base");
 equal(actor.system.abilities.str.value, 24, "an active-effect guard leaves the base stat untouched");
 delete actor.overrides;
+const incomingPath = "flags.khuzoe-automations.midiRollConfig.incomingAttackLowChance";
+const damageChancePath = "flags.khuzoe-automations.midiRollConfig.incomingDamageLowChance";
+for (const [baseValue, value] of [[null, 0], [0, 37.5], [37.5, null]]) {
+    equal((await moduleApi.applyManagedActorDocumentUpdate(actor, {patches:[{path:incomingPath,baseValue,value}]})).status, "applied", "incoming chance saved");
+    equal(get(actor,incomingPath), value, "incoming chance reads back exactly");
+    equal((await moduleApi.applyManagedActorDocumentUpdate(actor, {patches:[{path:damageChancePath,baseValue,value}]})).status, "applied", "incoming damage chance saved");
+    equal(get(actor,damageChancePath),value,"incoming damage chance reads back exactly");
+}
 
 // Exercise reconciliation/ACK ordering with the real queue runner and a network double.
 const pullSandbox = { ...foundrySandbox, canPushToWorker: () => true, canPullFromWorker: () => true };
@@ -89,8 +98,8 @@ check(deferred.events[0].forceContentSync === true, "successful local changes fo
 equal((await pullSandbox.runPull(true)).acks, [{ id: "one", status: "applied" }], "ACK follows a confirmed snapshot publication");
 
 const workerSource = await readFile(new URL("../workers/main-worker/src/index.js", import.meta.url), "utf8");
-const workerSandbox = { console, Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder, structuredClone, crypto: globalThis.crypto, atob, btoa, setTimeout, clearTimeout, CalendarStoreBase };
-vm.runInNewContext(workerSource.replace(/^import .*;\r?\n/gm, "").replace(/^export \{.*;\r?\n/gm, "").replace(/^export class /gm, "class ").replace("export default {", "const worker = {") + `
+const workerSandbox = { console, Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder, structuredClone, crypto: globalThis.crypto, atob, btoa, setTimeout, clearTimeout, CalendarStoreBase, ActorCardGeneration };
+vm.runInNewContext(workerSource.replace(/^import [^;]*;\r?\n/gm, "").replace(/^export \{.*;\r?\n/gm, "").replace(/^export class /gm, "class ").replace("export default {", "const worker = {") + `
     authorizeManagedActorStatsWrite = async () => ({source: "site", isEditor: true, user: {id: "test-editor"}});
     globalThis.workerTest = { handleManagedActorCommandEnqueue, handleManagedActorCommandAck, handleManagedActorCommandList, managedActorDocumentKey, managedActorCommandQueueKey, managedActorCommandIsSatisfied, mergeManagedPendingPatch };
 `, workerSandbox);

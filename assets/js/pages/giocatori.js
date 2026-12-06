@@ -292,14 +292,14 @@ window.CriptaApp.onPageReady("giocatori", async function() {
             return {
                 ...metadata,
                 id,
-                name: actor?.name || metadata.name || id,
+                name: (metadata.directoryConfigured && metadata.name) || actor?.name || metadata.name || id,
                 role: actor?.profile?.role || metadata.role || "Protagonista",
                 description: metadata.description || "",
                 hidden: metadata.hidden === true,
-                isActive: lifecycle !== "archived" && metadata.isActive !== false,
+                isActive: lifecycle !== "archived" && actor.rosterActive !== false && metadata.isActive !== false,
                 _managedActor: actor
             };
-        });
+        }).concat(legacyPlayers.filter(player => player.standalonePlayer && !managedByCharacterId.has(player.id)));
     }
 
     function applyManagedPlayerFrameCircles(root, players) {

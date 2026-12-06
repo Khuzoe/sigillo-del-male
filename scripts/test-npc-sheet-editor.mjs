@@ -15,6 +15,20 @@ const original={_id:id,name:'Custode',type:'npc',ownership:{default:0,gm:3},_sta
  flags:{'khuzoe-automations':{midiRollConfig:{version:1,activities:{}}},other:{keep:'unknown'}},
  items:[{_id:itemId,name:'Morso',type:'feat',system:{description:{value:'Testo'},activities:{[activityId]:{_id:activityId,type:'attack',attack:{bonus:'4'},damage:{parts:[{number:2,denomination:6,types:['necrotic'],bonus:''}]},unknown:{keep:7}}}},effects:[],flags:{other:{keep:1}}}],effects:[{_id:'Effect1234567890',name:'Protetto',type:'base',system:{changes:[{key:'system.attributes.ac.bonus',mode:2,value:'1'}]},duration:{value:1,units:'rounds'},disabled:false,statuses:[]}]};
 const permissions={isAdmin:false,sharedRuntime:true},target={type:'Actor',id};
+const incomingPath = 'flags.khuzoe-automations.midiRollConfig.incomingAttackLowChance';
+const damageChancePath = 'flags.khuzoe-automations.midiRollConfig.incomingDamageLowChance';
+for (const value of [0, 37.5, 100, null]) {
+ const draft = clone(original); model.nativeSet(draft,incomingPath,value);
+ const changes = model.nativeDiff(original,draft,'Actor',{isAdmin:true});
+ const saved = model.nativeValidateChanges(original,target,changes,{isAdmin:true});
+ eq(model.nativeGet(saved,incomingPath),value,'Admin can set and clear the incoming chance');
+ ok(!JSON.stringify(model.nativeEntityData(saved,'Actor',permissions)).includes('incomingAttackLowChance'),'DM cannot read the incoming chance');
+ assert.throws(()=>model.nativeValidateChanges(original,target,changes,permissions));checks++;
+}
+for(const value of [-1,101,'75',false]) {
+ assert.throws(()=>model.nativeValidateChanges(original,target,[{path:incomingPath,op:'set',value,baseExists:false}],{isAdmin:true}));checks++;
+ assert.throws(()=>model.nativeValidateChanges(original,target,[{path:damageChancePath,op:'set',value,baseExists:false}],{isAdmin:true}));checks++;
+}
 const actorData=model.nativeEntityData(original,'Actor',permissions),next=clone(actorData);next.system.attributes.hp.value=40;
 const patches=model.nativeDiff(actorData,next,'Actor',permissions);
 eq(patches,[{path:'system.attributes.hp.value',op:'set',baseExists:true,baseValue:20,value:40}],'Only changed leaf is sent');
@@ -68,6 +82,19 @@ class FakeDocument {
 }
 const actor=new FakeDocument(original),services={read:(doc,path)=>model.nativeGet(doc.source,path),applyItem:async command=>{const doc=actor.items.get(command.target.itemId);for(const patch of command.patches)await doc.update({[patch.path]:patch.value});return{status:'applied',actor};}};
 const command={nativeEditorVersion:1,target,patches,nativePermissions:permissions};
+const freshTarget = clone(original); delete freshTarget.flags['khuzoe-automations'];
+const defender = new FakeDocument(freshTarget);
+const damageSetting = {path:damageChancePath,op:'set',value:62.5,baseExists:false};
+eq((await applyNpcNativeEditor(defender,{...command,patches:[damageSetting]},services)).status,'failed','DM cannot change incoming damage');
+eq((await applyNpcNativeEditor(defender,{...command,patches:[damageSetting],nativePermissions:{isAdmin:true}},services)).status,'applied','Incoming damage saved independently');
+for (const value of [0, 37.5, 100, null]) {
+ const draft = clone(defender.source); model.nativeSet(draft,incomingPath,value);
+ const changes = model.nativeDiff(defender.source,draft,'Actor',{isAdmin:true});
+ const result = await applyNpcNativeEditor(defender,{...command,patches:changes,nativePermissions:{isAdmin:true}},services);
+ eq(result.status,'applied','Wiki Sync accepts the incoming rule on an Actor');
+ eq(model.nativeGet(defender.source,incomingPath),value,'Persisted incoming chance survives readback');
+ eq(model.nativeGet(defender.source,damageChancePath),62.5,'Attack edits retain the independent damage chance');
+}
 eq((await applyNpcNativeEditor(actor,command,services)).status,'applied');eq(actor.source.system.attributes.hp.value,40);eq(actor.source.flags,original.flags);
 eq((await applyNpcNativeEditor(actor,command,services)).status,'applied');eq(actor.writes,1,'Retry does not write twice');
 const stale={...command,patches:[{...patches[0],value:50}]};eq((await applyNpcNativeEditor(actor,stale,services)).status,'conflict');eq(actor.writes,1);
@@ -95,7 +122,12 @@ try{
  const body={version:1,requestId:crypto.randomUUID(),changes:[{target,patches}]};const posted=await call('dm',body);eq(posted.status,202,JSON.stringify(posted.body));eq(posted.body.commands[0].nativeEditorVersion,1);
  const repeated=await call('dm',body);eq(repeated.body.commands[0].id,posted.body.commands[0].id,'HTTP retry keeps same command');
  eq((await call('dm',{...body,requestId:crypto.randomUUID()})).body.code,'NPC_EDITOR_PENDING');
- const itemBody={version:1,requestId:crypto.randomUUID(),changes:[{target:{type:'Item',id:itemId},patches:model.nativeDiff(model.nativeEntityData(original.items[0],'Item',permissions),itemNext,'Item',permissions)}]};eq((await call('owner',itemBody)).status,202,'Companion owner may edit activities');
+ const legendaryPatch={path:model.LEGENDARY_USE_PATH,op:'set',baseExists:false,value:{activityId,cost:2}};
+ const legendaryBody={version:1,requestId:crypto.randomUUID(),changes:[{target:{type:'Item',id:itemId},patches:[legendaryPatch]}]};
+ eq((await call('dm',legendaryBody)).status,400,'Older receivers reject the new field before queueing');
+ snapshot.snapshot.versions.legendaryUse=1;await db.prepare('UPDATE managed_actor_documents SET payload=?,revision=revision+1 WHERE campaign_id=? AND document_key=?').bind(JSON.stringify(snapshot),campaign,snapshotKey).run();
+ eq((await call('dm')).body.data.capabilities.legendaryUse,1);
+ const itemBody={version:1,requestId:crypto.randomUUID(),changes:[{target:{type:'Item',id:itemId},patches:[...model.nativeDiff(model.nativeEntityData(original.items[0],'Item',permissions),itemNext,'Item',permissions),legendaryPatch]}]};eq((await call('owner',itemBody)).status,202,'Companion owner may edit activities and their alternative cost');
  eq((await call('other',itemBody)).status,403);
  const before=await db.prepare('SELECT count(*) AS n FROM managed_actor_commands').first();
  eq(before.n,2,'One command per edited entity');

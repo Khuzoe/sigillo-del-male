@@ -241,6 +241,26 @@ try {
  await generateIcon(randomUUID()); await cardStore.alarm();
  eq(cardCalls.length, 2, 'Manual uploads take precedence even during automatic generation');
 
+ // A batch uses the existing per-Item confirmations, with both commands pending at once.
+ async function confirmSelectedIcons(account, targets) {
+   const {jobs} = (await icons('', undefined, account)).body;
+   const before = requests.length, ids = [];
+   for (const target of targets) {
+     const job = jobs.find(entry => entry.itemId === target);
+     eq(job.status, 'ready');
+     const result = await icons('/' + job.id + '/confirm', {iconId:job.iconId, icon:payload.icon}, account, target);
+     eq(result.status, 202, JSON.stringify(result.body));
+     const command = result.body.command;
+     eq(command.target.itemId || command.target.id, target);
+     eq(command.patches.map(patch => patch.path), ['img']);
+     ids.push(command.id);
+   }
+   const pending = JSON.parse(await new ManagedActorTransaction(env).get(queueKey)).commands;
+   eq(pending.filter(command => ids.includes(command.id) && command.status === 'pending').length, targets.length);
+   eq(requests.length, before, 'Confirming existing previews does not generate any images');
+ }
+ await confirmSelectedIcons('dm', [itemId, 'OtherAbility0001']);
+
  const playerActor = {...await savedActor(), name:'Iria - La Veggente', actorType:'character', ownerAccountIds:['player']};
  delete playerActor.media.avatar;
  await seed(actorKey, playerActor);
@@ -332,5 +352,6 @@ try {
  await coordinator.alarm();
  eq(requests.at(-1).quality, 'medium', 'The PC passive uses medium quality within the same batch');
  eq((await savedActor()).media.card.path, `media/campaigns/${campaign}/managed-actors/${world}/${actorId}/site/card-ai-${playerBatch}.webp`);
+ await confirmSelectedIcons('player', [playerAbility.itemId, playerPassive.itemId]);
  console.log(`Actor cards and ability icons: ${checks} checks passed, including D1, upload, background generation, manual confirmation and permissions. No paid calls or world data writes.`);
 } finally {globalThis.fetch=originalFetch;await runtime.dispose();}

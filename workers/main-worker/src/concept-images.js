@@ -57,3 +57,11 @@ export async function handleConceptImage(request, id, bucket, keyFor) {
   if (!await bucket.head(key)) await bucket.put(key, bytes, {httpMetadata: {contentType: imageMime(uploadId)}});
   return reply({ok: true, uploadId});
 }
+
+export async function resolvePoseReferences(body, bucket, keyFor) {
+  const {replaceAvatar = false, poseReferences = []} = body;
+  if (typeof replaceAvatar !== 'boolean') throw new Error('Modalità dei riferimenti non valida.');
+  const references = await resolveOptionalIconReferences(poseReferences, bucket, keyFor);
+  if (replaceAvatar && !references.length) throw new Error('Allega almeno un’immagine per sostituire l’avatar.');
+  return {replaceAvatar, poseReferences: references};
+}

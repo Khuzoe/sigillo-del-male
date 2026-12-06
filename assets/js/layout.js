@@ -30,6 +30,7 @@ let discordAuthPromise = null;
 const dmIdentityCache = new Map();
 let dmIdentityPromise = null;
 const jsonCache = new Map();
+const directoryFallbacks = new Map();
 const apiResponseCache = new Map();
 let wikiSearchCache = null;
 const API_GET_CACHE_TTL_MS = 45 * 1000;
@@ -50,6 +51,19 @@ let currentSpaUrl = window.location.href;
 let activeSidebarSectionOverride = { url: "", section: "" };
 let sidebarLastFocus = null;
 let sidebarNavigationBound = false;
+
+document.addEventListener("error", (event) => {
+    const link = event.target;
+    if (!link.matches?.('link[rel~="stylesheet"][data-retry-style]')) return;
+    link.removeAttribute("data-retry-style");
+    const href = link.href;
+    window.setTimeout(() => {
+        if (!link.isConnected || link.href !== href) return;
+        const retryUrl = new URL(href);
+        retryUrl.searchParams.set("_retry", "1");
+        link.href = retryUrl.href;
+    }, 400);
+}, true);
 
 document.addEventListener("DOMContentLoaded", async function () {
     const scriptTag = document.querySelector('script[src*="layout.js"]');
@@ -107,8 +121,13 @@ function getCurrentPageId(url = window.location.href) {
 function onPageReady(pageId, init) {
     if (typeof init !== "function") return;
 
-    const run = (event) => {
+    const run = async (event) => {
         if (pageId && getCurrentPageId() !== pageId) return;
+        if (getCampaignId() !== DEFAULT_CAMPAIGN_ID && currentCampaignConfig?.id !== getCampaignId()) {
+            const pageUrl = window.location.href;
+            await waitForCurrentCampaignConfig();
+            if (pageUrl !== window.location.href) return;
+        }
         init(event);
     };
 
@@ -401,8 +420,7 @@ async function loadCampaignConfig(campaignId = getCampaignId()) {
     const campaigns = await loadEnabledCampaigns();
     const id = sanitizeCampaignId(campaignId);
     return campaigns.find((campaign) => campaign.id === id)
-        || campaigns.find((campaign) => campaign.id === DEFAULT_CAMPAIGN_ID)
-        || { id, name: id, theme: id, hiddenPages: [] };
+        || { id, name: id, theme: DEFAULT_CAMPAIGN_ID, hiddenPages: [] };
 }
 
 function loadCampaignTheme(campaign, basePath = getBasePath()) {
@@ -637,21 +655,18 @@ function getPageSignal(pageId) {
 }
 
 function ensureFavicon(basePath) {
-    const faviconHref = `${basePath}assets/img/ui/tab_icon.webp`;
+    const faviconHref = new URL(`${basePath}assets/img/ui/tab_icon.webp`, window.location.href).href;
     const iconSelectors = [
         { rel: "icon", type: "image/webp" },
         { rel: "shortcut icon", type: "image/webp" }
     ];
 
     iconSelectors.forEach(({ rel, type }) => {
-        let link = document.head.querySelector(`link[rel="${rel}"]`);
-        if (!link) {
-            link = document.createElement("link");
-            link.rel = rel;
-            document.head.appendChild(link);
-        }
+        const link = document.head.querySelector(`link[rel="${rel}"]`) || document.createElement("link");
+        link.rel = rel;
         link.type = type;
-        link.href = faviconHref;
+        if (link.href !== faviconHref) link.href = faviconHref;
+        if (!link.isConnected) document.head.appendChild(link);
     });
 }
 
@@ -821,9 +836,11 @@ async function loadEnabledCampaigns() {
                 name: String(campaign.name || campaign.id).trim(),
                 siteTitle: String(campaign.siteTitle || campaign.name || "").trim(),
                 dataPath: String(campaign.dataPath || "").trim(),
+                hasNpcRecency: campaign.hasNpcRecency === true,
                 theme: String(campaign.theme || campaign.id || "").trim(),
                 logo: String(campaign.logo || "").trim(),
                 legacyCharacters: campaign.legacyCharacters !== false,
+                dynamic: campaign.dynamic === true,
                 hiddenPages: Array.isArray(campaign.hiddenPages) ? campaign.hiddenPages : []
             }))
             .filter((campaign) => campaign.id && campaign.name);
@@ -900,6 +917,12 @@ function ensureTopAuthBar() {
             </button>
             <div class="discord-auth-menu" data-auth-menu hidden>
                 <div class="discord-auth-menu__user" data-auth-menu-user>Account wiki</div>
+                <a class="discord-auth-menu__action" data-admin-directory hidden>
+                    <i class="fas fa-users-gear" aria-hidden="true"></i> Utenti e campagne
+                </a>
+                <a class="discord-auth-menu__action" data-admin-ai hidden>
+                    <i class="fas fa-sliders" aria-hidden="true"></i> Prompt e modelli AI
+                </a>
                 <button type="button" class="discord-auth-menu__action" data-discord-notification-settings>
                     <i class="fas fa-bell" aria-hidden="true"></i>
                     Notifiche
@@ -1703,6 +1726,10 @@ async function refreshAuthUI(scope) {
     const logoutBtn = scope.querySelector("[data-discord-logout], #discord-logout");
     const menuToggle = scope.querySelector("[data-auth-menu-toggle]");
     const menuUser = scope.querySelector("[data-auth-menu-user]");
+    const aiLink = scope.querySelector("[data-admin-ai]");
+    const directoryLink = scope.querySelector("[data-admin-directory]");
+    if (directoryLink) directoryLink.hidden = true;
+    if (aiLink) aiLink.hidden = true;
     if (!status || !loginBtn || !logoutBtn) return;
 
     const token = readStoredToken();
@@ -1731,6 +1758,14 @@ async function refreshAuthUI(scope) {
         setAuthState(status, "logged-in");
         status.textContent = `Loggato come ${username}`;
         if (menuUser) menuUser.textContent = username;
+        if (directoryLink && authState.isGlobalAdmin && token === readStoredToken()) {
+            directoryLink.href = resolveSiteUrl("pages/admin-directory.html");
+            directoryLink.hidden = false;
+        }
+        if (aiLink && authState.isGlobalAdmin && token === readStoredToken()) {
+            aiLink.href = new URL(getBasePath() + "pages/admin-ai.html", window.location.href).href;
+            aiLink.hidden = false;
+        }
         loginBtn.hidden = true;
         if (deviceLoginBtn) deviceLoginBtn.hidden = true;
         if (menuToggle) menuToggle.hidden = false;
@@ -2055,12 +2090,27 @@ function resolveDataUrl(dataPath, options = {}) {
         : "";
     const basePath = configuredPath || (campaignId === DEFAULT_CAMPAIGN_ID ? "assets/data" : `campaigns/${campaignId}/data`);
     const baseDataPath = `${basePath}/${cleanPath}`;
-    return resolveSiteUrl(baseDataPath);
+    const staticUrl = resolveSiteUrl(baseDataPath);
+    if (cleanPath === "players.json" || cleanPath === "next-session.json") {
+        return directoryDataUrl(cleanPath.slice(0, -5), campaignId, staticUrl);
+    }
+    if (currentCampaignConfig?.id === campaignId && currentCampaignConfig.dynamic && /^[a-z-]+\.json$/.test(cleanPath)) {
+        return directoryDataUrl("data/" + cleanPath, campaignId, staticUrl);
+    }
+    return staticUrl;
 }
 
 function resolveGlobalDataUrl(dataPath) {
     const cleanPath = String(dataPath || "").replace(/^\/+/, "").replace(/^assets\/data\//, "");
+    if (cleanPath === "campaigns.json") return directoryDataUrl("campaigns", "", resolveSiteUrl("assets/data/campaigns.json"));
     return resolveSiteUrl(`assets/data/${cleanPath}`);
+}
+
+function directoryDataUrl(resource, campaignId, fallback) {
+    const url = new URL(buildWorkerUrl("api/directory/" + resource));
+    if (campaignId) url.searchParams.set("campaign", campaignId);
+    directoryFallbacks.set(url.href, fallback);
+    return url.href;
 }
 
 function buildWorkerUrl(pathname) {
@@ -2235,7 +2285,17 @@ async function fetchJsonWithCache(url, options = {}) {
         return jsonCache.get(key);
     }
 
-    const requestPromise = fetch(key, options.fetchOptions)
+    const read = async () => {
+        const fallback = directoryFallbacks.get(key);
+        try {
+            const response = await fetch(key, options.fetchOptions);
+            if (response.ok || !fallback) return response;
+        } catch (error) {
+            if (!fallback) throw error;
+        }
+        return fetch(fallback, options.fetchOptions);
+    };
+    const requestPromise = read()
         .then((response) => {
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);

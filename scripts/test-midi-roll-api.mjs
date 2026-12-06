@@ -26,7 +26,7 @@ const config = {version: 1, activities: {bite: {enabled: true, attackMaxChance: 
 const item = {itemId: "item", transferId: "transfer", name: "Morso", definition: {activities: {bite: {type: "attack"}, save: {type: "save"}}, flags: {"khuzoe-automations": {midiRollConfig: config, npcRules: {version: 1, activities: {}}}}}};
 const seeded = await request(path, {name: "Fixture", actorType: "npc", ownerAccountIds: ["player"], visibility: {state: "public"},
   contract: {name: "khuzoe-wiki-sync", version: 1, module: {id: "cripta-wiki-sync", version: "0.11.1"}, foundry: {generation: 14}, system: {id: "dnd5e", version: "5.3.3"}},
-  definition: {prototypeToken: {actorLink: true}, editor: {midiRollConfig: 1}, items: [item]}, expectedRevision: 0}, "sync");
+  definition: {prototypeToken: {actorLink: true}, editor: {midiRollConfig: 1}, flags:{"khuzoe-automations":{midiRollConfig:{incomingAttackLowChance:42,incomingDamageLowChance:0}}}, items: [item]}, expectedRevision: 0}, "sync");
 equal(seeded.status, 200, "seed fixture through Foundry contract");
 const command = (value, patchPath = flag) => ({kind: "item.update", expectedRevision: 1, target: {itemId: "item"}, patches: [{path: patchPath, value, baseValue: config}]});
 for (const token of [undefined, player, dm]) {
@@ -38,6 +38,8 @@ for (const token of [undefined, player, dm]) {
 for (const token of [admin, "sync"]) {
   const read = await request(path, undefined, token);
   equal(read.body.data.definition.items[0].definition.flags["khuzoe-automations"].midiRollConfig, config, "admin and sync read full config");
+  equal(read.body.data.definition.flags["khuzoe-automations"].midiRollConfig.incomingAttackLowChance, 42, "admin and sync see saved target setting");
+  equal(read.body.data.definition.flags["khuzoe-automations"].midiRollConfig.incomingDamageLowChance, 0, "admin and sync see an explicit zero for incoming damage");
   equal(read.cache, "private, no-store", "no shared caching of private rules");
 }
 equal((await request(path, undefined, admin)).body.data.permissions.canConfigureMidiRolls, true, "admin editing capability");
@@ -96,4 +98,19 @@ for (const capability of [undefined, 0]) {
   }
   equal((await request(legacyPath, undefined, "sync")).body.data.sync.commands[0].patches[0].value, next, "Foundry receives stored configuration even without runtime capability");
 }
+const incomingPath = flag + ".incomingAttackLowChance";
+const incomingCommand = (value, path = incomingPath) => ({kind:"actor.update",expectedRevision:1,patches:[{path,baseValue:null,value}]});
+const damagePath = flag + ".incomingDamageLowChance";
+for (const token of [dm,player]) equal((await request(path + "/commands",incomingCommand(25,damagePath),token)).status,403,"only admin can configure incoming damage");
+for (const value of [-1,101,"70",false]) equal((await request(path + "/commands",incomingCommand(value,damagePath),admin)).status,400,"invalid incoming damage value rejected");
+for (const value of [0,62.5,100,null,25]) equal((await request(path + "/commands",incomingCommand(value,damagePath),admin)).status,202,"incoming damage accepts any percentage or clear");
+for (const token of [dm, player]) equal((await request(path + "/commands", incomingCommand(75), token)).status, 403, "incoming chance requires a global admin");
+for (const value of [-1, 101, "40", false]) equal((await request(path + "/commands", incomingCommand(value), admin)).status, 400, "invalid incoming chance");
+for (const value of [0, 12.5, 100, null]) equal((await request(path + "/commands", incomingCommand(value), admin)).status, 202, "admin can set or clear incoming chance");
+equal((await request(path + "/commands", incomingCommand(75), admin)).status, 202, "set incoming rule before an ordinary edit");
+const mixedActor = await request(path + "/commands", {kind:"actor.update",expectedRevision:1,patches:[{path:"name",baseValue:"Fixture",value:"Bersaglio"}]}, dm);
+equal(mixedActor.status, 202, "ordinary edit can coexist with private target setting");
+equal(JSON.stringify(mixedActor.body).includes("incomingAttackLowChance"), false, "private target setting hidden in merged command");
+equal(JSON.stringify(mixedActor.body).includes("incomingDamageLowChance"), false, "incoming damage hidden in merged command");
+equal(JSON.stringify((await request(path, undefined, dm)).body).includes("incomingAttackLowChance"), false, "private target setting hidden in queue");
 console.log(`Midi API permissions and validation: ${checks} checks passed.`);

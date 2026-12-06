@@ -68,7 +68,7 @@ assert.equal(selected.size, 0); assert.equal(refreshes, 3, "bulk actions are loc
 // Run the actual batch controller: a running/finished card must remain in the
 // selected-only grid, and every icon keeps its own frozen optional direction.
 const generationStart = source.indexOf('        function hasRunningJobs()');
-const generationEnd = source.indexOf('        async function apply(id)', generationStart);
+const generationEnd = source.indexOf('        async function encodePreview(', generationStart);
 const renders = [], requests = [], notices = [], batchData = structuredClone(data);
 batchData.iconDirections = 1; batchData.optionalIconReferences = 1; batchData.jobs = [];
 const sharedImages = [{uploadId:'a'.repeat(64)+'.png',note:'Emblema del gelo'},{uploadId:'b'.repeat(64)+'.jpg',note:'Martello cerimoniale'}];

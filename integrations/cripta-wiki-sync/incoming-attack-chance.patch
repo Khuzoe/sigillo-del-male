@@ -1,0 +1,24 @@
+diff --git a/scripts/services/managed-actor-sync.js b/scripts/services/managed-actor-sync.js
+--- a/scripts/services/managed-actor-sync.js
++++ b/scripts/services/managed-actor-sync.js
+@@ -3565,3 +3565,9 @@
+ async function applyManagedActorDocumentUpdate(actor, command) {
++    const invalidChance = command?.patches?.some(patch =>
++        ["flags.khuzoe-automations.midiRollConfig.incomingAttackLowChance", "flags.khuzoe-automations.midiRollConfig.incomingDamageLowChance"].includes(patch.path)
++        && patch.value !== null && !(Number.isFinite(patch.value) && patch.value >= 0 && patch.value <= 100));
++    if (invalidChance) {
++        return {status: "failed", error: "Le probabilità dei tiri contro il bersaglio devono essere comprese tra 0 e 100."};
++    }
+     if ((command?.patches || []).some((patch) => patch.path === "system.attributes.prof")) {
+         return { status: "failed", error: "Il bonus di competenza è calcolato da D&D5e. Modifica il GS, il livello o l'effetto che lo determina." };
+@@ -5014,3 +5020,10 @@
+     document.definition.items = items;
++    const storedRolls = actor._source?.flags?.["khuzoe-automations"]?.midiRollConfig;
++    const midiRollConfig = {};
++    for (const key of ["incomingAttackLowChance", "incomingDamageLowChance"]) {
++        const chance = storedRolls?.[key];
++        if (Number.isFinite(chance) && chance >= 0 && chance <= 100) midiRollConfig[key] = chance;
++    }
++    if (Object.keys(midiRollConfig).length) document.definition.flags = {"khuzoe-automations": {midiRollConfig}};
+     document.definition.editor = buildManagedEditorMetadata(actor);
+     return document;

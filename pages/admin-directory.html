@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Utenti e campagne | Cripta di Sangue</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="../assets/css/abyssal.css?v=20260715-sidebar-visual2">
+    <link rel="stylesheet" href="../assets/css/components/page-layout.css?v=20260915-layout1" data-page-style>
+    <link rel="stylesheet" href="../assets/css/pages/admin-directory.css" data-page-style>
+</head>
+<body class="site-layout">
+    <nav class="sidebar" id="sidebar-container"></nav>
+    <main class="main-content"><div class="page-frame directory" id="directory">
+        <header class="hero-mini"><div class="hero-title">
+            <h1>Utenti e campagne</h1><div class="subtitle">Configurazione amministratore</div>
+        </div></header>
+        <p id="directory-status" role="status">Verifica dell’accesso…</p>
+        <button type="button" id="directory-reload" hidden>Ricarica configurazione</button>
+        <div id="directory-content" hidden>
+            <section aria-labelledby="accounts-heading">
+                <h2 id="accounts-heading">Account wiki</h2>
+                <form id="directory-account"><fieldset>
+                    <label class="directory-wide">Utente<select name="selected"></select></label>
+                    <label>Nome visualizzato<input name="displayName" required maxlength="100" autocomplete="off"></label>
+                    <label>ID account<input name="id" required pattern="[a-z0-9][a-z0-9_\-]*" maxlength="80" spellcheck="false" autocomplete="off"></label>
+                    <label>ID Discord (facoltativo)<input name="discordId" inputmode="numeric" pattern="[0-9]{5,32}" maxlength="32" autocomplete="off"></label>
+                    <label class="directory-check"><input name="active" type="checkbox"> Account attivo</label>
+                    <div class="directory-actions">
+                        <button type="submit">Salva account</button>
+                        <button type="button" name="rotate" hidden>Genera codice di accesso</button>
+                    </div>
+                    <p class="directory-wide" data-protected hidden>Questo account amministratore è gestito nella configurazione del Worker.</p>
+                </fieldset></form>
+                <div id="directory-code" hidden>
+                    <label>Codice personale da consegnare al giocatore<input readonly autocomplete="off" spellcheck="false"></label>
+                    <p>Il codice è visibile solo qui, fino alla chiusura o al cambio di utente.</p>
+                    <button type="button">Nascondi codice</button>
+                </div>
+            </section>
+            <section aria-labelledby="campaign-heading">
+                <h2 id="campaign-heading">Campagna e Dungeon Master</h2>
+                <form id="directory-campaign"><fieldset>
+                    <label class="directory-wide">Campagna<select name="selected"></select></label>
+                    <label data-create-campaign hidden>Nome della campagna<input name="displayName" required maxlength="100"></label>
+                    <label data-create-campaign hidden>ID campagna<input name="id" required maxlength="64" pattern="[a-z0-9][a-z0-9_\-]*" spellcheck="false"></label>
+                    <label class="directory-wide">Dungeon Master<select name="dm"></select></label>
+                    <div class="directory-actions"><button type="submit">Salva Dungeon Master</button></div>
+                </fieldset></form>
+            </section>
+            <section id="directory-roster" aria-labelledby="roster-heading">
+                <h2 id="roster-heading">Giocatori <span data-campaign-name></span></h2>
+                <form id="directory-player"><fieldset>
+                    <label class="directory-wide">Personaggio<select name="selected"></select></label>
+                    <label>Nome del personaggio<input name="displayName" required maxlength="100"></label>
+                    <label>ID personaggio<input name="id" required maxlength="80" pattern="[a-z0-9][a-z0-9_\-]*" spellcheck="false"></label>
+                    <label>Account del giocatore<select name="owner"></select></label>
+                    <label class="directory-check"><input name="active" type="checkbox"> Nel gruppo attivo</label>
+                    <div class="directory-actions"><button type="submit">Salva giocatore</button></div>
+                </fieldset></form>
+            </section>
+        </div>
+    </div></main>
+    <script src="../assets/js/spoiler-policy.js"></script>
+    <script src="../assets/js/layout.js?v=20261204-directory"></script>
+    <script src="../assets/js/pages/admin-directory.js"></script>
+</body>
+</html>

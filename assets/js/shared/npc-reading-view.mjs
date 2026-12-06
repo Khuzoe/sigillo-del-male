@@ -1,7 +1,7 @@
 export const normalizeNpcReadingSearch = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("it").replace(/\s+/g, " ").trim();
 export function matchesNpcReadingEntry(entry, state) {
     return (!state.kind || state.kind === "all" || entry.kind === state.kind)
-        && (!state.group || entry.group === state.group)
+        && (!state.group || entry.group === state.group || state.group === "capabilities:legendary" && entry.alsoLegendary)
         && (!state.preparedOnly || entry.kind !== "spells" || Boolean(entry.preparation && entry.preparation !== "unprepared"))
         && (!normalizeNpcReadingSearch(state.query) || entry.search.includes(normalizeNpcReadingSearch(state.query)));
 }
@@ -17,6 +17,7 @@ export function mountNpcReadingView(root) {
         card, key: card.dataset.managedReadKey || `${collection.id}-${index}`,
         title: card.querySelector(".managed-entry-title h3")?.textContent?.trim() || "Capacità",
         kind: collection.dataset.managedCollection,
+        alsoLegendary: Boolean(card.querySelector("[data-managed-legendary-use]")),
         group: `${collection.dataset.managedCollection}:${card.dataset.managedEntryGroupKey || "other"}`,
         groupLabel: card.closest("[data-managed-entry-group]")?.querySelector("header > span")?.textContent?.trim() || (collection.dataset.managedCollection === "spells" ? "Incantesimi" : "Capacità"),
         preparation: card.dataset.managedSpellPreparation || "",
@@ -63,7 +64,10 @@ export function mountNpcReadingView(root) {
     let compact,visible=records;
     function updateGroups() {
         group.replaceChildren();const all=make("option","","Tutti i tipi e livelli");all.value="";group.append(all);
-        const groups=new Map();for(const record of records)if(state.kind==="all"||state.kind===record.kind)groups.set(record.group,record.groupLabel);
+        const groups=new Map();for(const record of records)if(state.kind==="all"||state.kind===record.kind){
+            groups.set(record.group,record.groupLabel);
+            if(record.alsoLegendary)groups.set("capabilities:legendary","Azioni leggendarie");
+        }
         for(const [key,label] of groups){const option=make("option","",label);option.value=key;group.append(option);}
         if(state.group&&!groups.has(state.group))state.group="";group.value=state.group;groupLabel.hidden=groups.size<2;
     }

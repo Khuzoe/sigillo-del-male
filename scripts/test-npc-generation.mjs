@@ -33,7 +33,7 @@ const bucket = {
   async get(key) {
     if (!objects.has(key)) return null;
     const bytes = objects.get(key).slice();
-    return { ...await this.head(key), body: new Blob([bytes]).stream(), arrayBuffer: async () => bytes.buffer, writeHttpMetadata: headers => headers.set("Content-Type", "image/webp") };
+    return { ...await this.head(key), body: new Blob([bytes]).stream(), json:async () => JSON.parse(new TextDecoder().decode(bytes)), arrayBuffer: async () => bytes.buffer, writeHttpMetadata: headers => headers.set("Content-Type", "image/webp") };
   },
   async put(key, body) { objects.set(key, new Uint8Array(await new Response(body).arrayBuffer())); },
   async delete() { assert.fail("Generation never deletes existing images"); },
@@ -276,13 +276,30 @@ try {
   await coordinator.alarm(); await coordinator.alarm();
   const poseAction = (id, action, body = {}) => req(`${base}/${id}/${action}`, { requestId: randomUUID(), ...body }, dm);
   assert.equal((await poseAction(poseDraft.id, "generate-hover")).status, 409);
+  assert.equal((await poseAction(poseDraft.id, 'generate-idle', {replaceAvatar:true})).status, 400);
+  const external = [{uploadId:refs[0].uploadId, note:'Mantello'}];
+  await bucket.put('_private/ai-settings/npc-idle.json', JSON.stringify({quality:'medium'}));
+  assert.equal((await poseAction(poseDraft.id, 'generate-idle', {poseReferences:external, replaceAvatar:true})).status, 202);
+  await coordinator.alarm();
+  assert.equal(calls.at(-1).body.quality, 'medium');
+  objects.delete('_private/ai-settings/npc-idle.json');
+  const customIdle = (await status()).job;
+  const externalImage = {image_url:'data:image/webp;base64,' + art[0].toString('base64')};
+  assert.deepEqual(calls.at(-1).body.images, [externalImage]);
+  assert.match(calls.at(-1).body.prompt, /"image":1,"note":"Mantello"/);
+  assert.equal((await poseAction(customIdle.id, 'generate-hover', {poseReferences:external, idleRevision:customIdle.idleRevision})).status, 202);
+  await coordinator.alarm();
+  assert.equal(calls.at(-1).body.images.length, 3);
+  assert.deepEqual(calls.at(-1).body.images[2], externalImage);
+  assert.match(calls.at(-1).body.prompt, /"image":3,"note":"Mantello"/);
+  const latestPoseId = (await status()).job.id;
   const idleDirection = "Tiene una mano sulla tesa del cappello.";
   const hoverOnly = "Sollevando il cappello, fa un inchino.";
-  assert.equal((await poseAction(poseDraft.id, "generate-idle", {idleDirection:"x".repeat(501)})).status, 400);
+  assert.equal((await poseAction(latestPoseId, "generate-idle", {idleDirection:"x".repeat(501)})).status, 400);
   const idleRequest = { requestId: randomUUID(), idleDirection: "  " + idleDirection + "  ", direction: hoverOnly };
-  const idleStart = await poseAction(poseDraft.id, "generate-idle", idleRequest);
+  const idleStart = await poseAction(latestPoseId, "generate-idle", idleRequest);
   assert.equal(idleStart.status, 202);
-  assert.equal((await poseAction(poseDraft.id, "generate-idle", idleRequest)).status, 200);
+  assert.equal((await poseAction(latestPoseId, "generate-idle", idleRequest)).status, 200);
   await coordinator.alarm();
   const idle = (await status()).job;
   assert.equal(idle.hasIdle, true); assert.equal(idle.hasHover, false);
@@ -305,9 +322,9 @@ try {
   assert.equal((await poseAction(imported.id, "generate-hover", { idleRevision: imported.idleRevision, direction })).status, 202);
   await coordinator.alarm();
   const pair = (await status()).job, hoverCall = calls.at(-1).body;
-  assert.match(hoverCall.prompt, /stationary features line up/);
-  assert.match(hoverCall.prompt, /length and volume of each segment/);
-  assert.match(hoverCall.prompt, /original exposure and palette/);
+  assert.ok(hoverCall.prompt.startsWith("Create an animation from image 1."));
+  assert.ok(hoverCall.prompt.endsWith(`Follow the DM's direction for the hover pose within this framing: ${JSON.stringify(direction)}.`));
+  assert.match(hoverCall.prompt, /original exposure, light, and palette/);
   assert.ok(!hoverCall.prompt.includes(form().description));
   assert.equal(hoverCall.model, idleCall.model);
   assert.equal(hoverCall.quality, "max");
@@ -432,6 +449,17 @@ try {
   assert.equal(uploadPose.status,200);
   const uploadedPose = await uploadPose.json();
   poseState = await currentPoses();
+  assert.equal((await startExisting('idle', {poseReferences:external})).status, 400, 'New NPC uploads cannot be accessed through the existing actor route');
+  const actorRefs = [{uploadId:uploadedPose.uploadId, note:'Espressione'}];
+  assert.equal((await startExisting('idle', {poseReferences:actorRefs})).status, 202);
+  await coordinator.alarm();
+  assert.equal(calls.at(-1).body.images.length, 3);
+  assert.deepEqual(calls.at(-1).body.images.at(-1), uploadedIdleReference);
+  assert.equal((await startExisting('hover', {replaceAvatar:true, poseReferences:actorRefs})).status, 202);
+  await coordinator.alarm();
+  assert.equal(calls.at(-1).body.images.length, 2);
+  assert.deepEqual(calls.at(-1).body.images[1], uploadedIdleReference);
+  assert.doesNotMatch(calls.at(-1).body.prompt, /original full portrait/);
   const paidBeforeUpload = calls.length;
   assert.equal((await startExisting("upload",{uploadId:uploadedPose.uploadId})).status,202);
   const importedPose = (await currentPoses()).job;

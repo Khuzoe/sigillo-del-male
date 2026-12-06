@@ -1,0 +1,98 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index f9c4b12..e821502 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,7 @@
++# Khuzoe Wiki Sync 0.11.35 — 5 dicembre 2026
++
++- I nuovi Actor creati in Foundry hanno «Link Actor Data» attivo sul token prototipo. Duplicazioni, importazioni e creazioni dalla wiki rispettano il valore indicato nei dati di origine.
++
+ # Khuzoe Wiki Sync 0.11.34 — 5 dicembre 2026
+ 
+ - Cambiare tipo a un oggetto dal catalogo aggiorna lo stesso documento Foundry e le copie collegate negli inventari. Quantità, contenitore e altri valori propri della copia si conservano quando il nuovo tipo li supporta.
+diff --git a/module.json b/module.json
+index 8b2c36e..1f5e055 100644
+--- a/module.json
++++ b/module.json
+@@ -2,7 +2,7 @@
+   "id": "cripta-wiki-sync",
+   "title": "Khuzoe Wiki Sync",
+   "description": "Sincronizzazione bidirezionale tra wiki e Foundry per Actor gestiti, Tokenizer e catalogo oggetti di campagna.",
+-  "version": "0.11.34",
++  "version": "0.11.35",
+   "authors": [
+     {
+       "name": "Delia + Codex"
+diff --git a/scripts/services/managed-actor-sync.js b/scripts/services/managed-actor-sync.js
+index 22ad1f4..65ed84b 100644
+--- a/scripts/services/managed-actor-sync.js
++++ b/scripts/services/managed-actor-sync.js
+@@ -158,6 +158,15 @@ export function registerManagedActorSync(options = {}) {
+         });
+     });
+ 
++    Hooks.on("preCreateActor", (actor, data) => {
++        if (actor.isToken || isTemporaryWikiActor(actor)) return;
++        // D&D5e may already have applied a type default to the pending Actor.
++        const actorLink = data.prototypeToken?.actorLink ?? true;
++        if (actor.prototypeToken.actorLink !== actorLink) {
++            actor.updateSource({ "prototypeToken.actorLink": actorLink });
++        }
++    });
++
+     Hooks.on("updateActor", (actor, changes = {}, options = {}, userId = "") => {
+         if (options?.criptaWikiSyncCommand
+             || options?.khuzoeTokenizerSave
+diff --git a/tools/test-link-actor-prototype.mjs b/tools/test-link-actor-prototype.mjs
+index 06c590f..8aa697b 100644
+--- a/tools/test-link-actor-prototype.mjs
++++ b/tools/test-link-actor-prototype.mjs
+@@ -11,6 +11,7 @@ import * as operators from '../../../../App/resources/app/common/data/operators.
+ import * as documents from '../../../../App/resources/app/common/documents/_module.mjs';
+ import {PrototypeToken} from '../../../../App/resources/app/common/data/data.mjs';
+ import BasePackage from '../../../../App/resources/app/common/packages/base-package.mjs';
++import {registerManagedActorSync} from '../scripts/services/managed-actor-sync.js';
+ 
+ // Actual v14 schema and update pipeline, operating exclusively in memory.
+ globalThis.CONST = constants;
+@@ -20,6 +21,40 @@ globalThis.foundry = {abstract: {DataModel, Document}, data: {fields}, utils, do
+ class MemoryActor extends DataModel {
+     static defineSchema() {return {prototypeToken: new fields.EmbeddedDataField(PrototypeToken)};}
+ }
++
++test('new actor prototypes use the requested link or default to linked', () => {
++    const hooks = new Map();
++    globalThis.Hooks = {on: (name, handler) => hooks.set(name, handler)};
++    game.settings = {register() {}};
++    registerManagedActorSync();
++    const preCreate = hooks.get('preCreateActor');
++    assert.equal(typeof preCreate, 'function');
++
++    const unlinkedCopy = new MemoryActor({prototypeToken: {actorLink: false}}).toObject();
++    for (const [source, expected] of [
++        [{}, true],
++        [{prototypeToken: {width: 2, texture: {src: 'icons/svg/eye.svg'}}}, true],
++        [{prototypeToken: {actorLink: true}}, true],
++        [unlinkedCopy, false],
++        [{'prototypeToken.actorLink': false}, false]
++    ]) {
++        // Foundry passes the cleaned partial input alongside a fully initialized Actor.
++        const data = MemoryActor.cleanData(source, {partial: true}, {creation: true});
++        const actor = new MemoryActor(structuredClone(data), {creation: true});
++        // D&D5e applies its character default before preCreateActor.
++        if (!expected) actor.updateSource({'prototypeToken.actorLink': true});
++        const before = actor.prototypeToken.toObject();
++        preCreate(actor, data);
++        assert.deepEqual(actor.toObject().prototypeToken, {...before, actorLink: expected});
++    }
++
++    for (const context of [{isToken: true}, {flags: {dnd5e: {isPolymorphed: true}}}]) {
++        const actor = Object.assign(new MemoryActor(), context);
++        preCreate(actor, {});
++        assert.equal(actor.prototypeToken.actorLink, false);
++    }
++});
++
+ const transport = value => JSON.parse(JSON.stringify(value), (_key, entry) =>
+     entry && entry[operators.OPERATOR_IDENTIFIER] ? operators.reconstructOperator(entry) : entry);
+ function harness({dropFullLink = false, rejectLink = false} = {}) {

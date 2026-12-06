@@ -19,7 +19,8 @@ Effect.prototype.update=async function(update){ownWrites++;merge(this.source,upd
 globalThis.CONFIG={Item:{documentClass:Item},ActiveEffect:{documentClass:Effect},statusEffects:sandbox.CONFIG.statusEffects};
 const reset=()=>{actorData.name='Vampire';actorData.system.attributes.hp={value:20,max:60,temp:0};actorData.flags={other:{keep:'preserve'}};actorData.effects=[];actor.items.clear();actor.items.set(itemId,new Item(clone(editAbilityItem),{parent:actor}));failCreate=failDelete=failReceipt=false;};reset();
 const set=(path,value)=>({path,op:'set',valueJson:JSON.stringify(value)}),op=(targetType,targetId,changes,extra={})=>({targetType,targetId,parentItemId:'',operation:'update',itemType:'',name:'',changes,...extra}),options={mode:'general',sharedRuntime:true,capabilities};
-const commandFor=operations=>{const raw=actor.toJSON(),source=npcSheetAiSource(raw,options),draft=compileNpcSheetProposal({summary:'Proposta',balance:'',assumptions:[],unsupported:[],operations},source,options);return{id:crypto.randomUUID(),kind:'actor.update',nativeSheetVersion:1,campaignId:'cripta-di-sangue',foundryActorId:actor.id,actorId:actor.id.toLowerCase(),target:{type:'Actor',id:actor.id},nativePermissions:{sharedRuntime:true,embeddedEffects:true,isAdmin:false},document:{version:1,operations:npcSheetCommandPlan(draft,source,raw,options)}};};
+const sheetCommand=operations=>({id:crypto.randomUUID(),kind:'actor.update',nativeSheetVersion:1,campaignId:'cripta-di-sangue',foundryActorId:actor.id,actorId:actor.id.toLowerCase(),target:{type:'Actor',id:actor.id},nativePermissions:{sharedRuntime:true,embeddedEffects:true,isAdmin:false},document:{version:1,operations}});
+const commandFor=operations=>{const raw=actor.toJSON(),source=npcSheetAiSource(raw,options),draft=compileNpcSheetProposal({summary:'Proposta',balance:'',assumptions:[],unsupported:[],operations},source,options);return sheetCommand(npcSheetCommandPlan(draft,source,raw,options));};
 const apply=command=>sandbox.apply(command),writes=()=>ownWrites+h.writes;
 let command=commandFor([op('Actor',actor.id,[set('system.attributes.hp.max',80)]),op('Item',itemId,[set('name','Morso vampirico')])]),result=await apply(command);eq(result.status,'applied',result.error);eq(actorData.system.attributes.hp.max,80);eq(actor.items.get(itemId).name,'Morso vampirico');ok(actorData.flags['cripta-wiki-sync'].nativeSheetReceipts.includes(command.id));let count=writes();actorData.system.attributes.hp.value=3;eq((await apply(command)).status,'applied');eq(writes(),count,'Receipt prevents replay after combat changes');eq(actorData.system.attributes.hp.value,3);
 reset();command=commandFor([op('Actor',actor.id,[set('system.attributes.hp.max',80)]),op('Item',itemId,[set('name','Morso vampirico')])]);actor.items.get(itemId).source.name='Concurrent';count=writes();result=await apply(command);eq(result.status,'conflict');eq(writes(),count,'All operations preflight before first write');eq(actorData.system.attributes.hp.max,60);
@@ -254,4 +255,12 @@ for(const change of [values=>values.filter(value=>value!=='rch'),values=>[...val
 }
 reset();changeProperties=values=>[...values,'gear'];result=await apply(lanceCommand(['rch'],'natural'));eq(result.status,'failed','Natural weapons do not gain the gear default');
 actor.createEmbeddedDocuments=creationApi;
+reset();
+const statOptions={...options,mode:'statblock',capabilities:{...capabilities,legendaryUse:1}},statRaw=actor.toJSON(),statSource=npcSheetAiSource(statRaw,statOptions);
+const statDraft=compileNpcSheetProposal({summary:'Morso',balance:'',assumptions:[],unsupported:[],coverage:[{targetId:itemId,manualRules:[]}],
+ operations:[op('Item',itemId,[{activityAttackRoll:{activity:attackId,bonus:9,kind:'melee',classification:'weapon'}},{legendaryUse:{activity:attackId,cost:2}}])]},statSource,statOptions);
+const statCommand=sheetCommand(npcSheetCommandPlan(statDraft,statSource,statRaw,statOptions));
+result=await apply(statCommand);eq(result.status,'applied',result.error);eq(actor.items.size,1);
+eq(actor.items.get(itemId).source.flags['cripta-wiki-sync'],{transferId:'keep',legendaryUse:{activityId:attackId,cost:2}});
+eq(actor.items.get(itemId).source.system.activities[attackId].activation.type,'action');eq(actor.items.get(itemId).source.system.activities[attackId].attack.bonus,'9');
 console.log(`Whole NPC Foundry: ${checks} checks passed: all-document preflight, real constructor ownership/defaults/pruning, precise creation errors, stable IDs, receipts, conflicts and rollback. No world data written.`);

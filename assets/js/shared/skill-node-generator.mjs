@@ -22,6 +22,20 @@ export function skillNodeAvatarReference(character) {
     return paths.length ? {paths} : null;
 }
 
+const unsavedSessionDrafts = new Map();
+
+function readSessionDraft(key) {
+    try { return JSON.parse(unsavedSessionDrafts.get(key) ?? sessionStorage.getItem(key)); } catch { return null; }
+}
+
+function saveSessionDraft(key, value) {
+    const json = JSON.stringify(value);
+    try {
+        sessionStorage.setItem(key, json);
+        unsavedSessionDrafts.delete(key);
+    } catch { unsavedSessionDrafts.set(key, json); }
+}
+
 // The editor receives the proposal only after explicit acceptance.
 export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId, token, examples, target, character, isSharedTree, catalogItem = false, review = null, addNode, onApply = addNode}) {
     if (document.querySelector('dialog[data-skill-node-ai]')) return;
@@ -32,12 +46,33 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
     const key = JSON.stringify(scope);
     const restoreIcons = !catalogItem && !refining;
     const previewSlot = restoreIcons ? skillNodePreviewKey(scope.slice(4)) : null;
-    let draft = {};
-    try { draft = JSON.parse(sessionStorage.getItem(key)) || {}; } catch { /* Storage is optional. */ }
+    const treeReferenceKey = iconOnly && !catalogItem ? JSON.stringify(['skill-tree-icon-reference', campaignId, accountId, treeKey]) : null;
+    let draft = readSessionDraft(key) || {};
+    let treeReference = treeReferenceKey && readSessionDraft(treeReferenceKey);
+    if (treeReferenceKey && !treeReference && draft.conceptId) {
+        // Carry over an attachment from a node draft saved before references were shared.
+        treeReference = {conceptId: draft.conceptId, conceptName: draft.conceptName};
+        saveSessionDraft(treeReferenceKey, treeReference);
+    }
     if (target && draft.source !== target.source) {
         draft = {source:target.source, ...(iconOnly && restoreIcons && draft.imageId ? {imageId:draft.imageId} : {})};
     }
-    const persist = () => { try { sessionStorage.setItem(key, JSON.stringify(draft)); } catch { /* In-memory draft remains usable. */ } };
+    if (treeReference && (treeReference.conceptId || draft.conceptId)) {
+        draft.conceptId = treeReference.conceptId;
+        draft.conceptName = treeReference.conceptName || '';
+    }
+    const persist = () => {
+        if (treeReferenceKey && draft.conceptId) {
+            const {conceptId, conceptName, ...nodeDraft} = draft;
+            if (conceptId !== treeReference?.conceptId || conceptName !== treeReference?.conceptName) {
+                treeReference = {conceptId, conceptName};
+                saveSessionDraft(treeReferenceKey, treeReference);
+            }
+            saveSessionDraft(key, nodeDraft);
+        } else {
+            saveSessionDraft(key, draft);
+        }
+    };
     const dialog = document.createElement('dialog');
     dialog.className = 'player-skill-choice-dialog skill-node-ai';
     dialog.dataset.skillNodeAi = '';
@@ -59,7 +94,7 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
             <button type="button" class="player-skill-action-button" data-concept-pick>Allega immagine</button>
             <input type="file" data-concept-file hidden aria-label="Immagine di riferimento" accept="image/png,image/jpeg,image/webp">
         </div>
-        <small>PNG, JPEG o WebP, fino a 12 MB.</small>
+        <small>PNG, JPEG o WebP, fino a 12 MB.${treeReferenceKey ? ' Il riferimento resta selezionato per gli altri nodi dell’albero finché questa scheda è aperta.' : ''}</small>
         <div data-concept-view hidden><img data-concept-preview alt="Anteprima del riferimento visivo">
             <button type="button" class="player-skill-action-button" data-concept-remove>Rimuovi immagine</button></div>
         <small data-concept-status role="status"></small></fieldset>`;
@@ -146,11 +181,10 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
         : catalogItem && iconOnly && target.icon ? () => readCatalogImage(target.icon, controller.signal) : null;
     let busy = false, adding = false, stopping = false, inFlight, timer, imageBlob = null, imageUrl = '';
     let historyVersion = 0, lastIcon = null, lastIconUrl = '';
-    let uploadingConcept = false, conceptUrl = '', conceptBlob = null;
+    let uploadingConcept = false, conceptUrl = '', attachedConceptBlob = null;
     const fileInput = el('[data-concept-file]');
     function showConcept(blob) {
         if (conceptUrl) URL.revokeObjectURL(conceptUrl);
-        conceptBlob = blob;
         conceptUrl = blob ? URL.createObjectURL(blob) : '';
         const img = el('[data-concept-preview]');
         if (conceptUrl) img.src = conceptUrl;
@@ -170,7 +204,6 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
                 note.textContent = 'Scegli un PNG, JPEG o WebP di massimo 12 MB.';
                 return;
             }
-            const previousImage = conceptBlob;
             uploadingConcept = true;
             showConcept(file);
             controls();
@@ -180,30 +213,44 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
                 if (controller.signal.aborted) return;
                 if (!uploadId) throw new Error('Immagine non caricata.');
                 draft.conceptId = uploadId;
+                attachedConceptBlob = file;
                 persist();
                 note.textContent = 'Immagine allegata.';
             } catch (error) {
                 if (controller.signal.aborted) return;
-                showConcept(previousImage);
+                showConcept(attachedConceptBlob);
                 note.textContent = error.message;
             } finally {
                 uploadingConcept = false;
                 controls();
             }
         }
-        el('[data-concept-remove]').onclick = () => {
+        function removeConcept() {
             delete draft.conceptId;
+            attachedConceptBlob = null;
+            if (treeReferenceKey) {
+                delete draft.conceptName;
+                el('[data-field="conceptName"]').value = '';
+                // An explicit removal also takes precedence over older node drafts.
+                treeReference = {};
+                saveSessionDraft(treeReferenceKey, treeReference);
+            }
             showConcept(null);
             note.textContent = '';
             persist();
             controls();
-        };
+        }
+        el('[data-concept-remove]').onclick = removeConcept;
         if (draft.conceptId) {
             const id = draft.conceptId;
             request('/concepts/' + id).then(response => response.blob()).then(blob => {
-                if (!controller.signal.aborted && draft.conceptId === id && !uploadingConcept) showConcept(blob);
+                if (controller.signal.aborted || draft.conceptId !== id) return;
+                attachedConceptBlob = blob;
+                if (!uploadingConcept) showConcept(blob);
             }).catch(error => {
-                if (!controller.signal.aborted && draft.conceptId === id && !uploadingConcept) note.textContent = error.message;
+                if (controller.signal.aborted || draft.conceptId !== id || uploadingConcept) return;
+                if (treeReferenceKey && error.status === 404) removeConcept();
+                note.textContent = error.message;
             });
         }
     }

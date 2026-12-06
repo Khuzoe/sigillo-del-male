@@ -1749,6 +1749,7 @@
                 quality: 0.88,
                 authError: 'Login richiesto: accedi alla wiki prima di caricare immagini.'
             });
+            if (payload.etag) item.imageEtag = payload.etag;
             return payload.path;
         } catch (error) {
             console.error('Upload immagine R2 fallito:', error);

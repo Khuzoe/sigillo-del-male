@@ -4,7 +4,7 @@ Nella scheda collegata a Foundry, il proprietario di un personaggio (`character`
 
 | Azione | Proposta | Conferma |
 | --- | --- | --- |
-| Genera icone abilità | Icone di capacità, attacchi e incantesimi, con avatar salvato come riferimento | **Usa icona**, modifica soltanto `img` |
+| Genera icone abilità | Icone di capacità, attacchi e incantesimi, con avatar salvato come riferimento | **Usa icona** per una proposta o **Applica icone selezionate** per più anteprime pronte. Viene aggiornato il campo `img` di ciascuna abilità. |
 | Traduci abilità | Nome e descrizione in italiano, senza richiedere un avatar | **Applica traduzione**, modifica soltanto `name` e `system.description.value` |
 
 La traduzione ha ricerca per nome, selezione delle abilità visibili, deselezione totale e confronto originale/proposta. Le richieste vengono eseguite una alla volta; chiudere conserva i lavori già avviati e ferma quelli della selezione non ancora iniziati. L'applicazione di ogni abilità richiede un clic separato. Si usano normali comandi `item.update`: Foundry deve sincronizzare prima di vedere il risultato nella scheda.

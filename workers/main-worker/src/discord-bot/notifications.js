@@ -1,4 +1,5 @@
 import { D1PollStore, pollD1Enabled } from "../poll-store.js";
+import { directoryCampaign, notificationDirectory } from "../account-directory.js";
 
 const DEFAULT_CAMPAIGN_ID = "cripta-di-sangue";
 const DEFAULT_NOTIFY_CAMPAIGNS = "cripta-di-sangue,mago-folle,oltre-il-velo";
@@ -235,10 +236,13 @@ async function loadPreferencesForParticipants(env, campaignId, participants) {
 }
 
 async function loadCampaignParticipants(env, campaignId, pollSession = null) {
-  const [accounts, players] = await Promise.all([
+  const [baseAccounts, basePlayers, campaign] = await Promise.all([
     loadAccounts(env),
     loadCampaignPlayers(env, campaignId),
+    directoryCampaign(env, campaignId),
   ]);
+  const {accounts, players} = await notificationDirectory(env, campaignId, baseAccounts, basePlayers);
+  if (pollSession && campaign) pollSession = {...pollSession, dmAccountId: campaign.dm_account_id, dmDiscordId: ""};
   const accountById = new Map(accounts.map((account) => [sanitizeAccountId(account.id), account]));
   const accountByDiscordId = new Map(accounts.map((account) => [sanitizeDiscordId(account.discordId), account]).filter(([id]) => id));
   const participants = [];
@@ -273,7 +277,7 @@ async function loadCampaignParticipants(env, campaignId, pollSession = null) {
   if (pollSession) {
     const account = accountById.get(sanitizeAccountId(pollSession.dmAccountId))
       || accountByDiscordId.get(sanitizeDiscordId(pollSession.dmDiscordId));
-    const discordId = sanitizeDiscordId(pollSession.dmDiscordId || account?.discordId);
+    const discordId = sanitizeDiscordId(account?.directoryAccount ? account.discordId : pollSession.dmDiscordId || account?.discordId);
     if (discordId) participants.push({
       id: "dm",
       accountId: sanitizeAccountId(pollSession.dmAccountId || account?.id || discordId),

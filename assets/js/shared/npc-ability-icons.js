@@ -2,9 +2,16 @@
     'use strict';
     window.CriptaAbilityIcons = {open};
     const referencePickerUrl = new URL('icon-reference-picker.mjs?v=20261120-icon-refs', document.currentScript.src).href;
-    function selectableAbilityIconIds(data, items = data?.items || [], onlyActive = false) {
-        return items.filter(item => (!onlyActive || item.active === true) && !item.blocked
-            && !['icon-pending', 'icon-running', 'confirming'].includes(data.jobs?.find(job => job.itemId === item.id)?.status)).map(item => item.id);
+    function selectableAbilityIconIds(data, {items = data?.items || [], onlyActive = false, includeConfirmations = false} = {}) {
+        return items.filter(item => {
+            if (onlyActive && item.active !== true) return false;
+            const job = data.jobs?.find(job => job.itemId === item.id);
+            return (includeConfirmations && canApplyAbilityIcon(item, job))
+                || (!item.blocked && !['icon-pending', 'icon-running', 'confirming'].includes(job?.status));
+        }).map(item => item.id);
+    }
+    function canApplyAbilityIcon(item, job) {
+        return Boolean(job?.iconId && (job.status === 'confirming' || (job.status === 'ready' && !item.blocked)));
     }
     const abilityIconType = (item, actor) => item.type || actor?.definition?.items?.find(entry => entry.itemId === item.id)?.type || 'feat';
     function visibleAbilityIconItems(data, selected, {type = 'all', onlySelected = false} = {}, actor) {
@@ -27,10 +34,10 @@
         const storageKey = `ability-icons:${app.campaigns.currentId()}:${actor.worldId}:${actor.actorId}`;
         let attempts = {}; try { attempts = JSON.parse(sessionStorage.getItem(storageKey)) || {}; } catch (_) { /* Optional storage. */ }
         const saveAttempts = () => { try { sessionStorage.setItem(storageKey, JSON.stringify(attempts)); } catch (_) { /* Optional storage. */ } };
-        let data = null, closed = false, busy = false, batch = null, timer, renderRevision = 0;
+        let data = null, closed = false, busy = false, batch = null, timer, renderRevision = 0, loadRevision = 0;
         let referencePicker, uploadingReferences = false;
         const filters = {type: 'all', onlySelected: false}, selected = new Set(), previews = new Map(), previewLoads = new Map(), controller = new AbortController();
-        const directions = new Map();
+        const directions = new Map(), applyErrors = new Map();
         try {
             const view = JSON.parse(sessionStorage.getItem(`${storageKey}:view`));
             if (['all', 'abilities', 'spells'].includes(view?.type)) filters.type = view.type;
@@ -53,7 +60,7 @@
             <p data-card-status role="status" hidden></p>
             <div class="npc-ability-icons__selection" role="group" aria-label="Selezione abilità"><span data-selection-status role="status" aria-live="polite"></span><div><label><input type="checkbox" data-only-active checked>Solo attive</label><button type="button" data-select-all disabled>Seleziona tutto</button><button type="button" data-select-none disabled>Deseleziona tutto</button></div></div>
             <div data-icon-references hidden></div><div data-list class="npc-ability-icons__list"></div></div>
-            <footer><span>Una chiamata immagini per capacità selezionata. Se manca la card, viene generata e salvata anche una fascia a qualità extra-alta. Le icone cambiano solo premendo «Usa icona». Chiudere conserva le anteprime; le generazioni successive non ancora avviate si fermano.</span><div><button type="button" data-refresh>Aggiorna</button><button type="button" data-stop hidden>Interrompi attesa</button><button type="button" data-generate disabled>Genera selezionate</button></div></footer>`;
+            <footer><span>Generare richiede una chiamata immagini per capacità. Se manca la card, viene generata anche una fascia a qualità extra-alta. Puoi applicare insieme le anteprime selezionate. Chiudendo, conservi le anteprime e fermi le richieste successive.</span><div><button type="button" data-refresh>Aggiorna</button><button type="button" data-stop hidden>Interrompi attesa</button><button type="button" data-generate disabled>Genera selezionate</button><button type="button" data-apply-selected disabled>Applica icone selezionate (0)</button></div></footer>`;
         document.body.append(dialog);
         const el = selector => dialog.querySelector(selector);
         const extras = document.createElement('div'); extras.className = 'npc-ability-icons__options';
@@ -66,7 +73,7 @@
             const url = new URL(app.urls.api(base + suffix)); if (itemId) url.searchParams.set('item', itemId);
             const timeout = AbortSignal.timeout(20000);
             const response = await fetch(url, {method: body === undefined ? 'GET' : 'POST', cache: 'no-store',
-                signal: body && (!suffix || suffix.endsWith('/stop')) ? timeout : AbortSignal.any([controller.signal, timeout]),
+                signal: body === undefined ? AbortSignal.any([controller.signal, timeout]) : timeout,
                 headers: {Authorization: `Bearer ${token}`, ...(body === undefined ? {} : {'Content-Type': 'application/json'})},
                 ...(body === undefined ? {} : {body: JSON.stringify(body)})});
             if (!response.ok) { const payload = await response.json().catch(() => ({})); throw new Error(payload.error || 'Impossibile contattare il generatore.'); }
@@ -76,7 +83,8 @@
         const jobFor = id => data?.jobs?.find(job => job.itemId === id);
         const visibleItems = () => visibleAbilityIconItems(data, selected, filters, actor);
         const selectedAvailableIds = () => selectableAbilityIconIds(data).filter(id => selected.has(id));
-        const bulkIds = () => selectableAbilityIconIds(data, visibleItems(), el('[data-only-active]').checked);
+        const selectedPreviews = () => (data?.items || []).filter(item => selected.has(item.id) && canApplyAbilityIcon(item, jobFor(item.id)));
+        const bulkIds = () => selectableAbilityIconIds(data, {items: visibleItems(), onlyActive: el('[data-only-active]').checked, includeConfirmations: true});
         const controls = () => {
             const active = data?.jobs?.find(running);
             referencePicker?.setLocked(busy || Boolean(active) || data?.optionalIconReferences !== 1);
@@ -86,6 +94,9 @@
             el('[data-select-none]').disabled = busy || !selected.size;
             el('[data-generate]').textContent = `Genera selezionate (${selectedAvailableIds().length})`;
             el('[data-generate]').disabled = busy || uploadingReferences || !data?.enabled || !data?.canSync || !data?.hasAvatar || !!active || !selectedAvailableIds().length;
+            const readyCount = selectedPreviews().length;
+            el('[data-apply-selected]').textContent = `Applica icone selezionate (${readyCount})`;
+            el('[data-apply-selected]').disabled = busy || !data?.canSync || !readyCount;
             el('[data-refresh]').disabled = busy;
             el('[data-stop]').hidden = !batch && !active;
             el('[data-stop]').disabled = batch ? batch.stopped : busy;
@@ -118,7 +129,7 @@
             if (!data || closed) return;
             const revision = ++renderRevision;
             const list = el('[data-list]'); list.replaceChildren();
-            const eligible = new Set(selectableAbilityIconIds(data));
+            const eligible = new Set(selectableAbilityIconIds(data, {includeConfirmations: true}));
             // A running job stays selected and visible until the user changes
             // the selection; availability only controls new paid requests.
             for (const id of selected) if (!data.items.some(item => item.id === id)) selected.delete(id);
@@ -133,6 +144,7 @@
                 const type = document.createElement('span'); type.className = 'npc-ability-icons__type';
                 type.textContent = {spell: 'Incantesimo', weapon: 'Attacco'}[abilityIconType(item, actor)] || 'Capacità';
                 const images = document.createElement('div'); images.className = 'npc-ability-icons__images';
+                const message = document.createElement('p'); message.setAttribute('role', 'status');
                 const imageSlot = (caption, alt, url) => {
                     const figure = document.createElement('figure'), text = document.createElement('figcaption'), img = document.createElement('img');
                     text.textContent = caption; img.alt = alt; if (url) img.src = url;
@@ -141,9 +153,10 @@
                 if (item.img) imageSlot('Attuale', `Icona attuale di ${item.name}`, app.utils.resolveImageUrl(item.img));
                 if (job?.iconId) {
                     const img = imageSlot('Proposta', `Nuova icona di ${item.name}`);
-                    preview(job).then(url => { if (!closed && revision === renderRevision) img.src = url; }).catch(error => { if (!closed && revision === renderRevision) status(error.message, true); });
+                    preview(job).then(url => { if (!closed && revision === renderRevision) img.src = url; }).catch(error => {
+                        if (!closed && revision === renderRevision && !applyErrors.has(job.id)) message.textContent += ' Anteprima non disponibile. ' + error.message;
+                    });
                 }
-                const message = document.createElement('p'); message.setAttribute('role', 'status');
                 const directionField = document.createElement('label'), directionLabel = document.createElement('span'), directionInput = document.createElement('textarea');
                 directionField.className = 'npc-ability-icons__direction';
                 directionLabel.textContent = 'Indicazioni aggiuntive (facoltative)';
@@ -158,11 +171,12 @@
                 });
                 directionField.append(directionLabel, directionInput);
                 message.textContent = running(job) ? 'Generazione in corso…' : job?.status === 'accepted' ? 'Icona inviata a Foundry.' : job?.status === 'confirming' ? 'Invio da completare: usa lo stesso pulsante per riprendere.' : item.blocked ? 'Modifiche in attesa di Foundry.' : job?.iconError || job?.error || (job?.iconId ? 'Anteprima pronta.' : 'Nessuna anteprima generata.');
+                if (job?.status !== 'accepted' && applyErrors.has(job?.id)) message.textContent = applyErrors.get(job.id);
                 if (job?.cardWarning) message.textContent += ' ' + job.cardWarning;
                 const actions = document.createElement('div'); actions.className = 'npc-ability-icons__actions';
                 const locked = busy || uploadingReferences || !!data.jobs.find(running) || item.blocked || !data.enabled || !data.canSync || !data.hasAvatar;
                 actions.append(button(job?.iconId ? 'Rigenera icona' : 'Genera icona', () => generate([item.id]), locked || job?.status === 'confirming'));
-                if (job?.iconId && job.status !== 'accepted') actions.append(button(job.status === 'confirming' ? 'Completa invio' : 'Usa icona', () => apply(item.id), busy || running(job) || item.blocked && job.status !== 'confirming'));
+                if (job?.iconId && job.status !== 'accepted') actions.append(button(job.status === 'confirming' ? 'Completa invio' : 'Usa icona', () => applyIcons([item]), busy || !data.canSync || !canApplyAbilityIcon(item, job)));
                 row.append(label, type, images, message, directionField, actions); list.append(row);
             }
             if (!data.items.length) list.textContent = data.canSync ? 'Nessun attacco o capacità disponibile.' : 'Sincronizza la scheda completa da Foundry per generare le icone.';
@@ -171,7 +185,10 @@
         }
         async function load() {
             const firstLoad = data === null;
-            data = await (await request()).json();
+            const revision = ++loadRevision;
+            const next = await (await request()).json();
+            if (closed || revision !== loadRevision) return;
+            data = next;
             if (!closed && !referencePicker && data.optionalIconReferences === 1 && data.referenceOwner) {
                 const {mountIconReferences} = await import(referencePickerUrl);
                 if (closed) return;
@@ -204,7 +221,10 @@
             try {
                 await load();
                 if (!closed && !busy && hasRunningJobs()) timer = setTimeout(refresh, 5000);
-            } catch (error) { if (!closed) { status(error.message, true); timer = setTimeout(refresh, 10000); } }
+            } catch (error) {
+                if (!closed) { status(error.message, true); timer = setTimeout(refresh, 10000); }
+                return error;
+            }
         }
         function hasRunningJobs() {
             return data?.jobs.some(running) || ['pending','running','applying'].includes(data?.cardStatus);
@@ -246,7 +266,7 @@
                     if (completed?.id !== result.job.id || !completed?.iconId || completed.iconError) throw new Error(completed?.iconError || 'Generazione interrotta. Le altre icone non sono state avviate.');
                     currentJob = null;
                 }
-                if (!closed && !batch.stopped) status('Anteprime pronte. Premi «Usa icona» per applicare quelle che preferisci.');
+                if (!closed && !batch.stopped) status('Anteprime pronte. Scegli quelle che preferisci e premi «Applica icone selezionate».');
             } catch (error) { if (!closed) status(error.message, true); }
             finally {
                 if (batch.stopped && currentJob) await stopIcon(currentJob);
@@ -255,26 +275,75 @@
                 if (!closed) { await render(); if (hasRunningJobs()) timer = setTimeout(refresh, 5000); }
             }
         }
-        async function apply(id) {
-            if (busy) return;
-            busy = true; clearTimeout(timer); const job = jobFor(id); await render();
+        async function encodePreview(job) {
+            const img = new Image(); img.src = await preview(job); await img.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 512;
+            canvas.getContext('2d').drawImage(img, 0, 0, 512, 512);
+            const encoded = canvas.toDataURL('image/webp', .9);
+            if (!encoded.startsWith('data:image/webp;base64,')) throw new Error('Questo browser non può salvare l’icona WebP.');
+            return encoded.split(',')[1];
+        }
+        async function notifyQueued(command) {
+            try { await onQueued?.(command); }
+            catch (error) { console.warn('Aggiornamento dello stato locale del comando fallito.', error); }
+        }
+        async function applyIcons(items) {
+            if (closed || busy || !data?.canSync) return;
+            // Confirm the exact previews shown at the time of the click, even if the list refreshes.
+            const entries = items.map(item => ({item, job: jobFor(item.id)})).filter(({item, job}) => canApplyAbilityIcon(item, job));
+            if (!entries.length) return;
+            busy = true; clearTimeout(timer); ++loadRevision;
+            for (const {job} of entries) applyErrors.delete(job.id);
+            render();
+            let sent = 0;
             try {
-                let icon = '';
-                if (job.status !== 'confirming') {
-                    const img = new Image(); img.src = await preview(job); await img.decode();
-                    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512; canvas.getContext('2d').drawImage(img, 0, 0, 512, 512);
-                    const encoded = canvas.toDataURL('image/webp', .9);
-                    if (!encoded.startsWith('data:image/webp;base64,')) throw new Error('Questo browser non può salvare l’icona WebP.');
-                    icon = encoded.split(',')[1];
+                for (const [index, {item, job}] of entries.entries()) {
+                    if (closed) break;
+                    status(`Invio di ${item.name} (${index + 1} di ${entries.length})…`);
+                    if (entries.length > 1) el('[data-apply-selected]').textContent = `Invio ${index + 1} di ${entries.length}…`;
+                    let result;
+                    try {
+                        const icon = job.status === 'confirming' ? '' : await encodePreview(job);
+                        if (closed) break;
+                        result = await (await request(`/${job.id}/confirm`, {icon, iconId: job.iconId}, item.id)).json();
+                    } catch (error) {
+                        applyErrors.set(job.id, error.message || 'Invio non riuscito.');
+                        continue;
+                    }
+                    sent++;
+                    const current = jobFor(item.id);
+                    if (!closed && current?.id === job.id && current.iconId === job.iconId) {
+                        current.status = 'accepted';
+                        directions.delete(item.id);
+                        saveView();
+                    }
+                    await notifyQueued(result.command);
                 }
-                const result = await (await request(`/${job.id}/confirm`, {icon, iconId: job.iconId}, id)).json();
-                job.status = 'accepted';
-                directions.delete(id);
-                saveView();
-                render();
-                await onQueued?.(result.command); status('Icona inviata. Foundry la applicherà alla prossima sincronizzazione.');
-            } catch (error) { if (!closed) status(error.message, true); }
-            finally { busy = false; if (!closed) await refresh(); }
+            } finally {
+                const refreshError = !closed && await refresh();
+                // A confirmation can reach the Worker even if its HTTP response is lost.
+                if (!closed && !refreshError) {
+                    for (const {item, job} of entries) {
+                        const latest = jobFor(item.id);
+                        if (applyErrors.has(job.id) && latest?.id === job.id && latest.status === 'accepted') {
+                            applyErrors.delete(job.id);
+                            sent++;
+                            await notifyQueued(latest.command);
+                        }
+                    }
+                }
+                busy = false;
+                if (!closed) {
+                    render();
+                    let summary = entries.length === 1
+                        ? (sent ? 'Icona inviata a Foundry.' : applyErrors.get(entries[0].job.id))
+                        : `Inviate ${sent} di ${entries.length} icone a Foundry.${sent < entries.length ? ' Controlla il messaggio sulle abilità da riprovare.' : ''}`;
+                    if (refreshError) summary += ' Aggiornamento elenco rimandato.';
+                    status(summary, sent < entries.length || Boolean(refreshError));
+                    if (!refreshError && hasRunningJobs()) timer = setTimeout(refresh, 5000);
+                }
+            }
         }
         const close = () => { closed = true; batch?.wake?.(); clearTimeout(timer); controller.abort(); referencePicker?.close(); previews.forEach(url => URL.revokeObjectURL(url)); dialog.close(); dialog.remove(); focus?.focus(); };
         el('[data-close]').addEventListener('click', close);
@@ -290,6 +359,7 @@
         el('[data-select-none]').addEventListener('click', () => selectAll(false));
         el('[data-only-active]').addEventListener('change', controls);
         el('[data-generate]').addEventListener('click', () => generate(selectedAvailableIds()));
+        el('[data-apply-selected]').addEventListener('click', () => applyIcons(selectedPreviews()));
         for (const option of dialog.querySelectorAll('[data-type]')) option.addEventListener('click', () => { filters.type = option.dataset.type; saveView(); render(); });
         el('[data-only-selected]').addEventListener('change', () => { filters.onlySelected = el('[data-only-selected]').checked; saveView(); render(); });
         async function stopIcon(job) {

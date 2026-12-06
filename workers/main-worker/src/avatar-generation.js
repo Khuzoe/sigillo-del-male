@@ -1,15 +1,12 @@
 import {GENERATION_WAIT_MS, GENERATION_PENDING_MS, generationDeadline, recoverGeneration, ownsGeneration, generationStopResponse} from "./generation-lifecycle.js";
 import {NPC_TOKEN_PROMPT, NPC_TOKEN_SIZES} from "./npc-token-prompt.js";
 import {canUseActorOwnerTools} from "./managed-ability-tools.js";
-// The model and base style are fixed; quality and resolution use a server-owned allowlist.
-export const AVATAR_STYLE = "Stylized painterly realism, hand-painted surfaces, textured brush strokes, cinematic character portrait, realistic facial structure, expressive eyes, sophisticated color harmony, dramatic rim lighting, soft global illumination, atmospheric perspective, muted but rich color palette, detailed clothing folds, subtle skin texture, realistic lighting behavior, concept art and illustration hybrid, emotional mood, high production animated series quality, visually rich yet grounded, artistic rendering rather than photorealism, masterfully painted 3D look.";
-export const AVATAR_MODEL = "gpt-image-2.6-sunburst";
-export const DEFAULT_NPC_POSE_QUALITY = Object.freeze({ idle: "xhigh", hover: "max" });
+import {aiCatalog, AVATAR_STYLE, AVATAR_FRAMING, IMAGE_MODEL as AVATAR_MODEL} from './ai-catalog.js';
+import {readAiSettings, renderConfiguredPrompt, resolveImageQuality, renderPrompt} from './ai-settings.js';
+export {AVATAR_STYLE, AVATAR_MODEL};
+export const DEFAULT_NPC_POSE_QUALITY = Object.freeze({ idle: aiCatalog['npc-idle'].baseQuality, hover: aiCatalog['npc-hover'].baseQuality });
 export function avatarFraming(options) {
-  const composition = options?.aspectRatio === "16:9"
-    ? "Horizontal 16:9. Frame the entire figure tightly on a wide canvas. Keep small clear margins around the figure along its longest dimension."
-    : "Vertical 9:16. The entire figure, from the top of the head to the soles of the feet, fills approximately 90% of the image height. Keep small clear margins above the head and below the feet.";
-  return `Tight full-body character composition. ${composition} Keep all limbs and essential equipment fully inside the image. Make the character the dominant foreground subject, with a clearly readable face and clothing details. Keep the background secondary. Choose a natural pose and camera angle.`;
+  return renderPrompt(AVATAR_FRAMING, {landscape: options?.aspectRatio === '16:9'});
 }
 export const AVATAR_RESOLUTIONS = Object.freeze({ medium: { width: 864, height: 1536 }, high: { width: 1296, height: 2304 }, "2k": { width: 1440, height: 2560 } });
 export const AVATAR_QUALITIES = Object.freeze(["medium", "high", "xhigh"]);
@@ -92,7 +89,9 @@ export async function handleAvatarGeneration(request, route, campaignId, env, se
   if (request.method === "GET" && !route.action) {
     const result = isToken ? null : await call("latest");
     const payload = isToken ? tokenCapabilities : await result.json();
-    return reply({ ...payload, enabled: Boolean(env.OPENAI_API_KEY), canStop: payload.canStop === true, optionsVersion: 1, style: isToken ? NPC_TOKEN_PROMPT : AVATAR_STYLE }, result?.status || 200);
+    const config = await readAiSettings(env, isToken ? 'actor-token' : 'actor-avatar');
+    const style = config.prompt === config.defaults.prompt ? (isToken ? NPC_TOKEN_PROMPT : AVATAR_STYLE) : config.prompt;
+    return reply({ ...payload, enabled: Boolean(env.OPENAI_API_KEY), canStop: payload.canStop === true, optionsVersion: 1, style }, result?.status || 200);
   }
   if (request.method === "GET" && route.action === "preview") return call("preview", { id: route.jobId });
   if (request.method !== "POST") return failure("Operazione non supportata.", 405);
@@ -267,14 +266,14 @@ export class AvatarGenerationStore {
       if (!source || source.size > MAX_IMAGE_BYTES) throw new Error("Avatar di riferimento non disponibile.");
       const input = new Uint8Array(await source.arrayBuffer());
       const mime = /\.png$/i.test(job.referenceKey) ? "image/png" : /\.jpe?g$/i.test(job.referenceKey) ? "image/jpeg" : "image/webp";
-      const prompt = tokenJob(job)
-        ? `${NPC_TOKEN_PROMPT}\nAdditional token direction (must respect character identity, the complete circular frame and transparent exterior): ${JSON.stringify(job.details || "None.")}`
-        : `Reimagine the character in the reference image. Preserve recognizable identity, facial features, species and distinctive clothing, in a new pose. ${avatarFraming(options)} No text, labels, border or collage.\nAdditional character direction (must respect the mandatory style and composition): ${job.details || "None."}\nMandatory style and composition:\n${AVATAR_STYLE}`;
+      const config = await readAiSettings(this.env, tokenJob(job) ? 'actor-token' : 'actor-avatar');
+      const direction = job.details || "None.";
+      const prompt = renderConfiguredPrompt(config, {landscape: options.aspectRatio === '16:9', direction: tokenJob(job) ? JSON.stringify(direction) : direction});
       providerStarted = true;
       const response = await fetch("https://api.openai.com/v1/images/edits", {
         method: "POST", headers: { Authorization: `Bearer ${this.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
         signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(12 * 60 * 1000)]),
-        body: JSON.stringify({ model: AVATAR_MODEL, images: [{ image_url: `data:${mime};base64,${encodeBase64(input)}` }], prompt, n: 1, size: `${dimensions.width}x${dimensions.height}`, quality: options.quality, output_format: "webp", ...(tokenJob(job) ? {background: "transparent", output_compression: 100} : {}) }),
+        body: JSON.stringify({ model: config.model, images: [{ image_url: `data:${mime};base64,${encodeBase64(input)}` }], prompt, n: 1, size: `${dimensions.width}x${dimensions.height}`, quality: resolveImageQuality(config, options.quality), output_format: "webp", ...(tokenJob(job) ? {background: "transparent", output_compression: 100} : {}) }),
       });
       if (!response.ok) {
         // Do not expose provider payloads, prompts or credentials in browser errors/logs.

@@ -1650,6 +1650,7 @@ async function uploadItemImageFile(file, item) {
         quality: 0.96,
         authError: "Login richiesto per caricare immagini."
     });
+    if (payload.etag) item.imageEtag = payload.etag;
     return payload.path;
 }
 

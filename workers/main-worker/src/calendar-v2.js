@@ -369,13 +369,16 @@ async function isParticipant(user, campaignId, env, services, isEditor) {
   if (isEditor) return true;
   const currentAccountId = services.getAuthenticatedAccountId(user, env);
   if (!currentAccountId) return false;
+  const membership = await services.directoryMembership?.(user, env, campaignId);
+  if (membership === true) return true;
   const claimedCampaign = id(user.campaignId);
-  if (claimedCampaign && claimedCampaign === id(campaignId)) return true;
+  if (membership !== false && claimedCampaign && claimedCampaign === id(campaignId)) return true;
   const configured = scopedMembers(env.CAMPAIGN_MEMBER_ACCOUNT_IDS || env.CAMPAIGN_PLAYER_ACCOUNT_IDS, campaignId);
   if (configured.includes(currentAccountId)) return true;
   const raw = await env.SIGILLO_KV.get(campaignKey(campaignId, "managed-actors:index"));
   const parsed = raw ? JSON.parse(raw) : null;
   const actors = Array.isArray(parsed?.data) ? parsed.data : Array.isArray(parsed) ? parsed : [];
+  if (services.isManagedActorOwner) return actors.some(actor => services.isManagedActorOwner(actor, user, env));
   return actors.some((actor) => (Array.isArray(actor?.ownerAccountIds) ? actor.ownerAccountIds : [])
     .map(accountId).includes(currentAccountId));
 }

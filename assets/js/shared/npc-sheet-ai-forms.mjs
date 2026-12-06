@@ -16,6 +16,9 @@ const damagePart = v => ({entries:[
 ]});
 const set = (path,value) => ({path,op:'set',value});
 const object = properties => ({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
+const saveFields = {activity,ability:choice(NPC_ABILITY_KEYS),dc:{type:'integer',minimum:0}};
+const saveChanges = v => [set(`system.activities.${v.activity}.save.ability`,[v.ability]),
+  set(`system.activities.${v.activity}.save.dc.calculation`,''),set(`system.activities.${v.activity}.save.dc.formula`,String(v.dc))];
 
 // Each form sets only the named fields. Context, structured output and the
 // compiler all use this catalog. Native IDs, flags and derived data stay out.
@@ -48,6 +51,27 @@ const forms = {
     target:'activity', fields:{activity,mode:choice(['self','touch','spec','any'])},
     changes:v=>[set(`system.activities.${v.activity}.range.units`,v.mode),set(`system.activities.${v.activity}.range.value`,'')]
   },
+  activityAttackRoll: {
+    target:'activity', fields:{activity,bonus:{type:'integer'},kind:choice(['melee','ranged']),classification:choice(['weapon','spell','unarmed'])},
+    changes:v=>{
+      const path=`system.activities.${v.activity}.attack`;
+      return [set(path+'.flat',true),set(path+'.bonus',String(v.bonus)),
+        set(path+'.type.value',v.kind),set(path+'.type.classification',v.classification)];
+    }
+  },
+  activityDamageParts: {
+    target:'activity', fields:{activity,weaponBase:choice(['preserve','include','exclude']),parts:{type:'array',minItems:1,items:object(dice)}},
+    changes:v=>{
+      const path=`system.activities.${v.activity}.damage`, changes=[set(path+'.parts',v.parts.map(damagePart))];
+      if(v.weaponBase!=='preserve')changes.push(set(path+'.includeBase',v.weaponBase==='include'));
+      return changes;
+    }
+  },
+  activitySave: {target:'activity',fields:saveFields,changes:saveChanges},
+  legendaryUse: {
+    target:'activity',fields:{activity,cost:{type:'integer',minimum:1}},
+    changes:v=>[set('flags.cripta-wiki-sync.legendaryUse',{entries:[{key:'activityId',value:v.activity},{key:'cost',value:v.cost}]})]
+  },
   newActivityDamage: {
     target:'activity',createOnly:true,fields:{activity,...dice},
     changes:v=>[set(`system.activities.${v.activity}.damage.parts`,[damagePart(v)])]
@@ -57,9 +81,7 @@ const forms = {
     changes:v=>[set('system.damage.base',damagePart(v))]
   },
   newActivitySave: {
-    target:'activity',createOnly:true,fields:{activity,ability:choice(NPC_ABILITY_KEYS),dc:{type:'integer',minimum:0}},
-    changes:v=>[set(`system.activities.${v.activity}.save.ability`,[v.ability]),set(`system.activities.${v.activity}.save.dc.calculation`,''),
-      set(`system.activities.${v.activity}.save.dc.formula`,String(v.dc))]
+    target:'activity',createOnly:true,fields:saveFields,changes:saveChanges
   }
 };
 
@@ -73,7 +95,10 @@ export function npcSheetChangeSchema(nativeChange) {
 function validValue(value,rule) {
   if (rule.enum) return rule.enum.includes(value);
   if (rule.type === 'string') return typeof value === 'string' && (!rule.pattern || new RegExp(rule.pattern).test(value));
-  if (rule.type === 'integer') return Number.isSafeInteger(value) && value >= rule.minimum;
+  if (rule.type === 'integer') return Number.isSafeInteger(value) && value >= (rule.minimum ?? -Infinity);
+  if (rule.type === 'array') return Array.isArray(value) && value.length >= rule.minItems && value.every(entry=>validValue(entry,rule.items));
+  if (rule.type === 'object') return value && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length === rule.required.length && rule.required.every(key=>Object.hasOwn(value,key) && validValue(value[key],rule.properties[key]));
   return (value === null && rule.type.includes('null')) || Number.isFinite(value) && value >= rule.minimum;
 }
 

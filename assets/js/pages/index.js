@@ -325,14 +325,15 @@ window.CriptaApp.onPageReady("index", () => {
                 const archived = String(actor?.profile?.lifecycle?.state || 'active').toLowerCase() === 'archived';
                 return {
                     id,
-                    name: actor.name || legacyMetadata.name || id,
+                    name: (legacyMetadata.directoryConfigured && legacyMetadata.name) || actor.name || legacyMetadata.name || id,
                     role: actor?.profile?.role || legacyMetadata.role || 'Protagonista',
                     hidden: legacyMetadata.hidden === true,
-                    isActive: !archived && legacyMetadata.isActive !== false,
+                    isActive: !archived && actor.rosterActive !== false && legacyMetadata.isActive !== false,
                     _managedActor: actor,
                     _rosterOrder: Number.isInteger(rosterEntry?.index) ? rosterEntry.index : Number.MAX_SAFE_INTEGER
                 };
             })
+            .concat(roster.filter(player => player.standalonePlayer).map(player => ({...player, _rosterOrder: rosterById.get(slugify(player.id)).index})))
             .sort((left, right) => {
                 if (left._rosterOrder !== right._rosterOrder) return left._rosterOrder - right._rosterOrder;
                 return String(left.name || '').localeCompare(String(right.name || ''), 'it');

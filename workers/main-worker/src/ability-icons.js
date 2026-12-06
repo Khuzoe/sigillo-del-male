@@ -1,6 +1,7 @@
+import {readAiSettings} from './ai-settings.js';
 import {avatarReferenceKey} from './avatar-generation.js';
 import {generationStopResponse} from './generation-lifecycle.js';
-import {abilityIconSubject,abilityIconContext,abilityIconQuality,ABILITY_ICON_PROMPT_VERSION,ABILITY_ICON_MODEL} from './ability-icon-prompt.js';
+import {abilityIconSubject,abilityIconContext,abilityIconQuality,ABILITY_ICON_PROMPT_VERSION} from './ability-icon-prompt.js';
 import {canUseActorOwnerTools,managedAbilityItems,abilityHasPendingCommand} from './managed-ability-tools.js';
 import {handleConceptImage,resolveOptionalIconReferences} from './concept-images.js';
 import {callActorCard} from './actor-card.js';
@@ -80,7 +81,8 @@ export async function handleAbilityIcons(request,route,campaignId,env,services) 
       }
       if((body.details!==undefined&&typeof body.details!=='string')||(typeof body.details==='string'&&body.details.length>1500))return fail('Le indicazioni aggiuntive devono essere un testo di massimo 1500 caratteri.');
       const details=(body.details||'').trim();
-      if(capabilities.imageModel!==ABILITY_ICON_MODEL)return fail('Il generatore si sta aggiornando a Sunburst 2.6. Nessuna nuova generazione è stata avviata. Riprova tra poco.',503);
+      const config = await readAiSettings(env, 'ability-icon');
+      if (capabilities.imageModel !== config.model) return fail('La configurazione del generatore è cambiata. Riprova tra poco.', 503);
       if(capabilities.iconPromptVersion!==ABILITY_ICON_PROMPT_VERSION)return fail('Il generatore sta aggiornando lo stile delle icone. Nessuna nuova generazione è stata avviata. Riprova tra poco.',503);
       if(blocked(item))return fail('Questa capacità ha modifiche in attesa di Foundry.',409);
       const referenceKey=avatarReferenceKey(actor.media?.avatar?.path,campaignId),reference=referenceKey&&await env.MEDIA_BUCKET.head(referenceKey);

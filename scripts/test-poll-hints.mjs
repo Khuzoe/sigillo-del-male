@@ -9,7 +9,7 @@ const exposedSource = source.replace('window.CriptaNextSession = {', `window.tes
     sessionApiService, readCachedPoll, writePollCache, invalidatePollCache, getPollSlotKey,
     buildCrossCampaignHints, loadCrossCampaignHints, postRemoteVote, postRemoteSessionConfig,
     computeTotals, buildPollMarkup, sanitizeVotes, getNextVoteValue, updatePollChoiceContent,
-    persistVotes, loadRemoteVotes,
+    persistVotes, loadRemoteVotes, loadEligiblePlayers,
     createVoteCycleHarness(initialVotes, crossCampaignHints, postRemoteVote) {
         const options = [{id:'first'}, {id:'second'}], players = [], campaignId = 'main', authToken = 'token', effectiveConfig = {number:7};
         let votes = initialVotes, voteSaveState = 'idle', voteSaveError = '', voteSaveTarget = null, failedVote = null;
@@ -272,6 +272,17 @@ function createHarness({ storage = new Map(), request = async () => ({}), data =
     const coldCalls = calls.length;
     await h.api.loadCrossCampaignHints(config(), identity);
     assert.equal(calls.length, coldCalls, 'Repeated views reuse GETs, including failed reads');
+}
+
+// A DM who also owns a character has one ballot in that campaign.
+{
+    const {api} = createHarness({data: {'global/users.json': [], 'main/players.json': [
+        {id: 'hero', accountId: 'alice'}, {id: 'bard', accountId: 'bob'},
+        {id: 'second-hero', accountId: 'bob'}, {id: 'unassigned', pollParticipant: false}
+    ]}});
+    const voters = await api.loadEligiblePlayers({dmAccountId: 'alice'}, 'main');
+    assert.deepEqual(copy(voters.map(player => player.accountId)), ['alice', 'bob']);
+    assert.equal(voters[0].id, 'dm');
 }
 
 // Exercise the real save handler: importing a red ghost must not trap subsequent clicks

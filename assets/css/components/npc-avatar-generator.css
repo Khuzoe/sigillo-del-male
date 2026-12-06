@@ -102,3 +102,8 @@
     .npc-drop-generator__item img { grid-column: 1; grid-row: 3; }
     .npc-drop-generator__item > div { grid-column: 1 / -1; grid-row: 4; }
 }
+
+.npc-pose-references[open] > label, .npc-pose-references [data-list] label { display: grid; gap: .35rem; margin-block: .5rem; overflow-wrap: anywhere; }
+.npc-pose-references input[type="file"], .npc-pose-references input[type="text"] { max-width: 100%; }
+.npc-pose-references [data-list] > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; }
+.npc-pose-references [data-error] { color: #ffb5a8; }

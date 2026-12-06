@@ -547,7 +547,7 @@
         if (!Array.isArray(players)) return [];
 
         const eligiblePlayers = players
-            .filter((player) => !player.hidden && player.isActive !== false)
+            .filter((player) => !player.hidden && player.isActive !== false && player.pollParticipant !== false)
             .map((player) => normalizeCampaignPlayer(player, accounts));
         const dmPlayer = {
             ...DM_PLAYER,
@@ -555,7 +555,11 @@
             accountId: String(config?.dmAccountId || getAccountByDiscordId(accounts, config?.dmDiscordId)?.id || config?.dmDiscordId || '').trim(),
             accountName: getAccountByDiscordId(accounts, config?.dmDiscordId)?.name || ''
         };
-        return [dmPlayer, ...eligiblePlayers];
+        const voters = dmPlayer.accountId || dmPlayer.discordId ? [dmPlayer] : [];
+        for (const player of eligiblePlayers) {
+            if (!voters.some(voter => matchesPollIdentity(voter, player))) voters.push(player);
+        }
+        return voters;
     }
 
     async function loadGlobalAccounts() {
@@ -572,14 +576,14 @@
         const rawAccountId = String(player?.accountId || '').trim();
         const account = rawAccountId ? getAccountById(accounts, rawAccountId) : getAccountByDiscordId(accounts, player?.discordId);
         const accountId = String(rawAccountId || account?.id || player?.discordId || '').trim();
-        const discordId = String(player?.discordId || account?.discordId || '').trim();
+        const discordId = String(player?.directoryConfigured || player?.directoryAccount ? player.discordId || '' : player?.discordId || account?.discordId || '').trim();
         const characterName = String(player?.characterName || player?.name || '').trim();
         return {
             ...player,
             id: String(player?.id || characterName || accountId || discordId).trim(),
             name: characterName || account?.name || accountId || discordId,
             accountId,
-            accountName: String(account?.name || '').trim(),
+            accountName: String(player?.accountName || account?.name || '').trim(),
             discordId,
             campaignRole: String(player?.campaignRole || player?.role || 'player').trim()
         };

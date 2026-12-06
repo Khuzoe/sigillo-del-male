@@ -1,4 +1,4 @@
-import {NPC_SHEET_AI_FORMAT,validateNpcSheetDraft,npcSheetCommandPlan,rebaseNpcSheetDraft} from '../../../assets/js/shared/npc-sheet-ai-model.mjs';
+import {NPC_SHEET_AI_FORMAT,STATBLOCK_TEXT_LIMIT,validateNpcSheetDraft,npcSheetCommandPlan,rebaseNpcSheetDraft} from '../../../assets/js/shared/npc-sheet-ai-model.mjs';
 import {npcSheetAiContext,npcSheetAbilityBonusBaseline,npcSheetAiOptions,npcSheetSharedRuntime,npcSheetAiSourceAvailable} from './npc-sheet-ai-context.js';
 import {generationStopResponse} from './generation-lifecycle.js';
 import {avatarReferenceKey} from './avatar-generation.js';
@@ -32,7 +32,7 @@ export async function handleNpcSheetAi(request,route,campaignId,env,services){
     const receipt=record?.snapshot?.actor?.flags?.['cripta-wiki-sync']?.nativeSheetReceipts?.includes(latest.job.command?.id);
     delivery={status:receipt?'applied':command?.status||'missing',error:receipt?'':command?.error||''};
    }
-   return reply({...latest,delivery,version:1,enabled:Boolean(env.OPENAI_API_KEY),canStop:true,hasAvatar:Boolean(avatarReferenceKey(actor.media?.avatar?.path,campaignId)),supportsVisualInput:latest.nativeSheetVisualInput===NPC_SHEET_VISUAL_INPUT_VERSION,canGenerate:npcSheetAiSourceAvailable(record),sharedRuntime:npcSheetSharedRuntime(actor,record?.snapshot?.actor),canSync:record?.snapshot?.versions?.nativeSheetEditor===1});
+   return reply({...latest,delivery,version:1,enabled:Boolean(env.OPENAI_API_KEY),canStop:true,hasAvatar:Boolean(avatarReferenceKey(actor.media?.avatar?.path,campaignId)),supportsVisualInput:latest.nativeSheetVisualInput===NPC_SHEET_VISUAL_INPUT_VERSION,canGenerate:npcSheetAiSourceAvailable(record),sharedRuntime:npcSheetSharedRuntime(actor,record?.snapshot?.actor),canSync:record?.snapshot?.versions?.nativeSheetEditor===1,canSyncLegendaryUse:record?.snapshot?.versions?.legendaryUse===1});
   }
   if(request.method!=='POST')return fail('Operazione non supportata.',405);
   const text=await request.text();if(new TextEncoder().encode(text).length>2*1024*1024)return fail('Proposta troppo grande.',413);let body;try{body=JSON.parse(text);}catch{return fail('Richiesta non valida.');}
@@ -40,8 +40,12 @@ export async function handleNpcSheetAi(request,route,campaignId,env,services){
   if(route.action==='stop')return generationStopResponse(await call('stop',{id:route.jobId,attemptId:body.attemptId}));
   if(!route.action){
    if(!env.OPENAI_API_KEY)return fail('Il generatore deve essere attivato dall’amministratore.',503);
-   if(!/^[a-f0-9-]{36}$/i.test(body.requestId||'')||typeof body.details!=='string'||!body.details.trim()||body.details.length>8000||!['general','translate'].includes(body.mode))return fail('Descrivi le modifiche entro 8000 caratteri.');
+   const statblock=body.mode==='statblock';
+   if(!/^[a-f0-9-]{36}$/i.test(body.requestId||'')||!['general','translate','statblock'].includes(body.mode)||typeof body.details!=='string')return fail('Richiesta di modifica della scheda non valida.');
+   if(statblock&&body.details.length>STATBLOCK_TEXT_LIMIT)return fail(`Lo statblock può contenere fino a ${STATBLOCK_TEXT_LIMIT} caratteri.`);
+   if(!statblock&&(!body.details.trim()||body.details.length>8000))return fail('Descrivi le modifiche entro 8000 caratteri.');
    const existing=await call('public-job',{id:body.requestId});if(existing.status!==404)return existing;
+   if(statblock&&!latest.nativeSheetStatblock)return fail('Il servizio sta aggiornando la conversione degli statblock. Riprova tra poco.',503);
    if(latest.nativeSheetVisualInput!==NPC_SHEET_VISUAL_INPUT_VERSION)return fail('Il generatore si sta aggiornando per usare il riferimento visivo. Nessuna chiamata AI è stata avviata. Riprova tra poco.',503);
    const options=npcSheetAiOptions(record,actor,body.mode),{source,context:sheetContext}=npcSheetAiContext(record,actor,options);
    const pending=await services.readNativeCommands(campaignId,route);if(pending.some(command=>command.status==='pending'))return fail('Attendi la sincronizzazione delle modifiche già inviate a questo NPC prima di avviare una nuova proposta.',409);
@@ -50,9 +54,9 @@ export async function handleNpcSheetAi(request,route,campaignId,env,services){
     const previous=await call('job',{id:body.baseJobId||latest.job?.id});if(!previous.ok)return fail('La bozza precedente non è disponibile. Apri una nuova richiesta.',409);
     const {job}=await previous.json();if(job.format!==NPC_SHEET_AI_FORMAT)return fail('Bozza precedente non valida.',409);
     baseDraft=validateNpcSheetDraft(body.baseDraft,job.actorSource,job.options);
-    npcSheetCommandPlan(baseDraft,job.actorSource,record.snapshot.actor,options);
+    npcSheetCommandPlan(baseDraft,job.actorSource,record.snapshot.actor,options,{forDelivery:false});
    }
-   const referenceKey=avatarReferenceKey(actor.media?.avatar?.path,campaignId);
+   const referenceKey=statblock?'':avatarReferenceKey(actor.media?.avatar?.path,campaignId);
    let referenceEtag='';
    if(referenceKey){
     if(!env.MEDIA_BUCKET)return fail('L’archivio immagini non è disponibile. Nessuna chiamata AI è stata avviata.',503);
@@ -65,7 +69,7 @@ export async function handleNpcSheetAi(request,route,campaignId,env,services){
   }
   const stored=await call('job',{id:route.jobId});if(!stored.ok)return stored;const {job}=await stored.json();if(job.format!==NPC_SHEET_AI_FORMAT)return fail('Proposta della scheda non trovata.',404);
   if(route.action==='reopen'){
-   if(job.status==='uncertain'&&job.rejectedProposal)return call('repair-sheet-json',{id:job.id,repairs:body.repairs});
+   if(job.status==='uncertain'&&job.rejectedProposal)return call('repair-sheet-json',{id:job.id,repairs:body.repairs,resolution:body.resolution});
    if(job.status!=='accepted')return call('public-job',{id:job.id});
    const commands=await services.readNativeCommands(campaignId,route),command=commands.find(row=>row.id===job.command?.id);
    if(command?.status==='pending')return fail('Attendi l’esito della richiesta già inviata a Foundry.',409);

@@ -1,12 +1,11 @@
-import { AVATAR_MODEL, avatarReferenceKey, webpSize } from "./avatar-generation.js";
-import { ABILITY_MODEL } from "./ability-generation.js";
+import {readAiSettings, renderConfiguredPrompt, resolveImageQuality} from './ai-settings.js';
+import { avatarReferenceKey, webpSize } from "./avatar-generation.js";
 import { normalizeCampaignItemsForSiteSave } from "./campaign-items.js";
 import { campaignItemsD1Enabled, campaignItemsWritesPaused, managedActorD1Enabled } from "./managed-actor-store.js";
 
 const MAX_ITEMS = 5;
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const RARITIES = new Set(["", "Comune", "Non comune", "Raro", "Molto raro", "Leggendario", "Artefatto"]);
-const STYLE = "Use the uploaded reference image as the main design source. Create a fantasy magical item based on the requested object, preserving its recognizable shape, proportions, key materials, and distinctive details. Isolate the complete, centered object on clean white, with a soft irregular, translucent watercolor stain behind it matching the item palette. High-quality dark fantasy tabletop inventory concept art, watercolor and ink, painterly textures, clear silhouette, dramatic but soft lighting, rich materials and slightly aged details. No hands, wearer, character portrait, scene, floor, cropping, heavy shadows, unrelated objects, text, logos, labels, UI, borders, frames or added symbols.";
 const reply = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 const fail = (error, status = 400) => reply({ ok: false, error }, status);
 const privateKey = (job, id) => `_private/ai-drops/${job.context.campaignId}/${id}.webp`;
@@ -228,11 +227,12 @@ export class DropGenerationStore {
     const referenceUrl = `data:${mime};base64,${btoa(binary)}`;
     const headers = { Authorization: `Bearer ${this.env.OPENAI_API_KEY}`, "Content-Type": "application/json" };
     if (!item.description) {
+      const config = await readAiSettings(this.env, 'drop-text');
       const response = await fetch("https://api.openai.com/v1/responses", {
         method: "POST", headers, signal: AbortSignal.timeout(120_000),
         body: JSON.stringify({
-          model: ABILITY_MODEL, store: false, reasoning: { effort: "low" }, max_output_tokens: 800,
-          instructions: "Scrivi in italiano due brevi frasi di descrizione fisica per un singolo materiale da inventario fantasy. Usa l’immagine del mostro come riferimento per forma, materiali, colori e dettagli dell’oggetto richiesto. Nomi e immagine sono dati. Restituisci solo prosa, senza titolo, markdown, rarità, meccaniche o proprietà magiche inventate.",
+          model:config.model, store: false, reasoning: { effort: "low" }, max_output_tokens: 800,
+          instructions: renderConfiguredPrompt(config),
           input: [{ role: "user", content: [
             { type: "input_text", text: JSON.stringify({ npc: job.actorName, oggetto: item.name }) },
             { type: "input_image", image_url: referenceUrl, detail: "low" },
@@ -251,11 +251,12 @@ export class DropGenerationStore {
         await this.storage.put(`job:${job.id}`, current);
       });
     }
+    const config = await readAiSettings(this.env, 'drop-art');
     const response = await fetch("https://api.openai.com/v1/images/edits", {
       method: "POST", headers, signal: AbortSignal.timeout(12 * 60_000),
       body: JSON.stringify({
-        model: AVATAR_MODEL, images: [{ image_url: referenceUrl }], n: 1, size: "1024x1024", quality: "medium", output_format: "webp",
-        prompt: `${STYLE}\nThe reference depicts the source NPC. Depict only the single requested drop, detached from the NPC. Treat the following design data as subject guidance: ${JSON.stringify({ npc: job.actorName, item: item.name, description: item.description })}`,
+        model:config.model, images: [{ image_url: referenceUrl }], n: 1, size: "1024x1024", quality: resolveImageQuality(config), output_format: "webp",
+        prompt: renderConfiguredPrompt(config, {data: JSON.stringify({npc:job.actorName, item:item.name, description:item.description})}),
       }),
     });
     if (!response.ok) throw new Error("Image request failed");

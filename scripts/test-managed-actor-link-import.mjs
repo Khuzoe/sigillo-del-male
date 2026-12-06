@@ -3,17 +3,27 @@ import test from "node:test";
 import fs from "node:fs";
 import vm from "node:vm";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 // Exercise the installed orchestration and Foundry's actual fromImport method.
 // Documents, schema validation, migrations and persistence are in-memory doubles;
 // no browser, live world, external Worker or network is used.
 const root = process.argv[2];
 if (!root) throw new Error("Pass the installed cripta-wiki-sync module directory.");
+const coreRoot = path.resolve(root, "../../../App/resources/app");
 const moduleSource = fs.readFileSync(path.join(root, "scripts/services/managed-actor-sync.js"), "utf8");
-const coreSource = fs.readFileSync(path.resolve(root, "../../../App/resources/app/client/documents/abstract/client-document.mjs"), "utf8");
+const coreSource = fs.readFileSync(path.join(coreRoot, "client/documents/abstract/client-document.mjs"), "utf8");
+const { ForcedReplacement, OPERATOR_IDENTIFIER, reconstructOperator } =
+  await import(pathToFileURL(path.join(coreRoot, "common/data/operators.mjs")));
+const { mergeObject } = await import(pathToFileURL(path.join(coreRoot, "common/utils/helpers.mjs")));
 const nativeFromImport = coreSource.match(/^    static async fromImport\([^\n]*\) \{[\s\S]*?^    \}/m)?.[0];
 assert.ok(nativeFromImport, "actual native import preparation must be available");
 const copy = structuredClone;
+// Foundry transports field operators as JSON and reconstructs them on receipt.
+function receiveUpdate(data) {
+  return JSON.parse(JSON.stringify(data), (_key, value) =>
+    value?.[OPERATOR_IDENTIFIER] ? reconstructOperator(value) : value);
+}
 const get = (value, key) => key.split(".").reduce((entry, part) => entry?.[part], value);
 function merge(target, source) {
   for (const [key, value] of Object.entries(source)) {
@@ -36,7 +46,7 @@ const document = (hp, name = "NPC") => ({
     effects: [{ _id: "item-effect", name: "Rider", changes: [{ key: "system.foo", mode: 2, value: "1" }] }]
   }],
   effects: [{ _id: "prone", name: "Prone", statuses: ["prone"], changes: [], disabled: false }],
-  prototypeToken: { name, actorLink: false, displayName: 30, width: 1, height: 1, rotation: 0 }
+  prototypeToken: { name, flags: {}, actorLink: false, displayName: 30, width: 1, height: 1, rotation: 0 }
 });
 
 function harness(options = {}) {
@@ -60,7 +70,7 @@ function harness(options = {}) {
     return { source: data };
   };
   const ctx = vm.createContext({ game: h.game, h, copy, crypto, structuredClone,
-    MODULE_ID: "cripta-wiki-sync", PRIMARY_DOCUMENT_TYPES: ["Actor"],
+    MODULE_ID: "cripta-wiki-sync", PRIMARY_DOCUMENT_TYPES: ["Actor"], _replace: ForcedReplacement.create,
     foundry: { utils: { deepClone: copy, getProperty: get, mergeObject: merge, isNewerVersion: () => false } },
     console: { info() {}, warn() {}, error() {}, debug() {}, groupCollapsed() {}, groupEnd() {}, table() {} }
   });
@@ -81,9 +91,10 @@ function harness(options = {}) {
   actor.importFromJSON = () => { throw new Error("Unsafe raw JSON import must not be used"); };
   actor.update = async (data, updateOptions) => {
     const fullImport = "system" in data;
-    h.writes.push({ data: copy(data), options: copy(updateOptions), guarded: h.api.isImporting(actor.id) });
+    const update = receiveUpdate(data);
+    h.writes.push({ data: update, options: copy(updateOptions), guarded: h.api.isImporting(actor.id) });
     const savedSystem = copy(actor.data.system);
-    merge(actor.data, data);
+    mergeObject(actor.data, update, { applyOperators: true, recursive: updateOptions.recursive });
     if (fullImport && options.ignoreSystem) actor.data.system = savedSystem;
     if (fullImport && options.ignoreSelectedSystem && data.name === "Selected") actor.data.system = savedSystem;
     if (fullImport && options.omitItem && data.name === "Selected") actor.data.items = [];
@@ -122,11 +133,15 @@ function harness(options = {}) {
 
 test("complete native conversion preserves selected mechanics, destination identity, permissions and token positions", async () => {
   const h = harness(), before = h.tokens.map(token => ({ x: token.x, y: token.y, hidden: token.hidden }));
+  h.selected.prototypeToken.flags = { custom: { prototypeOnly: true } };
+  const selectedFlags = { custom: { fromScene: true } };
+  h.tokens[0].data.flags = copy(selectedFlags);
   const result = await h.api.executeManagedActorLinkConversion(h.actor, h.command);
   assert.equal(result.status, "applied");
   assert.deepEqual(h.actor.system, h.selected.system); assert.deepEqual(h.actor.data.items, h.selected.items); assert.deepEqual(h.actor.data.effects, h.selected.effects);
   assert.equal(h.actor.data._id, "actor"); assert.deepEqual(h.actor.ownership, h.original.ownership); assert.equal(h.actor.folder.id, h.original.folder);
   assert.equal(h.actor.prototypeToken.actorLink, true); assert.ok(h.tokens.every(token => token.actorLink));
+  assert.deepEqual(h.actor.prototypeToken.flags, selectedFlags);
   assert.deepEqual(h.tokens.map(token => ({ x: token.x, y: token.y, hidden: token.hidden })), before);
   assert.equal(h.state.actor.actorLinkConversion.status, "complete");
   assert.deepEqual(h.validations[0], { strict: true, dropInvalidEmbedded: false });
@@ -175,7 +190,9 @@ test("a failed explicit rollback retains the complete backup and reports failure
   h.state = { actor: { revision: 5, actorLinkConversion: { status: "complete", snapshot } } };
   const before = copy(h.state);
   const result = await h.api.rollbackManagedActorLinkConversion(h.actor);
-  assert.equal(result.status, "failed"); assert.deepEqual(h.state, before);
+  assert.equal(result.status, "failed");
+  assert.match(result.error, /backup nativo/);
+  assert.deepEqual(h.state, before);
 });
 
 test("successful native backup restores complete mechanics without mutating the saved snapshot", async () => {

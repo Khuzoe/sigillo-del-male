@@ -6,6 +6,7 @@
       "name": "Cripta di Sangue",
       "siteTitle": "Sigillo del Male",
       "dataPath": "campaigns/cripta-di-sangue/data",
+      "hasNpcRecency": true,
       "mediaPath": "media",
       "theme": "cripta-di-sangue",
       "logo": "assets/img/logo.webp",

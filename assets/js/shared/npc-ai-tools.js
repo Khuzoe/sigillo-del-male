@@ -17,7 +17,7 @@
             { id: 'edit-ability', name: 'Modifica abilità', icon: 'fa-pen-to-square', description: 'Scegli una capacità esistente e descrivi cosa cambiare.' }
         ] },
         { id: 'sheet', name: 'Scheda NPC', tools: [
-            { id: 'sheet', name: 'Modifica scheda NPC', icon: 'fa-scroll', description: 'Modifica statistiche, capacità ed effetti, oppure traduci la scheda.' },
+            { id: 'sheet', name: 'Modifica scheda NPC', icon: 'fa-scroll', description: 'Modifica o traduci la scheda e trasforma uno statblock in capacità giocabili.' },
             { id: 'suggestions', name: 'Suggerisci miglioramenti', icon: 'fa-lightbulb', description: 'Consulta l’analisi salvata o trova nuove idee da avatar e scheda.' }
         ] },
         { id: 'loot', name: 'Bottino', tools: [

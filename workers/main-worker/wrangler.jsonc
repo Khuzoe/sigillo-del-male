@@ -94,6 +94,7 @@
     ,{ "tag": "actor-card-v1", "new_sqlite_classes": ["ActorCardStore"] }
   ],
   "vars": {
+    "ACCOUNT_DIRECTORY_ENABLED": "true",
     "ASSETS_WALL_MODEL": "gpt-5.4",
     "ASSETS_WALL_DETAIL": "original",
     // Optional OPENAI_API_KEY secret activates generation. No local monthly caps.

@@ -22,6 +22,9 @@ const entry={itemId:'Bite123456789012',type:'feat',name:'Morso <antico>',definit
 const original=JSON.stringify(entry),html=api.renderManagedEntryCard(entry,false,'action');
 ok(html.includes('npc-reader-card'));ok(html.includes(end),'Full description remains visible');ok(!html.includes('Leggi tutto'),'Reading does not collapse long descriptions');ok(html.includes('Morso &lt;antico&gt;'),'Names are escaped');ok(html.includes('Marchio &lt;oscuro&gt;'),'Effect names are escaped');ok(html.includes('metà dei danni effettivamente inflitti'),'Healing mechanic is explained');ok(html.includes('prono'));ok(!html.includes('Prono generato'),'Preset conditions are not duplicated as generated effects');ok(html.includes('2 round'));ok(html.includes('2d6'),'Existing damage computation is retained');ok(!html.includes('PRIVATE_MACRO_CONTENT'));
 entry.definition.flags['khuzoe-automations'].midiRollConfig={version:1,activities:{attack:{attackMaxChance:99,damageMaxChance:87}}};
+const dual=structuredClone(entry);dual.definition.legendaryUse={activityId:'attack',cost:2};
+const dualCard=api.renderManagedEntryCard(dual,false,'action');ok(dualCard.includes('data-managed-legendary-use')&&dualCard.includes('2 azioni leggendarie'));
+ok(matchesNpcReadingEntry({group:'capabilities:action',alsoLegendary:true,kind:'capabilities'},{group:'capabilities:legendary'}));
 const privateRead=api.renderManagedEntryCard(entry,false,'action');ok(!privateRead.includes('midiRollConfig')&&!privateRead.includes('attackMaxChance')&&!privateRead.includes('damageMaxChance'),'Private probabilities never enter reading markup');
 delete entry.definition.flags['khuzoe-automations'].midiRollConfig;equal(JSON.stringify(entry),original,'Reading never modifies the ability');
 entry.definition.flags['khuzoe-automations'].npcRules.activities.attack.healing=1;ok(api.renderManagedAbilityRules(entry,true,true).includes('tutti i danni'),'100% healing is readable');

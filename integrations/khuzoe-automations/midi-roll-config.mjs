@@ -25,38 +25,69 @@ export function validateMidiRollConfig(config, activities) {
   return config;
 }
 
-/** One uniform draw, before keep/drop, rerolls, critical detection and animation. */
-export function midiFace(faces, percentage, uniform) {
-  const p = percentage / 100;
-  if (uniform < p || p === 1) return faces;
-  return Math.min(faces - 1, 1 + Math.floor((uniform - p) / (1 - p) * (faces - 1)));
+/** Partition one uniform draw per die into forced low, forced maximum, and a normal roll. */
+export function midiFace(faces, maxChance, uniform, normalFace = u => Math.ceil((1 - u) * faces), lowChance = 0, lowFaces = 0) {
+  const low = lowChance / 100;
+  if (low === 1 || uniform < low) return Math.min(lowFaces, 1 + Math.floor(uniform / low * lowFaces));
+  const forced = Math.min(100, lowChance + maxChance) / 100;
+  if (forced === 1 || uniform < forced) return faces;
+  // Within the remaining interval the draw is uniform again over the full die.
+  const normalUniform = Math.min((uniform - forced) / (1 - forced), 1 - Number.EPSILON / 2);
+  return normalFace(normalUniform);
 }
 
-export function configureMidiRolls(rolls, config, kind) {
+function incomingLowChance(config, message, kind) {
+  // Midi can split a selection into one workflow per target. Without Midi,
+  // D&D5e stores the original selection as Actor UUIDs on the roll message.
+  const workflow = config.workflow;
+  let targets = workflow?.targets ?? message?.data?.flags?.dnd5e?.targets ?? globalThis.game?.user?.targets ?? [];
+  if (kind === "damage" && config.subject.type === "attack" && (workflow?.hitTargets?.size || workflow?.hitTargetsEC?.size)) {
+    targets = [...(workflow.hitTargets ?? []), ...(workflow.hitTargetsEC ?? [])];
+  } else if (!workflow?.targets?.size && config.subject.target?.affects?.type === "self" && !config.subject.target?.template?.type) {
+    // Native D&D5e message targets describe the user's selection, even for a self activity.
+    targets = [{actor: config.subject.actor ?? config.subject.item.actor ?? workflow?.actor}];
+  }
+  const field = kind === "attack" ? "incomingAttackLowChance" : "incomingDamageLowChance";
+  let sharedChance;
+  for (const target of targets) {
+    const actor = target?.actor ?? (target?.uuid && globalThis.fromUuidSync?.(target.uuid, {strict: false}));
+    const chance = (actor?._source?.flags ?? actor?.flags)?.[MODULE]?.midiRollConfig?.[field];
+    if (!Number.isFinite(chance) || chance < 0 || chance > 100) return;
+    if (sharedChance !== undefined && sharedChance !== chance) return;
+    sharedChance = chance;
+  }
+  return sharedChance;
+}
+
+export function configureMidiRolls(rolls, config, kind, message) {
   const activity = config?.subject;
   if (!activity?.item || !activity.id) return;
   // Read only the stored Item configuration, not derived Active Effect overrides.
   const settings = (activity.item._source?.flags ?? activity.item.flags)?.[MODULE]?.midiRollConfig;
-  if (!settings) return;
-  try { validateMidiRollConfig(settings); } catch { return; }
-  const rule = settings.activities[activity.id];
-  if (rule?.enabled !== true) return;
   if (kind === "attack" && activity.type !== "attack") return;
   if (kind === "damage" && !["attack", "save", "damage"].includes(activity.type)) return;
-  const chance = rule[kind === "attack" ? "attackMaxChance" : "damageMaxChance"];
-  if (chance == null) return;
+  let rule;
+  if (settings) {
+    try { rule = validateMidiRollConfig(settings).activities[activity.id]; } catch { /* Ignore malformed item settings. */ }
+  }
+  const chance = rule?.enabled === true ? rule[kind === "attack" ? "attackMaxChance" : "damageMaxChance"] : undefined;
+  const lowChance = incomingLowChance(config, message, kind);
   for (const roll of kind === "attack" ? rolls.slice(0, 1) : rolls) {
     if (!roll || roll._evaluated) continue;
-    policies.set(roll, {kind, chance});
+    const healing = kind === "damage" && Object.hasOwn(globalThis.CONFIG?.DND5E?.healingTypes ?? {}, roll.options?.type);
+    const incoming = healing ? undefined : lowChance;
+    if (chance > 0 || incoming > 0) policies.set(roll, {kind, chance, lowChance: incoming});
   }
 }
 
 export function midiMapRandomFace(wrapped, uniform) {
   const root = this._root;
   const policy = root && policies.get(root);
-  if (!policy || !SUPPORTED_FACES.has(this.faces)) return wrapped(uniform);
+  if (!policy || !Number.isInteger(this.faces) || this.faces < 2) return wrapped(uniform);
   if (policy.kind === "attack" && (this.faces !== 20 || root.dice.find(die => die.faces === 20) !== this)) return wrapped(uniform);
-  return midiFace(this.faces, policy.chance, uniform);
+  const maxChance = SUPPORTED_FACES.has(this.faces) ? (policy.chance ?? 0) : 0;
+  const lowFaces = policy.kind === "attack" ? 7 : Math.floor(this.faces / 2);
+  return midiFace(this.faces, maxChance, uniform, wrapped, policy.lowChance ?? 0, lowFaces);
 }
 
 export function midiClone(wrapped, ...args) {
@@ -71,8 +102,8 @@ export function registerMidiRollConfig() {
   // WeakMaps keep configuration out of serialized Rolls and chat messages.
   libWrapper.register(MODULE, "foundry.dice.terms.Die.prototype.mapRandomFace", midiMapRandomFace, "MIXED");
   libWrapper.register(MODULE, "foundry.dice.Roll.prototype.clone", midiClone, "WRAPPER");
-  Hooks.on("dnd5e.postAttackRollConfiguration", (rolls, config) => { configureMidiRolls(rolls, config, "attack"); });
-  Hooks.on("dnd5e.postDamageRollConfiguration", (rolls, config) => { configureMidiRolls(rolls, config, "damage"); });
+  Hooks.on("dnd5e.postAttackRollConfiguration", (rolls, config, dialog, message) => { configureMidiRolls(rolls, config, "attack", message); });
+  Hooks.on("dnd5e.postDamageRollConfiguration", (rolls, config, dialog, message) => { configureMidiRolls(rolls, config, "damage", message); });
   const module = game.modules.get(MODULE);
   module.api ??= {};
   module.api.midiRollConfig = {version: 1, validate: validateMidiRollConfig};

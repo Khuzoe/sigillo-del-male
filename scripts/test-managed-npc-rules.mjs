@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import {dirname, resolve} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import vm from "node:vm";
-import {nativeValuePreserved} from "../assets/js/shared/npc-native-model.mjs";
+import {nativeLegendaryUse,nativeValuePreserved} from "../assets/js/shared/npc-native-model.mjs";
 
 const servicePath = process.argv[2] || fileURLToPath(new URL("../module/scripts/services/managed-actor-sync.js", import.meta.url));
 const automationPath = process.argv[3] || resolve(dirname(servicePath), "../../../khuzoe-automations/scripts/npc-rules.mjs");
@@ -55,7 +55,7 @@ const actor = {id: "npc", items: new Collection([["bite", item]]), async updateE
   assert.equal(type, "Item"); writes++; for (const source of sources) merge(this.items.get(source._id), source);
 }};
 item.parent = actor;
-const sandbox = {console, structuredClone, Set, Map, WeakSet, URL, crypto: globalThis.crypto,
+const sandbox = {console, structuredClone, nativeLegendaryUse, Set, Map, WeakSet, URL, crypto: globalThis.crypto,
   ...v14, nativeValuePreserved, validateManagedMidiRollConfig, isTemporaryWikiActor, foundry: {utils}, CONFIG: {statusEffects: statuses},
   MODULE_ID: "cripta-wiki-sync", SETTINGS: {}, DISCORD_WORKER_URL: "https://worker.test",
   game: {actors: new Collection([["npc", actor]]), modules: new Map([["khuzoe-automations", {api: {npcRules: {version: 1, prepare: prepareNpcRules}, midiRollConfig: {version: 1, validate() {throw new Error("Storage must not call the runtime API");}}}}]])}
@@ -168,9 +168,9 @@ equal(metadata.fields["system.abilities.str.value"].base, 12, "base stat is tran
 equal(metadata.fields["system.abilities.str.value"].effective, 20, "effective stat remains visible");
 
 const worker = await readFile(new URL("../workers/main-worker/src/index.js", import.meta.url), "utf8");
-const workerSandbox = {console, Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder, structuredClone, CalendarStoreBase: class {},
+const workerSandbox = {console, Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder, structuredClone, CalendarStoreBase: class {}, ActorCardGeneration: class {},
   crypto: globalThis.crypto, atob, btoa, setTimeout, clearTimeout};
-vm.runInNewContext(worker.replace(/^import .*;\r?\n/gm, "").replace(/^export \{.*;\r?\n/gm, "").replace(/^export class /gm, "class ").replace("export default {", "const worker = {")
+vm.runInNewContext(worker.replace(/^import [^;]*;\r?\n/gm, "").replace(/^export \{.*;\r?\n/gm, "").replace(/^export class /gm, "class ").replace("export default {", "const worker = {")
   + "\nglobalThis.api = {normalizeManagedActorCommandPatch, handleManagedActorRuntimePost, managedActorDocumentKey, managedActorCommandItemValue};", workerSandbox);
 const workerApi = workerSandbox.api;
 equal(workerApi.normalizeManagedActorCommandPatch(patch), patch, "worker retains rule baselines and values");

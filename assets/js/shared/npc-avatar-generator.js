@@ -36,7 +36,7 @@
             <p class="npc-avatar-generator__hint" data-options-unavailable hidden>Queste impostazioni richiedono il Worker aggiornato.</p>
             <label class="npc-avatar-generator__direction">Dettagli aggiuntivi <span>(facoltativi)</span><textarea maxlength="1500" rows="3" data-details placeholder="${isToken ? "Ad esempio: cornice di pietra antica, dettagli dorati, luce lunare." : "Ad esempio: posa fiera, mantello mosso dal vento, una cripta sullo sfondo…"}"></textarea></label>
             <p class="npc-avatar-generator__hint">${isToken ? "Volto e busto · cornice circolare intera · quadrato 1:1 · esterno trasparente. Il modello sceglie angolazione e posa. " : "Figura intera · nuova posa. "}L’avatar attuale viene inviato come riferimento al servizio di generazione OpenAI.</p>
-            <details><summary>${isToken ? "Composizione del token" : "Stile artistico fisso"}</summary><p data-style></p></details>
+            <details><summary>${isToken ? "Composizione del token" : "Stile artistico"}</summary><p data-style></p></details>
           </div>
           <footer><span>Ogni generazione usa il budget API. ${isToken ? "Il token" : "L’avatar"} cambia solo con la tua conferma.</span><div><button type="button" data-stop hidden>Interrompi attesa</button><button type="button" data-generate disabled>Genera anteprima</button><button type="button" class="npc-avatar-generator__confirm" data-confirm disabled>Usa questo ${slot}</button></div></footer>`;
         document.body.appendChild(dialog);

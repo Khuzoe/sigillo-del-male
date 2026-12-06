@@ -1,11 +1,12 @@
-import {nativeGet, nativeSet, nativeEqual, nativeDiff, nativeValidateChanges, nativeEditorSource, nativeValidateValue, nativeActivitiesAmbiguous} from "./npc-native-model.mjs";
+import {nativeGet, nativeSet, nativeEqual, nativeDiff, nativeValidateChanges, nativeEditorSource, nativeValidateValue, nativeActivitiesAmbiguous, nativeLegendaryUse, canUseAsLegendary, LEGENDARY_USE_PATH} from "./npc-native-model.mjs?v=20261205-legendary";
 import {decodeNpcAiValue,validateNpcDomainFields,NPC_AI_ACTIVITY_TYPES} from './npc-ai-values.mjs';
+import {combineNpcAiFields,NpcAiFieldConflict} from './npc-ai-field-changes.mjs';
 import {normalizeNpcItemMechanics, NpcItemMechanicsError} from './npc-item-mechanics.mjs';
 import {nativePreserveActivityReferences,nativeEffectsAmbiguous} from './npc-native-automation.mjs';
 export {nativeAbilityAutomationWarnings,nativeEffectsAmbiguous} from './npc-native-automation.mjs';
 
 export const NATIVE_ABILITY_EDIT_FORMAT = "npc-native-ability-edit-v1";
-export const NATIVE_ABILITY_EDIT_COMPILER_VERSION = 9;
+export const NATIVE_ABILITY_EDIT_COMPILER_VERSION = 10;
 const clone = value => value === undefined ? undefined : structuredClone(value);
 const object = properties => ({type:"object",properties,required:Object.keys(properties),additionalProperties:false});
 const string = {type:"string"};
@@ -16,7 +17,7 @@ export const NATIVE_ABILITY_EDIT_SCHEMA = object({
 const damageTypes = new Set(["acid","bludgeoning","cold","fire","force","lightning","necrotic","piercing","poison","psychic","radiant","slashing","thunder"]);
 const conditions = new Set(["blinded","charmed","deafened","frightened","grappled","incapacitated","invisible","paralyzed","petrified","poisoned","prone","restrained","stunned","unconscious"]);
 const blocked = (path,legacyBonuses=false) => path.split(".").some(key => ["__proto__","prototype","constructor","_stats","ownership","midiRollConfig"].includes(key) || /macro|^script|^command/i.test(key) || (/onUse/i.test(key) && (legacyBonuses || key !== "bonuses" || !path.startsWith("system."))));
-const safeFlag = path => /^flags\.(?:khuzoe-automations\.npcRules|midi-qol|dae)(?:\.|$)/.test(path);
+const safeFlag = path => path === LEGENDARY_USE_PATH || /^flags\.(?:khuzoe-automations\.npcRules|midi-qol|dae)(?:\.|$)/.test(path);
 const allowed = path => !blocked(path) && (path === "name" || /^system\./.test(path) && !/^system\.(?:source|sourceItem|advancement)(?:\.|$)/.test(path) || safeFlag(path) || path === "effects");
 function project(value,path="",legacyBonuses=false) {
   if (blocked(path,legacyBonuses)) return undefined;
@@ -35,7 +36,9 @@ function flags(value={},legacyBonuses=false) {
 export function nativeAbilityEditProjection(item,legacyBonuses=false) {
   const source=nativeEditorSource(item,"Item"),system=project(source.system||{},"system",legacyBonuses);
   for(const key of ["source","sourceItem","advancement"])delete system[key];
-  return {name:source.name,system,flags:flags(source.flags,legacyBonuses),effects:(source.effects||[]).filter(effect=>(effect.system?.changes||[]).every(change=>/^system\./.test(change.key||"")&&!blocked(change.key,legacyBonuses)&&change.type!=="custom")).map(effect=>{
+  const publicFlags=flags(source.flags,legacyBonuses), use=source.type!=='npc'&&nativeLegendaryUse(source.flags);
+  if(use)publicFlags['cripta-wiki-sync']={legendaryUse:use};
+  return {name:source.name,system,flags:publicFlags,effects:(source.effects||[]).filter(effect=>(effect.system?.changes||[]).every(change=>/^system\./.test(change.key||"")&&!blocked(change.key,legacyBonuses)&&change.type!=="custom")).map(effect=>{
     const result={};
     for(const key of ["_id","name","img","type","description","disabled","transfer","duration","statuses","changes","system","tint","showIcon"])if(Object.hasOwn(effect,key))result[key]=project(effect[key],key,legacyBonuses);
     result.flags=flags(effect.flags,legacyBonuses);return result;
@@ -132,6 +135,8 @@ function assignCreatedIds(item,baseline) {
     if(Object.hasOwn(effect,'label')&&!Object.hasOwn((original.effects||[]).find(value=>value._id===id)||{},'label'))delete effect.label;
   }
   const activityId=id=>maps.A.get(id)||id,effectId=id=>maps.E.get(id)||id;
+  const alternate=nativeGet(item,LEGENDARY_USE_PATH);
+  if(alternate && typeof alternate==='object')alternate.activityId=activityId(alternate.activityId);
   for(const [id,activity]of Object.entries(nextActivities)) {
     const activityChanged=!nativeEqual(activity,oldActivities[id]);
     if(activity.otherActivityId)activity.otherActivityId=activityId(activity.otherActivityId);
@@ -272,19 +277,61 @@ export function validateNativeAbilityEditDraft(draft,baseline,capabilities={},al
   if(new TextEncoder().encode(JSON.stringify(draft)).length>320*1024)throw new Error("Bozza troppo grande.");
   return {...clone(draft),capabilities:clone(capabilities),generatedEffects:(original.effects||[]).filter(effect=>effect.flags?.["khuzoe-automations"]?.npcRule).map(effect=>effect._id),base:clone(base),item:nativeAbilityEditProjection(next)};
 }
-export function compileNativeAbilityEdit(proposal,baseline,capabilities={},allowItemCorrection=false) {
+const legendaryActivityTypes={attack:'Attacco',save:'Tiro salvezza',damage:'Danno',utility:'Utilità',heal:'Cura',check:'Prova'};
+function legendaryActivityLabel(activity,id){
+  const type=legendaryActivityTypes[activity.type]||activity.type;
+  return [activity.name||id,type].filter(Boolean).join(' · ');
+}
+function describeLegendaryChoices(issue,base,changes){
+  if(issue.path!==LEGENDARY_USE_PATH+'.activityId')return;
+  const preview={system:{activities:clone(base.system?.activities||{})}};
+  const activities=changes.filter(c=>c.path==='system.activities'||c.path.startsWith('system.activities.'));
+  try{
+    for(const c of combineNpcAiFields(activities,base))nativeSet(preview,c.path,c.value,c.op==='delete');
+  }catch{return;} // Labels are optional. The actual edits are validated during compilation.
+  for(const choice of issue.choices){
+    const match=Object.entries(preview.system.activities||{}).find(([key,a])=>choice.op==='set'&&[key,a?._id,a?.id].includes(choice.value));
+    if(match?.[1])choice.label=legendaryActivityLabel(match[1],choice.value);
+  }
+}
+// A model may refer to a follow-up or a native legendary activity. Retain
+// the mechanics and let the GM select an ordinary activity on this Item.
+function repairLegendaryActivity(item,baseline,choose){
+  const use=nativeLegendaryUse(item.flags);
+  if(!use||!nativeEqual(use,nativeGet(item,LEGENDARY_USE_PATH))||nativeActivitiesAmbiguous(baseline))return;
+  if(nativeEqual(use,nativeGet(baseline,LEGENDARY_USE_PATH))&&nativeEqual(item.system.activities,baseline.system?.activities))return;
+  const riders=baseline.flags?.dnd5e?.riders?.activity||[];
+  const eligible=Object.entries(item.system?.activities||{}).filter(([id,a])=>canUseAsLegendary(a,item.system)&&!riders.includes(id));
+  if(eligible.some(([id])=>id===use.activityId))return;
+  const issue=new NpcAiFieldConflict(LEGENDARY_USE_PATH,[]);
+  issue.kind='legendary-source';
+  issue.message='Scegli un’attività ordinaria di questa capacità per l’uso leggendario.';
+  issue.choices=eligible.map(([id,a])=>({op:'set',value:{activityId:id,cost:use.cost},label:legendaryActivityLabel(a,id)}));
+  const previous=nativeLegendaryUse(baseline.flags);
+  const existing=previous&&eligible.find(([id])=>id===previous.activityId);
+  if(existing&&previous.cost!==use.cost){
+    issue.choices.push({op:'set',value:previous,label:`Mantieni l’uso attuale · ${legendaryActivityLabel(existing[1],existing[0])} (${previous.cost} punti)`});
+  }
+  issue.choices.push({op:'delete',label:previous?'Disattiva l’uso leggendario aggiuntivo':'Mantieni le attività senza un uso leggendario aggiuntivo'});
+  const index=choose(issue);
+  if(!Number.isInteger(index)||!issue.choices[index])throw issue;
+  const choice=issue.choices[index];nativeSet(item,LEGENDARY_USE_PATH,choice.value,choice.op==='delete');
+}
+export function compileNativeAbilityEdit(proposal,baseline,capabilities={},allowItemCorrection=false,chooseField) {
   if(!Array.isArray(proposal?.changes)||proposal.changes.length>256)throw new Error("Modifiche generate non valide.");
-  const base=nativeAbilityEditProjection(baseline),item=clone(base),paths=[];
-  for(const change of proposal.changes) {
-    if(!change||!allowed(change.path)||!['set','delete'].includes(change.op)||!Object.hasOwn(change,'value')&&typeof change.valueJson!=="string")throw new Error(`Modifica non valida: ${change?.path||""}`);
-    if(paths.some(path=>path===change.path||path.startsWith(change.path+'.')||change.path.startsWith(path+'.')))throw new Error("La proposta modifica campi sovrapposti.");
-    paths.push(change.path);
+  const base=nativeAbilityEditProjection(baseline),item=clone(base);
+  const decoded=proposal.changes.map(change=>{
+    if(!change||typeof change.path!=='string'||!allowed(change.path)||!['set','delete'].includes(change.op)||!Object.hasOwn(change,'value')&&typeof change.valueJson!=="string")throw new Error(`Modifica non valida: ${change?.path||""}`);
     const value=decodeNpcAiValue(change,baseline);
     if(change.op==="set")assertData(value,change.path);
-    nativeSet(item,change.path,value,change.op==="delete");
-  }
-  return validateNativeAbilityEditDraft({version:1,format:NATIVE_ABILITY_EDIT_FORMAT,itemId:baseline._id,itemType:baseline.type,base,item:assignCreatedIds(item,baseline),
-    summary:proposal.summary,balance:proposal.balance,assumptions:proposal.assumptions,unsupported:proposal.unsupported,iconPrompt:proposal.iconPrompt},baseline,capabilities,allowItemCorrection,paths);
+    return {path:change.path,op:change.op,value};
+  });
+  const choose=issue=>{describeLegendaryChoices(issue,base,decoded);return chooseField?.(issue);};
+  for(const change of combineNpcAiFields(decoded,base,choose))nativeSet(item,change.path,change.value,change.op==='delete');
+  assignCreatedIds(item,baseline);
+  if(allowItemCorrection&&chooseField&&decoded.some(c=>c.path===LEGENDARY_USE_PATH))repairLegendaryActivity(item,baseline,chooseField);
+  return validateNativeAbilityEditDraft({version:1,format:NATIVE_ABILITY_EDIT_FORMAT,itemId:baseline._id,itemType:baseline.type,base,item,
+    summary:proposal.summary,balance:proposal.balance,assumptions:proposal.assumptions,unsupported:proposal.unsupported,iconPrompt:proposal.iconPrompt},baseline,capabilities,allowItemCorrection,decoded.map(change=>change.path));
 }
 export function nativeAbilityEditChanges(draft,baseline,capabilities={}) {
   baseline=nativeEditorSource(baseline,"Item");

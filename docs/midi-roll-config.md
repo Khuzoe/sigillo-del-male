@@ -1,4 +1,26 @@
-# Probabilità per attività — aggiornamento 2 ottobre 2026
+# Probabilità dei tiri
+
+## Dadi di danno contro il bersaglio
+
+In **Modifica → Statistiche**, il campo admin **Forza la metà inferiore del dado di danno ricevuto (%)** si applica a ogni dado. Con il 50%, metà delle volte il risultato viene scelto tra 1 e 4 su d8. Nell’altra metà si tira il d8 intero. I risultati 1–4 hanno quindi una probabilità complessiva del 75%. Su d6 l’intervallo forzato è 1–3. Sui dadi dispari la metà si arrotonda per difetto.
+
+Ogni dado aggiunto da un critico ha la stessa probabilità di attivazione. I bonus fissi si sommano dopo il tiro. Con più regole sullo stesso dado si riserva prima la quota del bersaglio, poi quella del massimo dell’attaccante fino a esaurire il 100%. Per esempio, con 60% di danno basso e 10% di massimo su d6, il 60% delle estrazioni forza 1–3, il 10% forza 6 e il 30% tira un d6 intero. Il 6 esce complessivamente nel 15% dei casi.
+
+Per un tiro condiviso la regola si applica quando tutti i destinatari hanno la stessa percentuale. Per i danni di un attacco Midi-QOL usa i bersagli colpiti quando disponibili. Il valore è nel flag Actor `flags.khuzoe-automations.midiRollConfig.incomingDamageLowChance`, con gli stessi permessi del campo per il d20.
+
+## D20 degli attacchi in arrivo
+
+Il campo admin **Forza 1–7 sul d20 di chi attacca (%)** si applica prima dei bonus e della scelta del dado per vantaggio o svantaggio. Quando si attiva, ognuna delle sette facce ha la stessa probabilità. La scheda conserva il valore in `flags.khuzoe-automations.midiRollConfig.incomingAttackLowChance`.
+
+Con il 40% di 1–7 e il 10% di 20 naturale, il 40% delle estrazioni forza un risultato tra 1 e 7, il 10% forza un 20 e il restante 50% tira il d20 intero. Il 20 esce quindi complessivamente nel 12,5% dei casi.
+
+Con un attacco per bersaglio, ogni tiro usa la scheda del proprio bersaglio. Un unico tiro condiviso usa la percentuale difensiva solo se tutti i bersagli hanno lo stesso valore esplicito. Con valori diversi, il tiro condiviso segue le impostazioni dell’attaccante.
+
+Se un personaggio attacca il proprio token, per il d20 e per i danni valgono le percentuali difensive della sua stessa scheda. Un’attività con bersaglio **Sé stesso** usa l’Actor anche senza un token selezionato. Per un’area che parte dall’attaccante, come un cono, valgono i bersagli dell’area.
+
+Per il rilascio servono il frontend, il Worker e i due moduli aggiornati. Il runtime è in `integrations/khuzoe-automations/midi-roll-config.mjs`. In Wiki Sync il modello è `integrations/cripta-wiki-sync/npc-native-model.mjs` e la modifica al servizio delle schede è in `integrations/cripta-wiki-sync/incoming-attack-chance.patch`.
+
+## Configurazione per attività · 2 ottobre 2026
 
 Implementazione locale per Foundry 14.367, D&D5e 5.3.3, Midi-QOL 14.0.11, Dice So Nice 6.2.9. Wiki Sync locale aggiornato a **0.11.5**. Il runtime dei tiri resta Khuzoe Automations **0.26.3**; questo aggiornamento non lo modifica. Non occorre riapplicare le automazioni CAT o modificare i compendi.
 
@@ -8,7 +30,7 @@ Solo un **admin globale del sito** trova i controlli in **Modifica → capacità
 
 Il pannello non dipende più da `definition.editor.midiRollConfig`: compare anche sulle vecchie schede senza questo metadato e senza configurazioni già memorizzate. Per i controlli guidati servono le attività native dell'abilità nello snapshot; solo se mancano occorre sincronizzare di nuovo l'NPC. Un flag assente parte da `{version: 1, activities: {}}`, senza alterare i tiri.
 
-Per ciascuna attività di attacco, danno o tiro salvezza: interruttore e probabilità del massimo sui danni; per gli attacchi anche probabilità del 20 naturale. Campo vuoto/omesso o `null` significa normale. Sono ammessi 0–100 inclusi; 0 rende impossibile il massimo, 100 lo rende certo. Disabilitando la regola si conservano le percentuali. Le modifiche restano bozze fino al normale salvataggio. Controlli e JSON si aggiornano reciprocamente.
+Ogni attività di attacco, danno o tiro salvezza dispone di un interruttore e della percentuale per forzare il massimo sui dadi di danno. Gli attacchi hanno anche la percentuale per forzare il 20 naturale. Per tutti e quattro i campi, vuoto, `null` e 0% lasciano il dado alle altre regole configurate o al tiro normale. Il 100% assegna alla regola tutta la quota disponibile. Disabilitando la regola si conservano le percentuali. Le modifiche restano bozze fino al normale salvataggio. Controlli e JSON si aggiornano reciprocamente.
 
 ```json
 {
@@ -33,7 +55,7 @@ Il nuovo file `midi-roll-config.mjs` appartiene a Khuzoe Automations; non modifi
 
 Salvare il flag non richiede aggiornare Automations. Con un modulo precedente o disattivato i dadi mantengono le probabilità normali; quando il runtime aggiornato viene caricato e attivato, usa le regole già salvate con `enabled: true`.
 
-Gli hook D&D5e `postAttackRollConfiguration` e `postDamageRollConfiguration` associano una regola al Roll prima della valutazione. Un wrapper di `Die.mapRandomFace` usa il generatore uniforme già configurato da Foundry. La probabilità specificata va al massimo; il resto si divide uniformemente tra le altre facce. I dadi supportati sono d4, d6, d8, d10, d12 e d20. Nell'attacco si modifica solo il d20 principale, non i dadi bonus come Benedizione. Nei danni si applica a tutti i dadi dei Roll restituiti dall'attività, compresi critici e componenti con tipi diversi; altre attività e Roll aggiunti separatamente non ereditano la regola.
+Gli hook D&D5e `postAttackRollConfiguration` e `postDamageRollConfiguration` associano una regola al Roll prima della valutazione. Il wrapper di `Die.mapRandomFace` usa una sola estrazione uniforme del generatore Foundry per ogni dado. La parte assegnata al tiro normale viene rimappata sull’intero intervallo del generatore e passata al metodo originale. Il massimo offensivo si applica a d4, d6, d8, d10, d12 e d20. Nell’attacco si modifica il d20 principale. Nei danni si applica a tutti i dadi dei Roll restituiti dall’attività, compresi critici e componenti con tipi diversi.
 
 Vantaggio, svantaggio, keep/drop, ritiri dei termini e critici usano le normali regole dopo la generazione. I ritiri tramite `Roll.reroll()` conservano la regola sulla copia in memoria. Ogni estrazione è indipendente. Minimo/massimo espliciti e risultati manuali imposti dal metodo di risoluzione restano autorevoli. Le formule con modificatori ricorsivi mantengono i limiti di iterazione nativi di Foundry.
 

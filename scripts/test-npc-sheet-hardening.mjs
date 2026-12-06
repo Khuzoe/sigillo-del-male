@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {npcSheetAiSource,compileNpcSheetProposal,npcSheetCommandPlan,validateNpcSheetReview,rebaseNpcSheetDraft,npcSheetAutomationWarnings,NPC_SHEET_AI_SCHEMA,NPC_SHEET_AI_COMPILER} from '../assets/js/shared/npc-sheet-ai-model.mjs';
 import {nativeActivityTemplate,nativeApply} from '../assets/js/shared/npc-native-model.mjs';
+import {combineNpcAiFields} from '../assets/js/shared/npc-ai-field-changes.mjs';
 import {nativeUndoPatches} from '../integrations/cripta-wiki-sync/npc-native-undo.mjs';
 import {AbilityGenerationStore} from '../workers/main-worker/src/ability-generation.js';
 import {editAbilityItem,itemId,capabilities} from './fixtures/npc-native-ability-edit.mjs';
@@ -8,6 +9,36 @@ let checks=0;const eq=(a,b,m)=>{assert.deepEqual(a,b,m);checks++;},ok=(v,m)=>{as
 const clone=structuredClone,raw={_id:'Actor12345678901',type:'npc',name:'Audit',prototypeToken:{actorLink:true},system:{attributes:{hp:{value:20,max:60}},details:{alignment:'neutral evil',cr:10}},flags:{},items:[clone(editAbilityItem)],effects:[]};
 const options={mode:'general',sharedRuntime:true,capabilities},source=npcSheetAiSource(raw,options);
 const set=(path,value)=>({path,op:'set',valueJson:JSON.stringify(value)}),typed=(path,value)=>({path,op:'set',value,valueJson:''}),op=(type,id,changes,extra={})=>({targetType:type,targetId:id,parentItemId:'',operation:'update',itemType:'',name:'',changes,...extra}),proposal=operations=>({summary:'Audit',balance:'',assumptions:[],unsupported:[],operations});
+{
+ const before={range:{value:'12',units:'ft'},damage:[{number:1,denomination:6}],uses:{spent:2}};
+ const put=(path,value)=>({path,op:'set',value}),del=path=>({path,op:'delete'});
+ eq(combineNpcAiFields([del('uses.spent'),del('uses'),del('uses')],before),[del('uses')]);
+ no(()=>combineNpcAiFields([del('uses'),put('uses.spent',1)],before),/sovrapposti.*uses/);
+ no(()=>combineNpcAiFields([put('range',{units:'m'}),put('range.value','6')],before),/sovrapposti.*range\.value/);
+ eq(combineNpcAiFields([put('damage',before.damage),put('damage.0.number',1)],before),[put('damage',before.damage)]);
+ no(()=>combineNpcAiFields([put('damage',before.damage),put('damage.0.number',3)],before),/sovrapposti.*damage\.0\.number/);
+ eq(combineNpcAiFields([put('new',{name:'Laccio'}),put('new',{type:'save'})],before),[put('new',{name:'Laccio',type:'save'})]);
+}
+{
+ const path='system.activities.laccio',create=(name,changes)=>op('Item',name,changes,{operation:'create',itemType:'feat',name});
+ const others=['Prima','Seconda','Terza','Quarta','Quinta'].map(name=>create(name,[set('system.description.value',name)]));
+ const parent=set(path,{name:'Laccio ematico',type:'save',save:{dc:{formula:'17'}},activation:{type:'action',value:1}});
+ const save={newActivitySave:{activity:'laccio',ability:'dex',dc:17}},description=set('system.description.value','Il bersaglio tira su Destrezza.');
+ const build=changes=>proposal([...others,create('Laccio ematico',changes)]);
+ const compile=changes=>compileNpcSheetProposal(build(changes),source,options);
+ const draft=compile([save,parent,description,set(path+'.type','save'),parent]);
+ eq(draft,compile([parent,set(path+'.type','save'),description,parent,save]),'Compatible parent and child writes work in either order');
+ eq(draft.createdItems.map(item=>item.data.name),[...others.map(row=>row.name),'Laccio ematico']);
+ const activity=Object.values(draft.createdItems[5].data.system.activities)[0];
+ eq([activity.type,activity.save.ability,activity.save.dc.formula,activity.activation.value],['save',['dex'],'17',1]);
+ const commands=npcSheetCommandPlan(draft,source,raw,options);eq(commands.length,6);
+ const bad=[parent,{newActivitySave:{...save.newActivitySave,dc:19}},description];
+ no(()=>compile(bad),/Operazione 6 · Laccio ematico: Campi sovrapposti.*laccio\.save\.dc\.formula/);
+ const selected=compileNpcSheetProposal(build(bad),source,options,true,(index,conflict)=>{
+  eq(index,5);eq(conflict.path,path+'.save.dc.formula');eq(conflict.choices.map(c=>c.value),['17','19']);return 1;
+ });
+ eq(Object.values(selected.createdItems[5].data.system.activities)[0].save.dc.formula,'19');eq(selected.createdItems[5].data.system.description.value,'Il bersaglio tira su Destrezza.');
+}
 let draft=compileNpcSheetProposal(proposal([op('Actor',raw._id,[{path:'system.details.alignment',op:'set',valueJson:'neutrale malvagio'}])]),source,options);
 eq(draft.actor.system.details.alignment,'neutrale malvagio','The exact reported legacy failure is recovered locally');
 draft=compileNpcSheetProposal(proposal([op('Actor',raw._id,[typed('system.details.alignment','neutrale malvagio'),typed('system.attributes.hp.max',80)])]),source,options);

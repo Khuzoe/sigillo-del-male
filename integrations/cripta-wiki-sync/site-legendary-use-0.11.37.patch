@@ -1,0 +1,229 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index b5830b5..5cfed06 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,7 @@
++# Khuzoe Wiki Sync 0.11.37 — 5 dicembre 2026
++
++- La wiki mostra l’attività e il costo dell’uso leggendario. Le modifiche dall’editor PNG o da una proposta AI aggiornano la stessa capacità in Foundry.
++
+ # Khuzoe Wiki Sync 0.11.36 — 5 dicembre 2026
+ 
+ - Dal menu di un’abilità del PNG, «Configura uso leggendario» permette di scegliere l’attività esistente e il suo costo. La scheda la mostra anche tra le azioni leggendarie. Entrambi gli usi condividono tiro, danni, effetti e cariche dell’abilità.
+diff --git a/module.json b/module.json
+index ab994ef..855e27c 100644
+--- a/module.json
++++ b/module.json
+@@ -2,7 +2,7 @@
+   "id": "cripta-wiki-sync",
+   "title": "Khuzoe Wiki Sync",
+   "description": "Sincronizzazione bidirezionale tra wiki e Foundry per Actor gestiti, Tokenizer e catalogo oggetti di campagna.",
+-  "version": "0.11.36",
++  "version": "0.11.37",
+   "authors": [
+     {
+       "name": "Delia + Codex"
+diff --git a/scripts/services/managed-actor-sync.js b/scripts/services/managed-actor-sync.js
+index 65ed84b..445cfca 100644
+--- a/scripts/services/managed-actor-sync.js
++++ b/scripts/services/managed-actor-sync.js
+@@ -3,7 +3,7 @@ import { applyNpcNativeSheet } from "./npc-native-sheet.mjs";
+ import { applyNpcNativeEditor } from "./npc-native-editor.mjs";
+ import { validateNativeAbilityItem } from "./npc-native-ability.mjs";
+ import { createVerifiedNpcAbility } from "./npc-native-ability-create.mjs";
+-import { nativeValuePreserved } from "./npc-native-model.mjs";
++import { nativeLegendaryUse, nativeValuePreserved } from "./npc-native-model.mjs";
+ import { DISCORD_WORKER_URL, MODULE_ID, SETTINGS } from "../constants.js";
+ import { canPullFromWorker, canPushToWorker } from "./sync-policy.js";
+ import { policyFetch } from "./worker-gateway.js";
+@@ -3996,6 +3996,7 @@ export async function syncManagedActorNow(actor, event = {}) {
+     if (unchanged) {
+         const localStateNeedsUpgrade = Number(previousState.schemaVersion || 0) < MANAGED_STATE_SCHEMA_VERSION
+             || (isManagedMerchant(actor) && Number(previousState.merchantSchemaVersion || 0) < MANAGED_MERCHANT_SCHEMA_VERSION)
++            || needsManagedLegendaryExport(actor, previousState)
+             || !previousState.runtimeHash;
+         if (localStateNeedsUpgrade) {
+             await game.settings.set(MODULE_ID, STATE_SETTING, {
+@@ -4003,6 +4004,7 @@ export async function syncManagedActorNow(actor, event = {}) {
+                 [actor.id]: {
+                     ...previousState,
+                     schemaVersion: MANAGED_STATE_SCHEMA_VERSION,
++                    ...(actor.type === "npc" ? { legendaryUseExported: true } : {}),
+                     merchantSchemaVersion: isManagedMerchant(actor) ? MANAGED_MERCHANT_SCHEMA_VERSION : 0,
+                     runtimeHash: hashValue(buildManagedActorRuntime(actor))
+                 }
+@@ -4017,6 +4019,7 @@ export async function syncManagedActorNow(actor, event = {}) {
+     rememberManagedActorShared(actor, worldId, actorId, document, response);
+     const nextState = {
+         schemaVersion: MANAGED_STATE_SCHEMA_VERSION,
++        ...(actor.type === "npc" ? { legendaryUseExported: true } : {}),
+ 
+         contentHash: document.contentHash,
+         mediaHash: document.mediaHash,
+@@ -4079,6 +4082,11 @@ function queueManagedNpcNativeBackfill() {
+     }
+ }
+ 
++function needsManagedLegendaryExport(actor, state) {
++    return actor.type === "npc" && !state?.legendaryUseExported
++        && Array.from(actor.items || []).some(item => nativeLegendaryUse(item.flags));
++}
++
+ async function flushManagedNpcNativeBackfill() {
+     nativeSnapshotBackfillTimer = null;
+     if (nativeSnapshotBackfillBusy || !canRunManagedActorSync()) return;
+@@ -4095,7 +4103,10 @@ async function flushManagedNpcNativeBackfill() {
+             const actor = game.actors.get(id);
+             if (actor && actor === job.actor && job.identity === currentIdentity()) {
+                 await syncManagedNpcNativeSnapshotNow(actor);
+-                if (hasNpcAnimation(actor)) await queueManagedActorSync(actor, {reason:"activity-animation-backfill", checkAnimations:true});
++                const animations = hasNpcAnimation(actor);
++                if (animations || needsManagedLegendaryExport(actor, getWorldObjectSetting(STATE_SETTING)[id])) {
++                    await queueManagedActorSync(actor, {reason:animations ? "activity-animation-backfill" : "legendary-use-backfill", checkAnimations:animations});
++                }
+             }
+         };
+         const task = managedActorFlushChain.then(run, run);
+@@ -4129,6 +4140,7 @@ async function syncManagedNpcNativeSnapshotNow(actor) {
+             nativeEditor: 1,
+             activityAnimations: 1,
+             nativeSheetEditor: 1,
++            legendaryUse: 1,
+             nativeAbilityCreate: 1,
+             nativeAbilityEdit: 1,
+             npcRulesHealingTypes: Number(game.modules?.get("khuzoe-automations")?.api?.npcRules?.healingTypes || 0),
+@@ -5287,6 +5299,7 @@ function buildManagedActorEntry(item, iconStates = {}) {
+             save: system.save,
+             activities: system.activities,
+             effectiveRolls: buildManagedEntryEffectiveRolls(item, system),
++            legendaryUse: nativeLegendaryUse(flags) || undefined,
+             type: system.type,
+             identifier: system.identifier,
+             requirements: system.requirements,
+diff --git a/scripts/services/npc-native-model.mjs b/scripts/services/npc-native-model.mjs
+index 5108df0..7787a91 100644
+--- a/scripts/services/npc-native-model.mjs
++++ b/scripts/services/npc-native-model.mjs
+@@ -1,4 +1,16 @@
+ export const NPC_NATIVE_EDITOR_VERSION = 1;
++export const LEGENDARY_USE_PATH = "flags.cripta-wiki-sync.legendaryUse";
++export function nativeLegendaryUse(flags) {
++  const use = flags?.["cripta-wiki-sync"]?.legendaryUse;
++  return typeof use?.activityId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(use.activityId) && !protectedSegments.has(use.activityId)
++    && Number.isSafeInteger(use.cost) && use.cost > 0 ? {activityId:use.activityId,cost:use.cost} : null;
++}
++export function canUseAsLegendary(activity, system={}) {
++  const activation = activity?.activation?.override === false && system.activation?.type
++    ? system.activation.type : activity?.activation?.type;
++  return Boolean(activity?.type) && !["forward","cast"].includes(activity.type)
++    && !["legendary","mythic","longRest","shortRest","encounter","turnStart","turnEnd","special"].includes(activation);
++}
+ const protectedSegments = new Set(["__proto__", "prototype", "constructor"]);
+ const actorDerivedFields=['system.attributes.prof','system.attributes.ac.value','system.attributes.init.total','system.attributes.spell.dc','system.attributes.spell.attack'];
+ const effectFields = new Set(["name", "img", "disabled", "transfer", "origin", "duration", "changes", "statuses", "flags", "description", "system", "tint", "showIcon"]);
+@@ -27,6 +39,7 @@ export function nativeEditablePath(type, path, permissions = {}) {
+   if (parts.some(part => ["_id", "_stats"].includes(part))) return false;
+   if (!permissions.isAdmin && nativePrivatePath(path)) return false;
+   if (parts[0] === "flags") {
++    if (type === "Item" && path === LEGENDARY_USE_PATH) return !permissions.activityReadOnly;
+     if (parts.length < 2 || ["core", "cripta-wiki-sync"].includes(parts[1])) return false;
+     if (parts[1] === "khuzoe-automations" && parts.length < 3) return false;
+     return true;
+@@ -70,7 +83,8 @@ export function nativeDiff(base, next, type, permissions = {}, prefix = "") {
+     const a = base?.[key], b = next?.[key], objects = hasBase && hasNext && a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b);
+     const literalKeys = objects && [...Object.keys(a), ...Object.keys(b)].some(name => name.includes("."));
+     const newContainer = !hasBase && hasNext && b && typeof b === "object" && !Array.isArray(b) && ["flags", "flags.khuzoe-automations"].includes(path);
+-    if ((objects && !literalKeys) || newContainer) result.push(...nativeDiff(a || {},b,type,permissions,path));
++    if (path === "flags.cripta-wiki-sync" && type === "Item") result.push(...nativeDiff(a || {}, b || {}, type, permissions, path));
++    else if (path !== LEGENDARY_USE_PATH && ((objects && !literalKeys) || newContainer)) result.push(...nativeDiff(a || {},b,type,permissions,path));
+     else {
+       const patch = { path, op: hasNext ? "set" : "delete", baseExists: hasBase, ...(hasBase ? {baseValue: clone(a)} : {}), ...(hasNext ? {value: clone(b)} : {}) };
+       nativeValidatePatch(type,patch,permissions); result.push(patch);
+@@ -118,6 +132,8 @@ export function nativeEntityData(source, type, permissions) {
+   if (type === "ActiveEffect") for (const key of effectFields) { if (key !== "name" && key !== "flags" && Object.hasOwn(source,key)) result[key] = clone(source[key]); }
+   else result.system = clone(source.system || {});
+   result.flags = visibleFlags(source.flags, permissions);
++  const legendaryUse = type === "Item" && nativeLegendaryUse(source.flags);
++  if (legendaryUse) result.flags["cripta-wiki-sync"] = {legendaryUse};
+   if (!permissions.isAdmin) {
+     const strip = object => { if(!object||typeof object!=="object")return;for(const key of Object.keys(object)){if(key==="midiRollConfig")delete object[key];else strip(object[key]);} };strip(result);
+   }
+@@ -167,7 +183,19 @@ export function nativeValidateChanges(source, target, patches, permissions = {})
+   if (target.type === "Item" && nativeActivitiesAmbiguous(source) && (!nativeEqual(source.system?.activities,next.system?.activities)
+     || !nativeEqual(source.flags?.["khuzoe-automations"]?.npcRules,next.flags?.["khuzoe-automations"]?.npcRules)
+     || !nativeEqual(source.flags?.["khuzoe-automations"]?.midiRollConfig,next.flags?.["khuzoe-automations"]?.midiRollConfig))) throw new Error("Questa capacità contiene attività con identificativi duplicati. Correggile in Foundry prima di cambiarne le meccaniche.");
+-  const immutable = ["flags.core", "flags.cripta-wiki-sync"];
++  const immutable = ["flags.core"];
++  if (target.type === "Item") {
++    const otherFlags = item => Object.fromEntries(Object.entries(item.flags?.["cripta-wiki-sync"] || {}).filter(([key]) => key !== "legendaryUse"));
++    if (!nativeEqual(otherFlags(source), otherFlags(next))) throw new Error("La modifica include dati gestiti da Wiki Sync.");
++    const use = nativeGet(next, LEGENDARY_USE_PATH), previous = nativeGet(source, LEGENDARY_USE_PATH);
++    if (use !== undefined && (!nativeEqual(previous, use) || !nativeEqual(source.system?.activities, next.system?.activities))) {
++      if (!nativeEqual(use, nativeLegendaryUse(next.flags)) || !use || nativeActivitiesAmbiguous(next)
++          || !canUseAsLegendary(next.system?.activities?.[use.activityId], next.system)
++          || next.flags?.dnd5e?.riders?.activity?.includes(use.activityId)) {
++        throw new Error("Scegli un’attività ordinaria esistente e un costo leggendario intero maggiore di zero.");
++      }
++    }
++  } else immutable.push("flags.cripta-wiki-sync");
+   if (target.type === "Actor") {
+     immutable.push("system.source","system.advancement","system.sourceItem",...actorDerivedFields);
+     if (permissions.sharedRuntime === false) {
+diff --git a/scripts/services/npc-native-snapshot.mjs b/scripts/services/npc-native-snapshot.mjs
+index 3c731fd..9b61a2d 100644
+--- a/scripts/services/npc-native-snapshot.mjs
++++ b/scripts/services/npc-native-snapshot.mjs
+@@ -93,6 +93,7 @@ export async function captureNpcNativeSnapshot(actor, context) {
+       ...(context.activityAnimations ? {activityAnimations: 1} : {}),
+       ...(context.nativeAbilityCreate ? {nativeAbilityCreate: context.nativeAbilityCreate} : {}),
+       ...(context.nativeSheetEditor ? {nativeSheetEditor: context.nativeSheetEditor} : {}),
++      ...(context.legendaryUse ? {legendaryUse: context.legendaryUse} : {}),
+       ...(context.nativeAbilityEdit ? {nativeAbilityEdit: context.nativeAbilityEdit} : {}),
+       ...(context.npcRulesHealingTypes ? {npcRulesHealingTypes: context.npcRulesHealingTypes} : {}),
+       foundry: { generation: Number(context.foundry?.generation || 14), version: String(context.foundry?.version || "") },
+diff --git a/tools/test-dnd5e-fields.mjs b/tools/test-dnd5e-fields.mjs
+index 210e851..502cfd0 100644
+--- a/tools/test-dnd5e-fields.mjs
++++ b/tools/test-dnd5e-fields.mjs
+@@ -4,6 +4,7 @@ import fs from "node:fs";
+ import vm from "node:vm";
+ import * as fields from "../scripts/services/dnd5e-fields.js";
+ import { isTemporaryWikiActor } from "../scripts/services/actor-sync-eligibility.mjs";
++import { nativeLegendaryUse } from "../scripts/services/npc-native-model.mjs";
+ 
+ const MODULE_ID = "cripta-wiki-sync";
+ const copy = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+@@ -37,7 +38,7 @@ function actor(items = [], senses) {
+         system: { attributes: senses ? { senses } : {} } };
+ }
+ function context(service = "managed-actor-sync") {
+-    const ctx = vm.createContext({ ...fields, isTemporaryWikiActor, MODULE_ID, Map, Set, console,
++    const ctx = vm.createContext({ ...fields, nativeLegendaryUse, isTemporaryWikiActor, MODULE_ID, Map, Set, console,
+         foundry: { utils: { deepClone: copy, getProperty, setProperty } },
+         game: { actors: new Collection(), settings: { get: () => ({}) } },
+         normalizeActiveEffectSourceV14: value => copy(value) });
+@@ -104,6 +105,24 @@ test("prepared state is runtime, while casting method remains a structural diffe
+         copy(ctx.managedActorLinkCanonicalItemRuntimeState({ prepared: 1 })));
+     assert.equal(ctx.managedActorLinkCanonicalItemRuntimeState({ prepared: 2 }).prepared, 2);
+ });
++test("the managed entry exports the same activity and legendary cost after a Foundry edit", () => {
++    const ctx = context(), activityId = "BiteActivity0001";
++    const doc = item(0, "innate", { activities: { [activityId]: { _id: activityId, type: "attack", activation: { type: "action" } } } });
++    const flag = doc.flags[MODULE_ID];
++    const owner = actor([doc]);
++    assert.equal(ctx.needsManagedLegendaryExport(owner, {}), false);
++    flag.legendaryUse = { activityId, cost: 2, unrelated: "private" };
++    assert.equal(ctx.needsManagedLegendaryExport(owner, {revision: 4}), true);
++    assert.equal(ctx.needsManagedLegendaryExport(owner, {legendaryUseExported: true}), false);
++    const entry = ctx.buildManagedActorEntry(doc);
++    assert.deepEqual(copy(entry.definition.legendaryUse), { activityId, cost: 2 });
++    assert.equal(entry.definition.activities[activityId].activation.type, "action");
++    flag.legendaryUse.cost = 1;
++    assert.equal(ctx.buildManagedActorEntry(doc).definition.legendaryUse.cost, 1);
++    delete flag.legendaryUse;
++    assert.equal(ctx.buildManagedActorEntry(doc).definition.legendaryUse, undefined);
++});
++
+ test("managed website export preserves its existing boolean and mode contract", () => {
+     const ctx = context();
+     for (const prepared of [0, 1, 2]) {

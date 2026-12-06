@@ -25,6 +25,10 @@
     let managedEditorSnapshot = null;
     let managedSaveInProgress = false;
     const managedFieldBaselines = new WeakMap();
+    const incomingRollLabels = {
+        "flags.khuzoe-automations.midiRollConfig.incomingAttackLowChance": "Forza 1–7 sul d20 di chi attacca (%)",
+        "flags.khuzoe-automations.midiRollConfig.incomingDamageLowChance": "Forza la metà inferiore del dado di danno ricevuto (%)"
+    };
 
     window.CriptaApp.onPageReady("managed-actor", async () => {
         const root = document.querySelector("[data-managed-actor-root]");
@@ -2200,6 +2204,10 @@
                 { label: "PF temporanei", path: "system.attributes.hp.temp", value: runtimeHp.temp ?? hp.temp ?? 0, icon: "fa-shield-heart", type: "number", min: 0, max: 999999, step: 1, className: "managed-stat--health" }
             ] : []),
             { label: "Classe Armatura", path: "system.attributes.ac.flat", value: acData.flat ?? ac, icon: "fa-shield-halved", type: "number", min: 0, max: 99, step: 1, className: "managed-stat--armor" },
+            ...(canEdit && currentDocument?.permissions?.canConfigureMidiRolls === true ? Object.entries(incomingRollLabels).map(([path, label]) => ({
+                path, label, value: readManagedActorBaseValue(path, currentDocument) ?? null,
+                icon: "fa-dice-d20", type: "number", min: 0, max: 100, step: "any", placeholder: "Probabilità normale"
+            })) : []),
             { label: "Competenza", value: attributes.prof, icon: "fa-dice-d20", editable: false },
             { label: "Bonus iniziativa", path: "system.attributes.init.bonus", value: canEdit ? (initiative.bonus ?? 0) : formatSigned(initiative.total ?? initiative.mod ?? initiative.bonus ?? initiative.value ?? 0), icon: "fa-bolt", type: "number", min: -99, max: 99, step: 1 },
             canEdit
@@ -2478,7 +2486,7 @@
         }
         const inputType = type === "number" ? "number" : "text";
         const value = type === "list" ? normalizeManagedTraitValues(desired).join(", ") : String(desired ?? "");
-        const bounds = type === "number" ? `${options.min !== undefined ? ` min="${Number(options.min)}"` : ""}${options.max !== undefined ? ` max="${Number(options.max)}"` : ""}${options.step !== undefined ? ` step="${Number(options.step)}"` : ""}` : "";
+        const bounds = type === "number" ? `${options.min !== undefined ? ` min="${Number(options.min)}"` : ""}${options.max !== undefined ? ` max="${Number(options.max)}"` : ""}${options.step !== undefined ? ` step="${options.step === "any" ? "any" : Number(options.step)}"` : ""}` : "";
         return `<input type="${inputType}" value="${escapeAttr(value)}"${bounds}${options.placeholder ? ` placeholder="${escapeAttr(options.placeholder)}"` : ""} ${common}${className}>`;
     }
 
@@ -2783,7 +2791,11 @@
         const groupedContent = groups.length ? groups.map((group) => `<section class="managed-entry-group managed-entry-group--${escapeAttr(group.key)}" data-managed-entry-group="${escapeAttr(group.key)}"><header>${group.icon ? `<i class="fas ${escapeAttr(group.icon)}" aria-hidden="true"></i>` : ""}<span>${escapeHtml(group.label)}</span>${group.description ? `<small>${escapeHtml(group.description)}</small>` : ""}<b>${group.entries.length}</b></header><div class="managed-entry-grid">${cardsFor(group.entries, group.key)}</div></section>`).join("") : "";
         const empty = !entries.length ? `<div class="managed-empty-state"><i class="fas ${panelIcon}"></i><strong>Nessun elemento</strong><span>Puoi aggiungerne uno entrando in modifica.</span></div>` : "";
         const hasUnprepared = collectionKind === "spells" && entries.some((entry) => getManagedSpellPreparation(entry, findManagedItemCommand(entry))?.key === "unprepared");
-        const groupFilterButtons = groups.length > 1 ? `<span class="managed-filter-label">Tipo</span><button type="button" class="is-active" data-managed-entry-filter="all" aria-pressed="true">Tutti</button>${groups.map((group) => `<button type="button" data-managed-entry-filter="${escapeAttr(group.key)}" aria-pressed="false">${escapeHtml(group.shortLabel || group.label)}</button>`).join("")}` : "";
+        const filterGroups = [...groups];
+        if (entries.some(entry => getManagedAlternateLegendaryCost(entry)) && !groups.some(group => group.key === "legendary")) {
+            filterGroups.push({key:"legendary", label:"Leggendarie"});
+        }
+        const groupFilterButtons = filterGroups.length > 1 ? `<span class="managed-filter-label">Tipo</span><button type="button" class="is-active" data-managed-entry-filter="all" aria-pressed="true">Tutti</button>${filterGroups.map((group) => `<button type="button" data-managed-entry-filter="${escapeAttr(group.key)}" aria-pressed="false">${escapeHtml(group.shortLabel || group.label)}</button>`).join("")}` : "";
         const preparationFilterButton = hasUnprepared ? `<button type="button" data-managed-prepared-only aria-pressed="false"><i class="fas fa-circle-check"></i> Solo preparati</button>` : "";
         const inventoryFilterButtons = collectionKind === "inventory" && entries.length ? renderManagedInventoryFilterButtons(entries) : "";
         const filterButtons = groupFilterButtons || preparationFilterButton || inventoryFilterButtons ? `<div class="managed-filter-chips${collectionKind === "inventory" ? " managed-filter-chips--inventory" : ""}" role="group" aria-label="Filtra ${escapeAttr(title)}">${groupFilterButtons}${inventoryFilterButtons}${preparationFilterButton}</div>` : "";
@@ -3281,7 +3293,8 @@
             : `${renderManagedAbilityRules(entry)}${description ? `<details class="managed-entry-disclosure"><summary><span><i class="fas fa-book-open"></i> Descrizione e regole speciali</span><i class="fas fa-chevron-down"></i></summary><div>${formatManagedPreview(description)}</div></details>` : ""}`;
         const preparationAttribute = preparation ? ` data-managed-spell-preparation="${escapeAttr(preparation.key)}"` : "";
         const preparationBadge = preparation ? `<span class="managed-spell-preparation is-${escapeAttr(preparation.key)}"><i class="fas ${escapeAttr(preparation.icon)}"></i>${escapeHtml(preparation.label)}</span>` : "";
-        const legendaryBadge = collectionKind === "capabilities" && groupKey === "legendary" ? renderManagedLegendaryActionBadge(entry) : "";
+        const legendaryBadge = renderManagedAlternateLegendaryBadge(entry)
+            || (collectionKind === "capabilities" && groupKey === "legendary" ? renderManagedLegendaryActionBadge(entry) : "");
         const rechargeBadge = recharge ? renderManagedRechargeBadge(recharge) : "";
         const specialBadges = legendaryBadge || rechargeBadge ? `<div class="managed-capability-badges">${legendaryBadge}${rechargeBadge}</div>` : "";
         if (npcLayout) {
@@ -3349,6 +3362,10 @@
             const rows = [];
             const add = (label, value) => { if (value) rows.push(`<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`); };
             const timeUnits = {minute:["minuto","minuti"],hour:["ora","ore"],day:["giorno","giorni"]};
+            const alternate = entry.definition?.legendaryUse;
+            if (alternate?.activityId === (activity._id || id) && Number.isSafeInteger(alternate.cost) && alternate.cost > 0) {
+                add("Uso leggendario", alternate.cost === 1 ? "1 azione leggendaria" : `${alternate.cost} azioni leggendarie`);
+            }
             const timing = reading && timeUnits[activation.type];
             add("Attivazione", timing
                 ? `${activation.value || 1} ${timing[Number(activation.value || 1) === 1 ? 0 : 1]}`
@@ -3455,6 +3472,17 @@
             entry?.definition?.activation?.type,
             ...getManagedEntryActivities(entry).map((activity) => activity?.activation?.type)
         ].map((value) => String(value || "").trim().toLowerCase()).filter(Boolean)));
+    }
+
+    function getManagedAlternateLegendaryCost(entry) {
+        const use = entry.definition?.legendaryUse;
+        if (!use?.activityId || !Number.isSafeInteger(use.cost) || use.cost < 1) return 0;
+        return Object.entries(entry.definition.activities || {}).some(([id, a]) => (a._id || id) === use.activityId) ? use.cost : 0;
+    }
+
+    function renderManagedAlternateLegendaryBadge(entry) {
+        const cost = getManagedAlternateLegendaryCost(entry);
+        return cost ? `<span class="managed-legendary-action-badge" data-managed-legendary-use><i class="fas fa-crown" aria-hidden="true"></i>Uso leggendario · ${cost} LA</span>` : "";
     }
 
     function renderManagedLegendaryActionBadge(entry) {
@@ -3632,7 +3660,7 @@
         if (flags.hasGenial) badges.push({ className: "is-genial", icon: "fa-wand-magic-sparkles", label: "Proprietà geniale" });
         if (flags.hasNegative) badges.push({ className: "is-negative", icon: "fa-triangle-exclamation", label: "Effetto negativo" });
         if (catalogItem) badges.push({ className: "is-catalog", icon: "fa-book-bookmark", label: "Catalogo" });
-        return `<div class="managed-inventory-badges">${badges.map((badge) => `<span class="managed-inventory-badge ${badge.className}"><i class="fas ${escapeAttr(badge.icon)}"></i>${escapeHtml(badge.label)}</span>`).join("")}</div>`;
+        return `<div class="managed-inventory-badges">${badges.map((badge) => `<span class="managed-inventory-badge ${badge.className}"><i class="fas ${escapeAttr(badge.icon)}"></i>${escapeHtml(badge.label)}</span>`).join("")}${renderManagedAlternateLegendaryBadge(entry)}</div>`;
     }
 
     function renderManagedInventoryFacts(state, parent, catalogItem) {
@@ -3838,7 +3866,8 @@
                 let visible = 0;
                 cards.forEach((card) => {
                     const matchesText = !query || String(card.dataset.managedEntrySearchValue || "").includes(query);
-                    const matchesFilter = activeFilter === "all" || card.dataset.managedEntryGroupKey === activeFilter;
+                    const matchesFilter = activeFilter === "all" || card.dataset.managedEntryGroupKey === activeFilter
+                        || activeFilter === "legendary" && card.querySelector("[data-managed-legendary-use]");
                     const preparation = String(card.dataset.managedSpellPreparation || "");
                     const matchesPreparation = !preparedOnly || Boolean(preparation && preparation !== "unprepared");
                     const matchesInventory = activeInventoryFilter === "all"
@@ -4101,7 +4130,7 @@
         const marker = {};
         root._managedNpcReaderLoad = marker;
         try {
-            const {mountNpcReadingView} = await import("../shared/npc-reading-view.mjs?v=20261105-atlas1");
+            const {mountNpcReadingView} = await import("../shared/npc-reading-view.mjs?v=20261205-legendary");
             if (!root.isConnected || root._managedNpcReaderLoad !== marker || !root.classList.contains("is-viewing")) return;
             const reader = mountNpcReadingView(root);
             root._managedNpcReader = reader;
@@ -4117,7 +4146,7 @@
         const endpoint = `api/managed-actors/${encodeURIComponent(actor.worldId)}/${encodeURIComponent(actor.actorId)}/editor`;
         try {
             const [module, result] = await Promise.all([
-                import("../shared/npc-sheet-editor.mjs?v=20261121-audio"),
+                import("../shared/npc-sheet-editor.mjs?v=20261205-legendary"),
                 window.CriptaApp.api.get(endpoint, { token: getToken(), cache: false })
             ]);
             if (root._managedCompleteLoad !== marker || !managedEditMode || !root.isConnected) return;
@@ -4836,9 +4865,9 @@
         const cards = Object.entries(activities).filter(([, activity]) => ["attack", "save", "damage"].includes(activity.type)).map(([id, activity]) => {
             const rule = rules.activities?.[id] || {};
             const prefix = `activities.${id}`;
-            return `<section class="managed-midi-roll-rule"><h5>${escapeHtml(activity.name || "Attività")}</h5>${renderManagedGuidedToggle(path, `${prefix}.enabled`, "Personalizza le probabilità", rule.enabled === true)}<div class="managed-guide-fields">${activity.type === "attack" ? renderManagedGuidedInput(path, `${prefix}.attackMaxChance`, "Probabilità di 20 naturale (%)", rule.attackMaxChance ?? "", "number", {min: 0, max: 100, step: .1, placeholder: "Normale"}) : ""}${renderManagedGuidedInput(path, `${prefix}.damageMaxChance`, "Probabilità del massimo sui danni (%)", rule.damageMaxChance ?? "", "number", {min: 0, max: 100, step: .1, placeholder: "Normale"})}</div></section>`;
+            return `<section class="managed-midi-roll-rule"><h5>${escapeHtml(activity.name || "Attività")}</h5>${renderManagedGuidedToggle(path, `${prefix}.enabled`, "Personalizza le probabilità", rule.enabled === true)}<div class="managed-guide-fields">${activity.type === "attack" ? renderManagedGuidedInput(path, `${prefix}.attackMaxChance`, "Forza un 20 naturale (%)", rule.attackMaxChance ?? "", "number", {min: 0, max: 100, step: .1, placeholder: "Normale"}) : ""}${renderManagedGuidedInput(path, `${prefix}.damageMaxChance`, "Forza il massimo sui dadi di danno (%)", rule.damageMaxChance ?? "", "number", {min: 0, max: 100, step: .1, placeholder: "Normale"})}</div></section>`;
         }).join("");
-        return cards ? `<section class="managed-midi-roll-config"><header><strong>Probabilità dei tiri</strong><span>Solo admin</span></header><p>Lascia un campo vuoto per usare le probabilità normali. Ogni dado viene tirato separatamente; sono inclusi i dadi del critico. Il 20 naturale può causare un critico.</p>${cards}</section>` : "";
+        return cards ? `<section class="managed-midi-roll-config"><header><strong>Probabilità dei tiri</strong><span>Solo admin</span></header><p>Ogni dado, compresi quelli del critico, ha la percentuale indicata di ricevere il risultato scelto. Per la quota restante può uscire qualsiasi faccia. Vuoto o 0% disattiva la regola. Il 20 naturale può causare un critico.</p>${cards}</section>` : "";
     }
 
     function renderManagedItemCreator(title) {
@@ -6200,6 +6229,7 @@
             "system.attributes.hp.max": "PF massimi",
             "system.attributes.hp.tempmax": "Bonus PF massimi",
             "system.attributes.ac.flat": "Classe Armatura",
+            ...incomingRollLabels,
             "system.attributes.ac.calc": "Metodo CA",
             "system.attributes.prof": "Competenza",
             "system.attributes.init.bonus": "Iniziativa",
@@ -6429,7 +6459,7 @@
             const retrying = includeRetry && ["conflict", "failed"].includes(command?.status)
                 && (Array.isArray(command?.patches) ? command.patches : []).some((patch) => patch.path === path);
             if (sameManagedFormValue(value, originalComparable, path) && !retrying) return null;
-            if (["number", "select-number"].includes(type) && value === null) {
+            if (["number", "select-number"].includes(type) && value === null && !Object.hasOwn(incomingRollLabels, path)) {
                 if (includeRetry) revealManagedInvalidField(control);
                 throw new Error(`Inserisci un valore per ${managedActorFieldLabel(path)}.`);
             }

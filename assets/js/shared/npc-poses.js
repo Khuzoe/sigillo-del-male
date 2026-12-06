@@ -2,8 +2,11 @@
     "use strict";
     window.CriptaNpcPoses = {open};
 
+    const posePickerUrl = new URL("pose-references.mjs", document.currentScript.src).href;
     async function open({actor, token, resolveMedia, onApplied}) {
         if (!actor || !token || document.querySelector("[data-npc-poses]")) return;
+        const {poseReferencePicker} = await import(posePickerUrl);
+        if (document.querySelector("[data-npc-poses]")) return;
         const app = window.CriptaApp;
         const base = `api/managed-actors/${encodeURIComponent(actor.worldId)}/${encodeURIComponent(actor.actorId)}/poses`;
         const dialog = document.createElement("dialog"), previousFocus = document.activeElement;
@@ -18,12 +21,16 @@
           <section><h3>Posa a riposo</h3>
             <label data-choice hidden>Idle da usare<select data-source><option value="proposal">Idle della proposta</option><option value="current">Idle della scheda</option></select></label>
             <label class="npc-avatar-generator__direction" data-idle-direction-field hidden>Indicazioni per l’idle <span>(facoltative)</span><textarea data-idle-direction maxlength="500" rows="2" placeholder="Ad esempio, tiene una mano sulla tesa del cappello e guarda di lato."></textarea></label>
+            <details data-pose-idle hidden></details>
             <div class="npc-actor-poses__buttons"><button type="button" data-generate-idle>Genera idle</button><button type="button" data-upload>Carica idle</button><input type="file" data-file hidden accept="image/webp"></div>
             <small>Puoi caricare un WebP quadrato trasparente, fino a 12 MB.</small>
             <label class="npc-avatar-generator__direction">Indicazioni per l’hover <span>(facoltative)</span><textarea data-direction maxlength="500" rows="2" placeholder="Ad esempio, alza lo scudo davanti alla spalla e si mette in guardia."></textarea></label>
+            <details data-pose-hover hidden></details>
             <button type="button" data-generate-hover>Genera hover</button></section></div></div>
           <footer><span>Ogni posa generata richiede una chiamata AI. Conferma per salvarla.</span><div><button type="button" data-refresh>Aggiorna</button><button type="button" data-stop hidden>Interrompi attesa</button><button type="button" data-retry hidden>Riprova invio</button><button type="button" class="npc-avatar-generator__confirm" data-apply disabled>Applica pose</button></div></footer>`;
         const el = key => dialog.querySelector(`[data-${key}]`);
+        const posePickers = Object.fromEntries(["idle", "hover"].map(phase =>
+            [phase, poseReferencePicker(dialog.querySelector("[data-pose-" + phase + "]"), phase, controls)]));
         el("name").textContent = actor.name;
         document.body.append(dialog);
         const controller = new AbortController(), images = {};
@@ -49,10 +56,11 @@
         }
         function controls() {
             const frozen = busy || running() || job?.status === "confirming" || !state || Boolean(pending);
+            for (const picker of Object.values(posePickers)) picker.update(state?.supportsPoseReferences, frozen);
             el("source").disabled = frozen;
             el("choice").hidden = !(job?.hasIdle && job.status !== "accepted" && state?.canUseIdle);
             el("source").value = source;
-            el("generate-idle").disabled = frozen || !state?.enabled || !state?.canGenerateIdle;
+            el("generate-idle").disabled = frozen || !state?.enabled || !(state?.canGenerateIdle || (state?.supportsPoseReferences && posePickers.idle.hasFiles));
             el("idle-direction-field").hidden = !state?.supportsIdleDirection;
             el("idle-direction").disabled = el("generate-idle").disabled;
             el("upload").disabled = frozen;
@@ -96,7 +104,7 @@
             else if (job?.status === "accepted") status("Le pose sono salvate nella scheda.");
             else if (!state.enabled) status("Il generatore AI deve essere attivato dall’amministratore.");
             else if (state.canUseIdle) status("Puoi generare l’hover direttamente dall’idle della scheda.");
-            else status(state.canGenerateIdle ? "Genera l’idle del personaggio oppure caricane uno tuo." : "Carica un idle da usare per la nuova posa.");
+            else status(state.canGenerateIdle ? "Genera l’idle del personaggio oppure caricane uno tuo." : "Allega un riferimento per generare l’idle, oppure carica un idle già pronto.");
             if (results.some(result => result.status === "rejected")) status("Impossibile visualizzare una posa. Premi Aggiorna per riprovare.", true);
             if (running()) timer = setTimeout(refresh, 4000);
         }
@@ -141,7 +149,9 @@
                     if (file.type !== "image/webp" || file.size > 12 * 1024 * 1024) throw new Error("Scegli un WebP fino a 12 MB.");
                     uploadId = (await (await request("/upload", file)).json()).uploadId;
                 }
-                remember({requestId:crypto.randomUUID(), action, baseline:state.baseline, uploadId,
+                const sources = posePickers[action]
+                    ? await posePickers[action].upload(async image => (await request("/upload", image)).json()) : {};
+                remember({requestId:crypto.randomUUID(), action, baseline:state.baseline, uploadId, ...sources,
                     ...(action === "idle" ? {idleDirection:el("idle-direction").value.trim()} : {}),
                     ...(action === "hover" ? {direction:el("direction").value.trim()} : {}),
                     ...(action === "hover" && proposal() ? {parentJobId:job.id, idleRevision:images.idle.key} : {})});

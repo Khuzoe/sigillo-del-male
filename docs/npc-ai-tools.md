@@ -1,6 +1,6 @@
 # Strumenti AI nella scheda NPC
 
-Anche il proprietario di un personaggio può usare **Genera icone abilità** e **Traduci abilità**, con conferma delle singole proposte e controlli di proprietà nel Worker. Gli altri strumenti rimangono riservati ai gestori della campagna. [Permessi e percorso del personaggio](player-ability-ai.md).
+Anche il proprietario di un personaggio può usare **Genera icone abilità** e **Traduci abilità**. Può confermare insieme più icone selezionate e approvare le traduzioni individualmente. Il Worker verifica la proprietà del personaggio. Gli altri strumenti sono riservati ai gestori della campagna. [Permessi e percorso del personaggio](player-ability-ai.md).
 
 DM e admin aprono **Strumenti AI** dalla barra della scheda, in lettura e in modifica. Il pannello riunisce gli accessi prima distribuiti fra dossier, media, combattimento e inventario:
 

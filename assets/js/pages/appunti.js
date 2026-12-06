@@ -1184,14 +1184,15 @@
 
     function resolveCampaignOwner(player, accounts) {
         const accountId = String(player?.accountId || "").trim();
+        const linkedDiscord = String(player?.discordId || "").trim();
         const account = Array.isArray(accounts)
             ? accounts.find((entry) => String(entry?.id || "").trim() === accountId)
-                || accounts.find((entry) => String(entry?.discordId || "").trim() === String(player?.discordId || "").trim())
+                || (linkedDiscord && accounts.find((entry) => String(entry?.discordId || "").trim() === linkedDiscord))
             : null;
         return {
             ...player,
-            accountName: String(account?.name || "").trim(),
-            discordId: String(accountId || account?.id || player?.id || player?.discordId || account?.discordId || "").trim()
+            accountName: String(player?.accountName || account?.name || "").trim(),
+            discordId: String(accountId || account?.id || linkedDiscord || (!player?.directoryConfigured && player?.id) || "").trim()
         };
     }
 

@@ -16,6 +16,10 @@ La lettura delle descrizioni risolve i riferimenti numerici ai dati dell’NPC: 
 
 I dati mancanti non diventano zero: i riferimenti conosciuti mostrano il valore non disponibile e quelli sconosciuti restano ispezionabili. I dadi restano espressioni da tirare; viene combinato soltanto il bonus fisso di una formula semplice. La resa è calcolata durante la visualizzazione, con lo stesso escaping del resto del testo. Formule originali, descrizioni salvate e JSON NPC non vengono riscritti. I token dell’editor mantengono il riferimento originale per il salvataggio. Verifica: `npm run test:npc-reading`, compresi i casi presenti nelle copie dell’audit, valori zero/negativi/mancanti, CD, bonus dei dadi ed esclusione di codice eseguibile. È una modifica al frontend e richiede la pubblicazione del sito.
 
+## Uso leggendario di una capacità ordinaria
+
+Nella scheda PNG in modifica, scegli la capacità e apri **Attività → Uso come azione leggendaria**. Seleziona l’attività, imposta il costo e salva. **Disattivato** rimuove il collegamento. In lettura la corona mostra il costo e il filtro **Azioni leggendarie** permette di trovare anche queste capacità. Wiki Sync 0.11.37 scambia attività e costo con Foundry durante la sincronizzazione del PNG.
+
 ## Salvataggio
 
 - `GET /api/managed-actors/:world/:actor/editor?campaign=cripta-di-sangue`: proiezione modificabile, privata, per DM/admin o proprietario del companion. Non concede lettura del JSON completo grezzo.

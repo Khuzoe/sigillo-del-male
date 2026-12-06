@@ -8,7 +8,10 @@
     const confirmable = job => Boolean(job?.canConfirm || ["ready", "confirming"].includes(job?.status));
     const referencePickerUrl = new URL("npc-reference-picker.mjs?v=20261118-concepts1", document.currentScript.src).href;
 
+    const posePickerUrl = new URL("pose-references.mjs", document.currentScript.src).href;
     async function open({ npcs = [], worlds = [], categories = [], initialKind = "person", loadReferences, setupNameCheck, onCreated = () => {} } = {}) {
+        if (document.querySelector("[data-npc-generator]")) return;
+        const {poseReferencePicker} = await import(posePickerUrl);
         if (document.querySelector("[data-npc-generator]")) return;
         const app = window.CriptaApp, token = window.CriptaDiscordAuth?.getToken?.();
         if (!app || !token) return;
@@ -46,6 +49,7 @@
               <details class="npc-generator__settings npc-generator__poses" data-poses hidden><summary>Pose per la scheda NPC · facoltative</summary>
                 <p>Prepara un ritratto senza cornice per la scheda. Passando sul ritratto si vedrà la seconda posa. Ogni posa generata richiede una chiamata AI.</p>
                 <label data-idle-direction-field hidden>Indicazioni per l’idle (facoltative)<textarea rows="2" maxlength="500" data-idle-direction placeholder="Ad esempio, tiene una mano sulla tesa del cappello e guarda di lato."></textarea></label>
+                <details data-pose-idle hidden></details>
                 <div class="npc-generator__reference-toolbar"><button type="button" data-generate-idle>Genera idle</button><button type="button" data-attach-idle>Usa un idle esistente</button><input type="file" accept="image/webp" hidden data-idle-file></div>
                 <small>Per usare il tuo idle scegli un WebP quadrato con trasparenza, fino a 12 MB.</small>
                 <div class="npc-generator__pose-preview" id="npc-generator-pose-preview" data-pose-preview hidden>
@@ -53,6 +57,7 @@
                 </div>
                 <button type="button" data-toggle-hover aria-controls="npc-generator-pose-preview" aria-pressed="false" hidden>Prova la transizione</button>
                 <label>Indicazioni per l’hover (facoltative)<textarea rows="2" maxlength="500" data-direction placeholder="Ad esempio, alza lo scudo davanti alla spalla e si mette in guardia."></textarea></label>
+                <details data-pose-hover hidden></details>
                 <button type="button" data-generate-hover>Approva idle e genera hover</button>
                 <label class="npc-avatar-generator__orientation" data-use-poses hidden><input type="checkbox" data-include-poses>Usa queste due pose nella scheda</label>
               </details>
@@ -76,6 +81,8 @@
           </div></footer>`;
         document.body.appendChild(dialog);
         const el = selector => dialog.querySelector(selector), form = el("[data-form]");
+        const posePickers = Object.fromEntries(["idle", "hover"].map(phase =>
+            [phase, poseReferencePicker(dialog.querySelector("[data-pose-" + phase + "]"), phase, controls)]));
         const field = name => form.elements.namedItem(name);
         for (const category of categories) field("categoryId").add(new Option(category.parentName ? `${category.parentName} / ${category.name}` : category.name, category.id));
         const worldControl = document.createElement(worlds.length ? "select" : "input");
@@ -88,7 +95,7 @@
         try { const saved = localStorage.getItem(worldStorage); if (saved && (!worlds.length || worlds.includes(saved))) worldControl.value = saved; } catch (_) {}
         let job = null, busy = false, loaded = false, enabled = false, canStop = false, closed = false, applying = false;
         let timer, zoom, pendingRequest = null, storageKey = "", references = [];
-        let resolutions = [], qualities = [], landscapeSupported = false, posesSupported = false;
+        let resolutions = [], qualities = [], landscapeSupported = false, posesSupported = false, poseReferencesSupported = false;
         const selectedRatio = () => field("landscape").checked ? "16:9" : "9:16";
         let loadingReferences = false, referenceError = "", referencesPicker;
         let conceptSupported = false, checkingFiles = false;
@@ -126,6 +133,7 @@
         function controls() {
             const frozen = locked(), supported = resolutions.includes(field("resolution").value) && qualities.includes(field("quality").value);
             for (const input of form.querySelectorAll("input,textarea,select,button")) input.disabled = frozen;
+            for (const picker of Object.values(posePickers)) picker.update(poseReferencesSupported, frozen);
             field("landscape").disabled = frozen || !landscapeSupported;
             const previewRatio = active(job) || job?.hasAvatar ? job.options?.aspectRatio || "9:16" : selectedRatio();
             el("[data-avatar-caption]").textContent = `Avatar · ${previewRatio}`;
@@ -335,6 +343,7 @@
                 job = payload.job; loaded = true; enabled = payload.enabled && payload.version === 1 && payload.tokenTransparencyVersion === 1; canStop = payload.canStop === true;
                 landscapeSupported = payload.landscapeAvatar === true;
                 posesSupported = payload.sitePoses === 1;
+                poseReferencesSupported = payload.supportsPoseReferences === true;
                 el("[data-idle-direction-field]").hidden = !payload.supportsIdleDirection;
                 conceptSupported = payload.conceptReferences === 1;
                 if (!conceptSupported) noteStatus("Aggiorna il servizio per allegare immagini. Puoi scegliere gli NPC di esempio.");
@@ -384,7 +393,9 @@
                         if (!file || file.type !== "image/webp" || file.size > 12 * 1024 * 1024) throw new Error("Scegli un idle WebP fino a 12 MB.");
                         uploadId = (await (await request("/concepts", file)).json()).uploadId;
                     }
-                    remember({ requestId: crypto.randomUUID(), aspectRatio: reuse ? job.options?.aspectRatio || "9:16" : selectedRatio(), form: readForm(), references: refs, quality: field("quality").value, resolution: field("resolution").value,
+                    const picker = poseAction === 'generate-idle' ? posePickers.idle : poseAction === 'generate-hover' ? posePickers.hover : null;
+                    const sources = picker ? await picker.upload(async image => (await request("/concepts", image)).json()) : {};
+                    remember({ ...sources, requestId: crypto.randomUUID(), aspectRatio: reuse ? job.options?.aspectRatio || "9:16" : selectedRatio(), form: readForm(), references: refs, quality: field("quality").value, resolution: field("resolution").value,
                         ...(poseAction ? { poseAction, uploadId, idleRevision: previews.idle?.id } : {}),
                         ...(poseAction === "generate-idle" ? { idleDirection: el("[data-idle-direction]").value.trim() } : {}),
                         ...(poseAction === "generate-hover" ? { direction: el("[data-direction]").value.trim() } : {}),
@@ -439,6 +450,7 @@
             if (locked()) return;
             const selectedWorld = worldControl.value;
             job = null; references = []; clearPreviews(); clearConceptUrls(); form.reset(); worldControl.value = selectedWorld; field("kind").value = initialKind; renderReferences();
+            for (const picker of Object.values(posePickers)) picker.clear();
             noteStatus("PNG, JPEG o WebP. Fino a 3 riferimenti, 12 MB per immagine e 24 MB in totale.");
             status("Descrivi il nuovo NPC: preparerò prima l'avatar e poi il token."); field("name").focus();
         });

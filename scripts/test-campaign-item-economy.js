@@ -14,6 +14,9 @@ async function main() {
         sync: { managed: true, pendingFoundry: false, siteRevision: 4 }
     }];
     const untouchedLegacy = api.normalizeCampaignItemsForSiteSave(legacyCatalog, legacyCatalog.map((entry) => ({ ...entry })));
+    const withIcon = [{ ...legacyCatalog[0], image: "media/campaigns/test/items/ring.webp", imageEtag: '"one"' }];
+    const recolored = api.normalizeCampaignItemsForSiteSave(withIcon, [{ ...withIcon[0], imageEtag: '"two"' }]);
+    assert.equal(recolored[0].sync.pendingFoundry, true, "un nuovo ETag sullo stesso percorso deve notificare Foundry");
     assert.equal(untouchedLegacy[0].classification, undefined, "un salvataggio non migra in massa gli oggetti legacy");
     assert.equal(untouchedLegacy[0].sync.pendingFoundry, false, "un oggetto legacy invariato non viene rimandato a Foundry");
     const classifiedLegacy = api.normalizeCampaignItemsForSiteSave(legacyCatalog, [{

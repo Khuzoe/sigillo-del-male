@@ -61,7 +61,7 @@ test('DM authentication and capabilities do not call the provider',async()=>{
 test('real Worker routes enforce authentication and expose capabilities without starting AI work',async()=>{
   const secret='walls-route-fixture-only', origin='https://khuzoe.github.io';
   const env={JWT_SECRET:secret,GLOBAL_ADMIN_ACCOUNT_IDS:'admin',CAMPAIGN_EDITOR_ACCOUNT_IDS:'test:dm',
-    WALL_DETECTOR:{get(){throw new Error('Capabilities must not create a job');}},MEDIA_BUCKET:{},OPENAI_API_KEY:'fixture-only'};
+    WALL_DETECTOR:{get(){throw new Error('Capabilities must not create a job');}},MEDIA_BUCKET:{async get(){return null;}},OPENAI_API_KEY:'fixture-only'};
   function token(accountId){
     const unsigned=[Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url'),
       Buffer.from(JSON.stringify({accountId,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')].join('.');

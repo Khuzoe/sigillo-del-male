@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
+import {nativeLegendaryUse} from "../assets/js/shared/npc-native-model.mjs";
 
 const source = await readFile(new URL("../assets/js/pages/managed-actor.js", import.meta.url), "utf8");
 const sandbox = { console, URL, Set, Map, WeakMap, window: { CriptaApp: { onPageReady() {} } } };
@@ -68,6 +69,7 @@ if (process.argv[2]) {
     const end = moduleSource.indexOf("\nfunction ", moduleSource.indexOf("function buildManagedActorEntry(") + 1);
     assert.ok(start >= 0 && end > start);
     const sync = {
+        nativeLegendaryUse,
         MODULE_ID: "cripta-wiki-sync", foundry: {utils: {deepClone: structuredClone}},
         managedActorLinkDocumentSource: item => structuredClone(item._source),
         getItemTransferId: item => item.id, compactValue: value => value,

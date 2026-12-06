@@ -6,6 +6,10 @@ Una richiesta può combinare aggiornamenti, aggiunte e rimozioni. L’AI restitu
 
 ## Campi guidati
 
+Se una risposta di **Modifica la scheda** descrive più volte lo stesso campo, il sito unisce le indicazioni compatibili. Se propone due valori diversi, **Correggi proposta senza AI** mostra la capacità, il campo e le alternative. Seleziona un valore e premi **Prepara bozza senza AI**. Le altre modifiche restano nella proposta. Una risposta già conservata viene ricontrollata quando riapri **Modifica scheda NPC**, senza usare di nuovo il modello. La scheda in Foundry cambia dopo **Applica alla scheda**.
+
+Se due attività sono candidate per lo stesso uso leggendario, la finestra mostra il nome e il tipo di ciascuna quando disponibili. Per il **Laccio ematico** di Karla scegli l’attacco da **1 punto**. Il trascinamento è un possibile seguito del colpo. Puoi preparare e salvare la bozza anche se la scheda è stata archiviata con una versione precedente di Wiki Sync. Quando un GM apre il mondo con Wiki Sync **0.11.37** o successivo e il PNG si sincronizza, **Applica alla scheda** diventa disponibile nella stessa finestra.
+
 Per una modifica meccanica il modello riceve la scheda effettiva dell’NPC, gli scheletri degli otto tipi di oggetto e i cinque tipi di attività che l’editor può creare. Lo schema della risposta specifica i valori ammessi per bonus di caratteristica, distanze delle armi, preparazione degli incantesimi, tipo e gittata delle attività, dadi di danno e tiri salvezza a CD fissa. Lo stesso catalogo traduce i campi compilati in modifiche native. Per esempio, un bonus di `+2` al tiro salvezza di Costituzione produce una scrittura su `system.abilities.con.bonuses.save`.
 
 Alla creazione di un tratto come Serraggio, l’AI può indicare Destrezza, CD 19 e 4d8 contundenti. Il sito scrive il tiro salvezza e i dadi sull’attività selezionata. Per una nuova arma può collocare i dadi nel danno base. Le meccaniche articolate e i campi privi di un modulo guidato conservano il formato nativo e i relativi controlli. Per una proposta precedente respinta su un bonus di caratteristica, il Worker recupera il valore di partenza dallo snapshot disponibile e sottopone la bozza a revisione. Alla conferma controlla se il campo è cambiato nel frattempo.
@@ -21,6 +25,12 @@ L’avatar serve a mantenere coerenti anatomia, abbigliamento, equipaggiamento e
 L’immagine viene letta esclusivamente da R2 nella campagna corrente, con limite di 12 MB. Chiave ed ETag vengono fissati all’avvio; l’immagine viene letta e ricontrollata prima della chiamata al modello. Un riferimento mancante, cambiato o troppo grande ferma il lavoro prima della chiamata AI, senza tentativi automatici. I byte dell’immagine rimangono temporanei: non sono archiviati nelle bozze, mostrati nelle risposte pubbliche o riscritti sui media esistenti. Ogni revisione con AI usa l’avatar attualmente salvato. Salvataggio, riapertura gratuita e conferma non richiedono un’altra analisi visiva.
 
 Senza un avatar disponibile la richiesta continua con dati e testi. La finestra indica se la richiesta include il riferimento visivo e distingue le vecchie proposte generate senza immagine. La capacità `nativeSheetVisualInput: 1` impedisce di inviare nuovi lavori a un coordinatore precedente che ignorerebbe l’avatar. Occorre pubblicare Worker e frontend aggiornati; questa modifica non richiede aggiornamenti a Foundry né riscritture dei JSON NPC.
+
+## Dallo statblock alle capacità giocabili
+
+In **Modifica NPC con AI**, scegli **Rendi giocabili le capacità**. Incolla lo statblock oppure lascia il campo vuoto per usare i testi già sincronizzati. Il modello predefinito per le schede è `gpt-6.2-sol`. Questa modalità usa il testo e le meccaniche dell’NPC. Per ogni capacità il modello indica le clausole da risolvere al tavolo.
+
+Il Morso di un vampiro può mantenere sullo stesso attacco un bonus finale di +9 e due parti di danno, per esempio 1d6+4 perforanti e 3d6 necrotici. Con Wiki Sync 0.11.37, se il testo prevede anche un uso leggendario da 2, la proposta può collegarlo alla stessa attività. **Applica alla scheda** accoda il salvataggio dei valori mostrati in anteprima.
 
 ## Traduzione
 

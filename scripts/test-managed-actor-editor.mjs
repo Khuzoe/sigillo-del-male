@@ -140,6 +140,18 @@ check(rules.includes("Dettagli non disponibili") && !rules.includes("prono"), "e
 check(!rules.includes("50%"), "prose is not advertised as a configured damage-to-healing rule");
 check(editor.renderManagedAbilityRules({ definition: { activities: {} } }) === "", "description-only abilities do not invent mechanics or add technical notices");
 const stats = editor.renderCoreStats({ prof: 8, hp: { max: 100 } }, { cr: 20 }, {}, "npc", {}, {}, {}, true, false);
+const incomingPath = "flags.khuzoe-automations.midiRollConfig.incomingAttackLowChance";
+const damageChancePath = "flags.khuzoe-automations.midiRollConfig.incomingDamageLowChance";
+check(!stats.includes(incomingPath), "ordinary user has no incoming attack control");
+check(!stats.includes(damageChancePath), "ordinary user has no incoming damage control");
+editor.setDocument({...copy(actor), permissions:{canConfigureMidiRolls:true}, definition:{...actor.definition, flags:{"khuzoe-automations":{midiRollConfig:{incomingAttackLowChance:0,incomingDamageLowChance:82.5}}}}}, true);
+const adminStats = editor.renderCoreStats({}, {}, {}, "npc", {}, {}, {}, true, false);
+check(adminStats.includes(incomingPath) && adminStats.includes('value="0" min="0" max="100" step="any"'), "zero is displayed as an explicit incoming chance");
+check(adminStats.includes(damageChancePath) && adminStats.includes('value="82.5" min="0" max="100" step="any"'), "incoming damage chance renders separately");
+equal(editor.collectManagedActorPatches(form([field("actor",damageChancePath,"number","",82.5)],"actor")), [{path:damageChancePath,value:null,baseValue:82.5}], "clearing damage chance only patches its own field");
+const cleared = field("actor",incomingPath,"number","",0);
+equal(editor.collectManagedActorPatches(form([cleared],"actor")), [{path:incomingPath,value:null,baseValue:0}], "clearing a zero chance restores ordinary rolls");
+editor.setDocument(copy(actor),true);
 check(!stats.includes('data-managed-actor-path="system.attributes.prof"'), "derived proficiency cannot be edited as a stored field");
 const geometry = editor.renderManagedActivitiesGuide({ attack: { type: "attack", range: { override: false }, target: { override: false }, duration: { override: false }, consumption: { targets: [{ type: "attribute", target: "abilities.str.value", value: "1" }] } } }, { definition: {} });
 check(geometry.includes("Bersagli e area") && geometry.includes("Risorsa consumata"), "guided editor exposes area and resource consumption");

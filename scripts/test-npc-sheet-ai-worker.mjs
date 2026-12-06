@@ -138,6 +138,72 @@ try{
  await coordinator.state.storage.put(`job:${recoveryId}`,rejected);await coordinator.state.storage.put(`latest:${campaign}:${world}:${id}:sheet`,recoveryId);
  const recovered=await call();eq(recovered.body.job.status,'ready',JSON.stringify(recovered.body));eq(recovered.body.job.draft.actor.system.details.alignment,'neutrale malvagio');ok(recovered.body.job.recoveredAt);eq(requests.length,paidAtReopen,'The exact reported parsing error is recovered without payment');
  {
+  const before=await db.prepare("SELECT count(*) AS n FROM managed_actor_commands").first('n');
+  const usage=()=>[...storage.values].filter(([key])=>key.startsWith('usage:')),reserved=structuredClone(usage());
+  const create=(name,changes)=>operation('Item',name,changes,{operation:'create',itemType:'feat',name});
+  const path='system.activities.laccio',extras=['A','B','C','D','E'].map(name=>create(name,[set('system.description.value',name)]));
+  const jobKey=async(conflict)=>{
+   const jobId=crypto.randomUUID(),last=create('Laccio ematico',[
+    set(path,{type:'save',name:'Laccio ematico',activation:{type:'action',value:1},save:{dc:{formula:'17'}}}),
+    {newActivitySave:{activity:'laccio',ability:'dex',dc:conflict?19:17}},set(path+'.activation.value',conflict?2:1),set('system.description.value','Trattiene il bersaglio.')
+   ]);
+   const old={...rejected,id:jobId,status:'uncertain',options:{...rejected.options,mode:'general'},rejectedSheetCompiler:compiler-1,
+    rejectedProposal:{summary:'Capacità',balance:'',assumptions:[],unsupported:[],operations:[...extras,last]}};
+   delete old.draft;
+   await coordinator.state.storage.put('job:'+jobId,old);await coordinator.state.storage.put(`latest:${campaign}:${world}:${id}:sheet`,jobId);return jobId;
+  };
+  const same=await jobKey(false),automatic=(await call()).body.job;
+  eq(automatic.id,same);eq(automatic.status,'ready');ok(automatic.recoveredAt);eq(automatic.draft.createdItems.length,6);
+  const different=await jobKey(true),blocked=(await call()).body.job;
+  eq(blocked.id,different);eq(blocked.status,'uncertain');eq(blocked.canResolveOverlap,true);eq(blocked.draft,null);eq(blocked.rejectedProposal,undefined);
+  const repair=body=>call('/'+different+'/reopen',body),answer=(step,choice)=>({resolution:{step:step.step,opIndex:step.opIndex,path:step.path,option:choice}});
+  eq((await call('/'+different+'/reopen',{},'player')).status,403);
+  const first=(await repair({})).body.overlap;eq(first.opIndex,5);eq(first.name,'Laccio ematico');eq(first.step,0);
+  eq((await repair(answer(first,-1))).status,400);eq((await repair({resolution:{...answer(first,0).resolution,path:'name'}})).status,409);
+  const second=(await repair(answer(first,1))).body.overlap;eq(second.step,1);ok(second.path!==first.path);
+  eq((await repair(answer(first,1))).body.overlap,second,'Replaying the same prior choice is harmless');eq((await repair(answer(first,0))).status,409);
+  eq((await repair({})).body.overlap,second,'Reopening the window resumes the decisions already made');
+  const done=(await repair(answer(second,1))).body.job;eq(done.status,'ready');eq(done.id,different);eq(done.draft.createdItems.length,6);
+  const item=done.draft.createdItems[5].data,activity=Object.values(item.system.activities)[0];
+  eq(activity.activation.value,2);eq(activity.save.dc.formula,'19');eq(activity.save.ability,['dex']);eq(item.system.description.value,'Trattiene il bersaglio.');
+  eq((await repair(answer(second,1))).body.job.draft,done.draft);eq((await coordinator.state.storage.get('job:'+different)).rejectedProposal,undefined);
+  eq(requests.length,paidAtReopen);eq(usage(),reserved);eq(await db.prepare("SELECT count(*) AS n FROM managed_actor_commands").first('n'),before,'Recovery creates a draft only');
+ }
+ {
+  const laJobId=crypto.randomUUID(),old={...rejected,id:laJobId,status:'uncertain',rejectedSheetCompiler:12,options:{...rejected.options,mode:'general',capabilities:{}}};
+  const attack='laccioLeggendario',drag='trascinaLeggendario',flag='flags.cripta-wiki-sync.legendaryUse';
+  const create=(name,changes)=>operation('Item',name,changes,{operation:'create',itemType:'feat',name});
+  const extras=['A','B','C','D','E'].map(name=>create(name,[set('system.description.value',name)]));
+  const last=create('Laccio ematico',[
+   set('system.activities.'+attack,{type:'attack',name:'Laccio ematico',activation:{type:'action',value:1}}),
+   set('system.activities.'+drag,{type:'utility',name:'Trascina la vittima',activation:{type:'',value:null}}),
+   {legendaryUse:{activity:attack,cost:1}},{legendaryUse:{activity:drag,cost:1}}
+  ]);
+  old.rejectedProposal={summary:'Karla · Laccio ematico',balance:'',assumptions:[],unsupported:[],operations:[...extras,last]};
+  delete old.draft;
+  await coordinator.state.storage.put('job:'+laJobId,old);await coordinator.state.storage.put(`latest:${campaign}:${world}:${id}:sheet`,laJobId);
+  const queueCount=()=>db.prepare('SELECT count(*) AS n FROM managed_actor_commands').first('n'),before=await queueCount();
+  const latest=await call();eq(latest.body.job.id,laJobId);eq(latest.body.job.canResolveOverlap,true);eq(latest.body.canSync,true);eq(latest.body.canSyncLegendaryUse,false);
+  const repair=body=>call('/'+laJobId+'/reopen',body),choice=(await repair({})).body.overlap;
+  eq([choice.step,choice.opIndex,choice.name,choice.path],[0,5,'Laccio ematico',flag+'.activityId']);
+  eq(choice.choices.map(o=>[o.value,o.label]),[[attack,'Laccio ematico · Attacco'],[drag,'Trascina la vittima · Utilità']]);
+  const picked=await repair({resolution:{step:0,opIndex:5,path:choice.path,option:0}}),draft=picked.body.job?.draft;
+  eq(picked.status,200,JSON.stringify(picked.body));eq(picked.body.job.status,'ready');eq(draft.createdItems.length,6);
+  const laccio=draft.createdItems[5].data,linked=laccio.flags['cripta-wiki-sync'].legendaryUse;
+  eq(linked.cost,1);eq(laccio.system.activities[linked.activityId].type,'attack');eq(laccio.system.activities[linked.activityId].activation.type,'action');
+  eq((await call('/'+laJobId+'/save',{draft})).status,200);
+  const blocked=await call('/'+laJobId+'/confirm',{draft,canSyncLegendaryUse:true});eq(blocked.status,409);ok(blocked.body.error.includes('0.11.37'));
+  eq((await call()).body.job.status,'ready');eq(await queueCount(),before);eq(requests.length,paidAtReopen);
+  const synced=structuredClone(record);synced.snapshot.versions.legendaryUse=1;await seed(snapshotKey,synced);
+  const refreshed=await call();eq(refreshed.body.job.id,laJobId);eq(refreshed.body.canSyncLegendaryUse,true);
+  const submitted=await call('/'+laJobId+'/confirm',{draft});eq(submitted.status,200,JSON.stringify(submitted.body));
+  const queued=JSON.parse(await db.prepare('SELECT payload FROM managed_actor_commands WHERE command_id=?').bind(submitted.body.command.id).first('payload'));
+  eq(queued.document.operations.length,6);eq(queued.document.operations[5].document.flags['cripta-wiki-sync'].legendaryUse,linked);
+  eq(queued.document.operations[5].document.system.activities[linked.activityId].activation.type,'action');eq(await queueCount(),before+1);eq(requests.length,paidAtReopen);
+  await db.prepare('DELETE FROM managed_actor_commands WHERE command_id=?').bind(submitted.body.command.id).run();
+  await seed(snapshotKey,record);
+ }
+ {
   const bonusId=crypto.randomUUID(),path='system.abilities.con.bonuses.save';
   const before=structuredClone(record),saved=structuredClone(rejected);
   before.snapshot.actor.system.abilities.con={value:14,bonuses:{save:'+1',check:'+3'}};
@@ -225,8 +291,37 @@ try{
  await db.prepare("UPDATE managed_actor_commands SET status='applied',payload=json_set(payload,'$.status','applied')").run();
  const changedId=crypto.randomUUID(),beforeChanged=requests.length;eq((await call('',{requestId:changedId,details:'Modifica con questo avatar',mode:'general'})).status,202);references.get(secondAvatarKey).etag='avatar-replaced';await coordinator.alarm();let changedJob=(await call()).body.job;eq(changedJob.status,'uncertain');eq(changedJob.errorDetail.code,'reference_changed');eq(changedJob.errorDetail.stage,'avatar-reference');eq(requests.length,beforeChanged,'An avatar changed after reservation stops before the paid call');await coordinator.alarm();eq(requests.length,beforeChanged,'Reference failures are never retried automatically');eq((await call('',{requestId:changedId,details:'Recupera lo stesso lavoro',mode:'general'})).body.job.id,changedId,'Duplicate recovery precedes reference validation');
  references.delete(secondAvatarKey);const missingId=crypto.randomUUID();eq((await call('',{requestId:missingId,details:'Avatar mancante',mode:'general'})).status,400);eq(await coordinator.state.storage.get(`job:${missingId}`),undefined);references.set(secondAvatarKey,{bytes:secondAvatarBytes,size:12*1024*1024+1,etag:'oversize'});eq((await call('',{requestId:crypto.randomUUID(),details:'Avatar troppo grande',mode:'general'})).status,400);eq(requests.length,beforeChanged);
- visualActor.media.avatar.path='media/campaigns/other/private.png';await seed(actorKey,visualActor);eq((await call()).body.hasAvatar,false);const textOnlyId=crypto.randomUUID();eq((await call('',{requestId:textOnlyId,details:'Traduci mantenendo le regole',mode:'translate'})).status,202);await coordinator.alarm();eq(typeof requests.at(-1).input,'string');eq(JSON.parse(requests.at(-1).input).visualReference,{included:false});eq((await call()).body.job.usesAvatar,false);ok(referenceReads.every(key=>key.startsWith(`campaigns/${campaign}/`)),'Other campaigns and client-supplied keys are never read');eq(objects.size,0,'Visual input never generates or rewrites media');
+ visualActor.media.avatar.path='media/campaigns/other/private.png';await seed(actorKey,visualActor);eq((await call()).body.hasAvatar,false);const textOnlyId=crypto.randomUUID();eq((await call('',{requestId:textOnlyId,details:'Traduci mantenendo le regole',mode:'translate'})).status,202);await coordinator.alarm();eq(typeof requests.at(-1).input,'string');eq(JSON.parse(requests.at(-1).input).visualReference,{included:false});eq((await call()).body.job.usesAvatar,false);ok(referenceReads.every(key=>key === '_private/ai-settings/sheet.json' || key.startsWith(`campaigns/${campaign}/`)),'Other campaigns and client-supplied keys are never read');eq(objects.size,0,'Visual input never generates or rewrites media');
  const savedSnapshot=JSON.parse((await db.prepare('SELECT payload FROM managed_actor_documents WHERE document_key=?').bind(snapshotKey).first()).payload);eq(savedSnapshot.snapshot.actor,record.snapshot.actor,'Visual generations preserve the saved native NPC JSON');
+ const statblockRecord=structuredClone(record);statblockRecord.snapshot.versions.legendaryUse=1;
+ await seed(snapshotKey,statblockRecord);await seed(actorKey,{...actor,media:{avatar:{path:secondAvatarKey}}});
+ const printed='Morso. +9 per colpire, 1d6+4 perforanti e 3d6 necrotici. Anche come azione leggendaria da 2.';
+ proposal={summary:'Morso giocabile',balance:'',assumptions:[],unsupported:[],coverage:[{targetId:itemId,manualRules:[]}],
+  operations:[operation('Item',itemId,[{activityAttackRoll:{activity:attackId,kind:'melee',classification:'weapon',bonus:9}},{legendaryUse:{activity:attackId,cost:2}}])]};
+ eq((await call('',{requestId:crypto.randomUUID(),details:'x'.repeat(32001),mode:'statblock'})).status,400);
+ for(const details of [printed,'']){
+  const statId=crypto.randomUUID();eq((await call('',{requestId:statId,details,mode:'statblock'})).status,202);
+  await coordinator.alarm();const req=requests.at(-1),input=JSON.parse(req.input),state=await call();
+  eq(req.model,'gpt-6.2-sol');eq(input.statblockText,details);eq(input.contract.abilityIds,[itemId]);eq(input.capabilities.legendaryUse,1);
+  eq(input.visualReference.included,false);ok(req.instructions.includes('manualRules'));ok(req.text.format.schema.required.includes('coverage'));
+  eq(state.body.job.status,'ready',JSON.stringify(state.body.job.errorDetail));eq(state.body.job.draft.items[0].data.flags['cripta-wiki-sync'].legendaryUse,{activityId:attackId,cost:2});
+  if(!details){const accepted=await call('/'+statId+'/confirm',{draft:state.body.job.draft});eq(accepted.status,200,JSON.stringify(accepted.body));eq(accepted.body.command.status,'pending');}
+ }
+ {
+  await db.prepare("UPDATE managed_actor_commands SET status='applied',payload=json_set(payload,'$.status','applied')").run();
+  await seed(actorKey,actor);
+  const path='system.description.value',jobId=crypto.randomUUID(),start=requests.length;
+  proposal={summary:'Laccio ematico',balance:'',assumptions:[],unsupported:[],operations:[operation('Item','laccio',[
+   set(path,'Entro 3 metri.'),set(path,'Entro 6 metri.')
+  ],{operation:'create',itemType:'feat',name:'Laccio ematico'})]};
+  eq((await call('',{requestId:jobId,details:'Modifica il Laccio',mode:'general'})).status,202);
+  await coordinator.alarm();const failed=(await call()).body.job;
+  eq(failed.canResolveOverlap,true);eq(failed.status,'uncertain');eq(failed.errorDetail.code,'validation');eq(failed.error.includes('Correggi proposta senza AI'),true);
+  ok(!JSON.stringify(failed).includes('Entro 3 metri.'));eq(requests.length,start+1);
+  const inspect=await call('/'+jobId+'/reopen',{});eq(inspect.body.overlap.choices.map(c=>c.value),['Entro 3 metri.','Entro 6 metri.']);
+  const choice=await call('/'+jobId+'/reopen',{resolution:{step:0,opIndex:0,path,option:0}});eq(choice.body.job.status,'ready');
+  eq(choice.body.job.draft.createdItems[0].data.system.description.value,'Entro 3 metri.');eq(requests.length,start+1);
+ }
  eq([...kv],beforeKV,'All original KV bytes unchanged');eq(writes,[],'No original KV put/delete');
  console.log(`Whole NPC Worker: ${checks} checks passed: real D1 routes, one-group queue, idempotence, privacy, version gates, translation and preserved KV. No paid calls.`);
 }finally{globalThis.fetch=originalFetch;await runtime.dispose();}

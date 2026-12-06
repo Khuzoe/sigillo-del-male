@@ -1,4 +1,12 @@
-# Codici di accesso: elenco aggiuntivo
+# Account, campagne e codici di accesso
+
+L’amministratore globale trova **Utenti e campagne** nel menu account della wiki. Può creare o disattivare un account, collegarlo a Discord e generare un codice personale. Il codice compare una sola volta. La sostituzione del codice, la disattivazione e il cambio di identità Discord invalidano le sessioni precedenti dell’account.
+
+Nella stessa pagina si possono creare campagne vuote, assegnare o rimuovere il Dungeon Master e collegare i personaggi ai giocatori. L’assegnazione del DM vale per la campagna selezionata e sostituisce la configurazione storica del DM. I dati dei personaggi sincronizzati con Foundry restano utilizzabili. Un giocatore segnato fuori dal gruppo non partecipa al sondaggio e perde i permessi di proprietario della scheda wiki finché è inattivo.
+
+Per attivare la pagina su un’installazione esistente, applicare la migrazione D1 `0008_account_directory.sql` al database associato a `POLL_DB`, poi distribuire il Worker con `ACCOUNT_DIRECTORY_ENABLED=true` e pubblicare i file della wiki. Le campagne create dalla pagina sono campagne della wiki. Per la sincronizzazione con un mondo Foundry si usa lo stesso ID campagna nel modulo del mondo.
+
+## Codici configurati nei secret del Worker
 
 Il Worker legge due elenchi, nello stesso formato:
 

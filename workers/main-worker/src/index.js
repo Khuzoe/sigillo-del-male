@@ -1,3 +1,7 @@
+import {handleAiModels, handleAiSettings} from './ai-settings.js';
+import { DirectoryError, directoryEnabled, directoryCampaign, directoryCatalog, directoryPlayers, directorySessionDefaults,
+  directoryDeviceLogin, directoryDiscordLogin, verifyDirectorySession, prepareRosterReader, assignedOwner,
+  directoryPlayerRows, playerOwnership, handleDirectoryAdmin, directoryStarterData } from "./account-directory.js";
 import { handleWallDetection } from "./wall-detection.js";
 import { storeActivityAnimation, readActivityAnimation, activityAnimationPreviews, prepareActivityAnimationPatches } from "./activity-animations.js";
 export { WallDetectionStore } from "./wall-detection.js";
@@ -28,6 +32,7 @@ import { SkillTreeDefinitionStore } from "./skill-tree-definition-store.js";
 import { managedActorStorageEnvironment, managedActorD1Enabled, managedActorWritesPaused, campaignItemsD1Enabled, campaignItemsWritesPaused, ManagedActorStorageError } from "./managed-actor-store.js";
 import { npcNativeSnapshotD1Enabled, npcNativeSnapshotKey, validateNpcNativeSnapshot, saveNpcNativeSnapshot, NPC_NATIVE_SNAPSHOT_MAX_BYTES } from "./npc-native-snapshot.js";
 import { NPC_NATIVE_EDITOR_VERSION, nativeEntities, nativeFindDocument, nativeTargetKey, nativeValidateChanges, nativePatchConflict, nativeEditorSource, nativeEqual } from "../../../assets/js/shared/npc-native-model.mjs";
+import {requireLegendaryReceiver} from "../../../assets/js/shared/npc-legendary-use.mjs";
 import {validateNativeAbilityItem} from "../../../assets/js/shared/npc-native-ability.mjs";
 import { handleEconomyGet, handleEconomyPost } from "./economy-v1.js";
 import { actorKey as npcFormKey, eligibleNpc, groupFor, updateForms, visibleForms } from "./npc-forms.js";
@@ -40,7 +45,7 @@ const application = {
   },
 
   async fetch(request, env, ctx) {
-    try {
+    async function dispatch() {
       const url = new URL(request.url);
       const corsHeaders = isPublicMediaReadRequest(request, url)
         ? publicMediaCorsHeaders()
@@ -53,6 +58,42 @@ const application = {
           return json({ ok: false, error: "Origin not allowed" }, 403, corsHeaders);
         }
         return new Response(null, { headers: corsHeaders });
+      }
+
+      if (url.pathname === "/api/admin/directory" || url.pathname.startsWith("/api/directory/")) {
+        const headers = {...corsHeaders, "Cache-Control": "private, no-store"};
+        const admin = url.pathname === "/api/admin/directory";
+        if (admin) {
+          const user = await requireUser(request, env, headers);
+          if (user instanceof Response) return user;
+          if (!isAuthenticatedGlobalAdmin(user, env)) return json({error: "Accesso riservato all’amministratore globale."}, 403, headers);
+        }
+        if (!directoryEnabled(env)) return json({error: "Registro amministrativo non attivo."}, 503, headers);
+        const selected = url.searchParams.get("campaign") ?? url.searchParams.get("campaignId");
+        if (selected !== null && selected !== queryCampaignId) return json({error: "ID campagna non valido."}, 400, headers);
+        const services = {
+          actors: async id => (safeJsonParse(await env.SIGILLO_KV.get(managedActorIndexKey(id)))?.data || []),
+          currentSession: async id => safeJsonParse(await readPollSessionRaw(env, id)),
+          protected: (id, discordId) => isExplicitDataAdmin(id, discordId, env),
+          adminIds: admin ? normalizeDelimitedStringList([env.GLOBAL_ADMIN_ACCOUNT_IDS, env.DATA_ADMIN_ACCOUNT_IDS, env.SITE_ADMIN_ACCOUNT_IDS].filter(Boolean).join(",")).map(sanitizeAccountId) : [],
+          deviceEntries: admin ? deviceLoginCodeEntries(env) : []
+        };
+        if (admin) return json(await handleDirectoryAdmin(request, env, queryCampaignId, services), 200, headers);
+        if (request.method !== "GET") return json({error: "Metodo non consentito."}, 405, headers);
+        if (url.pathname.startsWith("/api/directory/data/")) return json(await directoryStarterData(env, queryCampaignId, url.pathname.slice("/api/directory/data/".length)), 200, headers);
+        switch (url.pathname) {
+          case "/api/directory/campaigns": return json(await directoryCatalog(env), 200, headers);
+          case "/api/directory/players": return json(await directoryPlayers(env, queryCampaignId, services), 200, headers);
+          case "/api/directory/next-session": return json(await directorySessionDefaults(env, queryCampaignId), 200, headers);
+          default: return json({error: "Risorsa non trovata."}, 404, headers);
+        }
+      }
+
+      if (url.pathname === '/api/admin/ai-settings' || url.pathname === '/api/admin/ai-models') {
+        const user = await requireUser(request, env, corsHeaders);
+        if (user instanceof Response) return user;
+        if (!isAuthenticatedGlobalAdmin(user, env)) return json({error: 'Accesso riservato all’admin globale.'}, 403, corsHeaders);
+        return url.pathname === '/api/admin/ai-models' ? handleAiModels(request, env, corsHeaders) : handleAiSettings(request, env, corsHeaders);
       }
 
       const wallRoute = url.pathname.match(/^\/api\/assets\/walls(?:\/([a-f0-9-]{36})(?:\/(stop))?)?$/i);
@@ -624,7 +665,7 @@ const application = {
 
         const me = await meRes.json();
 
-        const linkedAccount = findDeviceLoginAccountByDiscordId(me.id, env);
+        const linkedAccount = await directoryDiscordLogin(env, me.id, findDeviceLoginAccountByDiscordId(me.id, env));
         const accountId = linkedAccount?.accountId || sanitizeAccountId(me.id);
         const displayName = linkedAccount?.globalName || me.global_name || me.username || accountId;
 
@@ -640,6 +681,7 @@ const application = {
           discriminator: me.discriminator,
           avatar: me.avatar,
           authProvider: "discord",
+          sessionVersion: linkedAccount?.sessionVersion || 0,
           iat: now,
           exp: now + 7 * 24 * 60 * 60,
         });
@@ -718,9 +760,9 @@ const application = {
           });
         }
 
-        const payload = await verifyJWT(String(env.JWT_SECRET), token);
+        const payload = await verifyWikiToken(token, env);
 
-        return new Response(JSON.stringify({ ok: true, user: payload || null }), {
+        return new Response(JSON.stringify({ ok: true, user: payload || null, isGlobalAdmin: isAuthenticatedGlobalAdmin(payload, env) }), {
           headers: { "Content-Type": "application/json", ...corsHeaders },
         });
       }
@@ -736,7 +778,7 @@ const application = {
         const body = await request.json().catch(() => ({}));
         const campaignId = getCampaignIdFromBodyOrUrl(body, url);
         const code = normalizeDeviceCode(body?.code || "");
-        const account = findDeviceLoginAccount(code, env);
+        const account = await directoryDeviceLogin(env, code, findDeviceLoginAccount(code, env));
         if (!account) {
           return json({ ok: false, error: "Codice accesso non valido" }, 401, corsHeaders);
         }
@@ -750,6 +792,7 @@ const application = {
           username: account.username,
           global_name: account.globalName || account.username,
           authProvider: "device",
+          sessionVersion: account.sessionVersion || 0,
           campaignId,
           iat: now,
           exp: now + 90 * 24 * 60 * 60,
@@ -1418,8 +1461,9 @@ const application = {
         const number = body?.number;
         const maintenance = pollWriteMaintenance(env, campaignId, corsHeaders);
         if (maintenance) return maintenance;
-        const dmAccountId = typeof body?.dmAccountId === "string" ? body.dmAccountId.trim() : "";
-        const dmDiscordId = String(body?.dmDiscordId || "").trim();
+        const configuredCampaign = await directoryCampaign(env, campaignId);
+        const dmAccountId = configuredCampaign ? configuredCampaign.dm_account_id : String(body?.dmAccountId || "").trim();
+        const dmDiscordId = configuredCampaign ? "" : String(body?.dmDiscordId || "").trim();
         const pollManagerAccountIds = normalizeStringList(body?.pollManagerAccountIds || body?.sessionManagerAccountIds || []);
         const pollManagerDiscordIds = normalizeDiscordIdList(body?.pollManagerDiscordIds || body?.sessionManagerDiscordIds || []);
         const date = typeof body?.date === "string" ? body.date : "";
@@ -1435,7 +1479,7 @@ const application = {
           return json({ ok: false, error: "Invalid number" }, 400, corsHeaders);
         }
 
-        if (!dmAccountId && !dmDiscordId) {
+        if (!configuredCampaign && !dmAccountId && !dmDiscordId) {
           return json({ ok: false, error: "Missing dmAccountId" }, 400, corsHeaders);
         }
 
@@ -1445,7 +1489,8 @@ const application = {
         const existingSession = safeJsonParse(existingSessionRaw) || {};
         // Authorize against stored/configured roles, never roles in the draft.
         const canManagePoll = isAuthenticatedGlobalAdmin(user, env)
-          || isExplicitCampaignEditor(campaignId, authenticatedAccountId, authenticatedDiscordId, env)
+          || (configuredCampaign ? Boolean(dmAccountId && authenticatedAccountId === dmAccountId)
+            : isExplicitCampaignEditor(campaignId, authenticatedAccountId, authenticatedDiscordId, env))
           || (existingSessionRaw ? canManageSessionDiscordAction(user, env, existingSession)
             : await isAuthenticatedCampaignEditor(user, env, campaignId));
         if (!canManagePoll) {
@@ -1799,22 +1844,26 @@ const application = {
         status: 404,
         headers: { "Content-Type": "application/json", ...corsHeaders },
       });
+    }
+
+    try {
+      return await dispatch();
     } catch (err) {
       if (err instanceof ManagedActorStorageError) throw err;
-      if (typeof PollStorageError !== "undefined" && err instanceof PollStorageError) {
-        return json({ ok: false, error: err.message, code: err.code }, err.status, corsHeadersFor(request));
-      }
-      return new Response(
-        JSON.stringify({
+      const headers = { ...corsHeadersFor(request), "Cache-Control": "no-store" };
+      if (err instanceof DirectoryError) return json({ error: err.message }, err.status, headers);
+      if ([err?.message, err?.cause?.message].some(message => /\bno such table:\s*(?:main\.)?wiki_(?:accounts|players|campaigns)\b/i.test(message))) {
+        return json({
           ok: false,
-          error: String(err && err.message ? err.message : err),
-          stack: err && err.stack ? err.stack : null,
-        }),
-        {
-          status: 500,
-          headers: { "Content-Type": "application/json" },
-        }
-      );
+          code: "DIRECTORY_MIGRATION_REQUIRED",
+          error: "Il registro di utenti e campagne richiede la migrazione D1 0008."
+        }, 503, headers);
+      }
+      if (typeof PollStorageError !== "undefined" && err instanceof PollStorageError) {
+        return json({ ok: false, error: err.message, code: err.code }, err.status, headers);
+      }
+      console.error("sigillo-api | Request failed", err);
+      return json({ ok: false, error: "Errore interno del servizio." }, 500, headers);
     }
   },
 };
@@ -2382,12 +2431,16 @@ function pollWriteMaintenance(env, campaignId, corsHeaders) {
 
 async function readPollSessionRaw(env, campaignId, number) {
   const storage = pollStorage(env, campaignId);
+  let raw;
   if (storage) {
     const session = number == null ? await storage.getCurrentSession() : await storage.getSession(number);
-    return session ? JSON.stringify(session) : null;
+    raw = session ? JSON.stringify(session) : null;
+  } else {
+    const key = number == null ? "session/current" : "session/" + number;
+    raw = await getCampaignKv(env.SIGILLO_KV, campaignKey(campaignId, key), campaignId === DEFAULT_CAMPAIGN_ID ? key : "");
   }
-  const key = number == null ? "session/current" : `session/${number}`;
-  return getCampaignKv(env.SIGILLO_KV, campaignKey(campaignId, key), campaignId === DEFAULT_CAMPAIGN_ID ? key : "");
+  const campaign = raw && await directoryCampaign(env, campaignId);
+  return campaign ? JSON.stringify({...JSON.parse(raw), dmAccountId: campaign.dm_account_id, dmDiscordId: ""}) : raw;
 }
 
 function validPollIconPath(path, campaignId) {
@@ -3911,10 +3964,15 @@ function normalizeManagedActorRelationshipType(value, actorType = "", ownerChara
 }
 
 
-function getOptionalAuthenticatedUser(request, env) {
+async function verifyWikiToken(token, env) {
+  if (!env.JWT_SECRET) return null;
+  const user = await verifyJWT(String(env.JWT_SECRET), token);
+  return verifyDirectorySession(user, env, getAuthenticatedAccountId(user, env));
+}
+async function getOptionalAuthenticatedUser(request, env, campaignId = getCampaignIdFromUrl(new URL(request.url))) {
   const auth = String(request.headers.get("Authorization") || "");
-  if (!auth.toLowerCase().startsWith("bearer ")) return Promise.resolve(null);
-  return verifyJWT(String(env.JWT_SECRET), auth.slice(7).trim());
+  if (!auth.toLowerCase().startsWith("bearer ")) return null;
+  return prepareRosterReader(await verifyWikiToken(auth.slice(7).trim(), env), env, campaignId);
 }
 
 function calendarServices() {
@@ -3923,6 +3981,14 @@ function calendarServices() {
     requireUser,
     isAuthenticatedCampaignContentEditor,
     getAuthenticatedAccountId,
+    isManagedActorOwner,
+    async directoryMembership(user, env, campaignId) {
+      if (!directoryEnabled(env)) return null;
+      const account = getAuthenticatedAccountId(user, env);
+      const rows = await directoryPlayerRows(env, campaignId, user);
+      if (rows.some(row => row.active && row.account_id === account)) return true;
+      return (await directoryCampaign(env, campaignId))?.custom ? false : null;
+    },
   };
 }
 
@@ -4139,7 +4205,7 @@ function scheduleFoundryLiveInvalidation(ctx, env, input = {}) {
 
 async function authorizeManagedActorWrite(request, env, campaignId, corsHeaders, actor = null) {
   if (isFoundrySyncSecretAuthorized(request, env)) return { source: "foundry", user: null, isEditor: true, isOwner: false };
-  const user = await requireUser(request, env, corsHeaders);
+  const user = await requireUser(request, env, corsHeaders, campaignId);
   if (user instanceof Response) return user;
   const isEditor = await isAuthenticatedCampaignContentEditor(user, env, campaignId);
   const isOwner = isManagedActorOwner(actor, user, env);
@@ -4204,6 +4270,8 @@ function canReadManagedPlayerSkillTrees(entry, user, isEditor, profile = entry?.
 
 function isManagedActorOwner(entry, user, env) {
   const accountId = getAuthenticatedAccountId(user, env);
+  const assignment = assignedOwner(entry, user);
+  if (assignment !== undefined) return Boolean(accountId && assignment === accountId);
   const owners = Array.isArray(entry?.ownerAccountIds) ? entry.ownerAccountIds.map(sanitizeAccountId) : [];
   return Boolean(accountId && owners.includes(accountId));
 }
@@ -4214,7 +4282,7 @@ function canEditPublicManagedNpcStats(entry, user) {
 }
 
 async function authorizeManagedActorStatsWrite(request, env, campaignId, corsHeaders, actor) {
-  const user = await requireUser(request, env, corsHeaders);
+  const user = await requireUser(request, env, corsHeaders, campaignId);
   if (user instanceof Response) return user;
   const isEditor = await isAuthenticatedCampaignContentEditor(user, env, campaignId);
   const isOwner = isManagedActorOwner(actor, user, env);
@@ -4227,7 +4295,7 @@ async function authorizeManagedActorStatsWrite(request, env, campaignId, corsHea
 
 async function getManagedActorReader(request, env, campaignId) {
   if (isFoundrySyncSecretAuthorized(request, env)) return { user: null, isEditor: true };
-  const user = await getOptionalAuthenticatedUser(request, env);
+  const user = await getOptionalAuthenticatedUser(request, env, campaignId);
   const isEditor = Boolean(user && await isAuthenticatedCampaignContentEditor(user, env, campaignId));
   return { user, isEditor };
 }
@@ -5874,7 +5942,12 @@ const MANAGED_ACTOR_EFFECT_PATCH_PATHS = new Set([
   "statuses",
 ]);
 
+const MANAGED_INCOMING_ROLL_PATHS = new Set([
+  "flags.khuzoe-automations.midiRollConfig.incomingAttackLowChance",
+  "flags.khuzoe-automations.midiRollConfig.incomingDamageLowChance",
+]);
 const MANAGED_ACTOR_UPDATE_STATIC_PATHS = new Set([
+  ...MANAGED_INCOMING_ROLL_PATHS,
   "name",
   "system.attributes.hp.value",
   "system.attributes.hp.temp",
@@ -6005,7 +6078,7 @@ function stripManagedMidiRollConfig(value) {
   if (Array.isArray(value)) return value.map(stripManagedMidiRollConfig);
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value)
-    .filter(([key]) => key !== "midiRollConfig" && key !== "flags.khuzoe-automations.midiRollConfig")
+    .filter(([key]) => !key.split(".").includes("midiRollConfig"))
     .map(([key, entry]) => [key, stripManagedMidiRollConfig(entry)]));
 }
 
@@ -6038,6 +6111,9 @@ function normalizeManagedActorEffectCommandValue(path, value) {
 }
 
 function normalizeManagedActorUpdateCommandValue(path, value) {
+  if (MANAGED_INCOMING_ROLL_PATHS.has(path)) {
+    return {valid: value === null || (Number.isFinite(value) && value >= 0 && value <= 100), value};
+  }
   if (path === "name") return { valid: typeof value === "string" && Boolean(String(value).trim()), value: String(value || "").trim().slice(0, 180) };
   if (path === "system.attributes.movement.hover") return { valid: typeof value === "boolean", value: Boolean(value) };
   if (/^system\.traits\.(dr|di|dv|ci|languages)\.(value|bypasses)$/.test(path)) {
@@ -6572,7 +6648,8 @@ async function handleManagedActorCommandEnqueue(request, route, fallbackCampaign
   const midiConfigPath = "flags.khuzoe-automations.midiRollConfig";
   const midiPatches = Array.isArray(body?.patches) ? body.patches.filter(patch => String(patch?.path || "").trim() === midiConfigPath) : [];
   const midiPatch = midiPatches[0];
-  if (midiPatch && !isAuthenticatedGlobalAdmin(authorization.user, env)) {
+  const incomingPatch = Array.isArray(body?.patches) && body.patches.some(patch => MANAGED_INCOMING_ROLL_PATHS.has(String(patch?.path || "").trim()));
+  if ((midiPatch || incomingPatch) && !isAuthenticatedGlobalAdmin(authorization.user, env)) {
     return json({ ok: false, error: "Solo l’admin può configurare le probabilità dei tiri." }, 403, corsHeaders);
   }
   const expectedRevision = Number(body?.expectedRevision);
@@ -7452,6 +7529,7 @@ async function handleNpcNativeSheet(request,route,campaignId,env,corsHeaders,ctx
   if(queue.commands.some(command=>command.actorId===route.actorId&&command.status==='pending'))return json({ok:false,error:'Attendi le modifiche già in coda per questo NPC. La proposta è conservata.'},409,headers);
   const source=record.snapshot.actor,permissions={isAdmin:false,embeddedEffects:true,sharedRuntime:managedActorHasSharedRuntime(actor)},seen=new Set();
   try{
+    requireLegendaryReceiver(body.plan,record.snapshot.versions?.legendaryUse);
     for(const operation of body.plan){
       const target=operation.target,key=target&&nativeTargetKey(target),current=target&&nativeFindDocument(source,target);
       if(!target||!['Actor','Item','ActiveEffect'].includes(target.type)||!/^[A-Za-z0-9]{16}$/.test(target.id)||target.itemId||seen.has(key))throw new Error('Destinazione mancante o duplicata.');seen.add(key);
@@ -7500,7 +7578,7 @@ async function handleNpcNativeEditor(request, route, campaignId, env, corsHeader
       if (Object.keys(previews).length) animationMedia[item._id] = previews;
     }
     return json({ok:true,data:{version:NPC_NATIVE_EDITOR_VERSION,canApply,permissions,
-      receivedAt:record.receivedAt,capabilities:{activityAnimations:1,healingTypes:record.snapshot.versions?.npcRulesHealingTypes===1?1:0,abilityEditing:record.snapshot.versions?.nativeAbilityEdit===1?1:0},entities:nativeEntities(source,permissions),animationMedia,
+      receivedAt:record.receivedAt,capabilities:{activityAnimations:1,healingTypes:record.snapshot.versions?.npcRulesHealingTypes===1?1:0,abilityEditing:record.snapshot.versions?.nativeAbilityEdit===1?1:0,legendaryUse:record.snapshot.versions?.legendaryUse===1?1:0},entities:nativeEntities(source,permissions),animationMedia,
       commands:commands.map(command => managedActorCommandForReader(command,permissions.isAdmin)).filter(Boolean)}},200,headers);
   }
   if (!canApply) return json({ok:false,code:"NPC_EDITOR_UPGRADE",error:"Ricarica Foundry con Wiki Sync aggiornato prima di inviare le modifiche."},409,headers);
@@ -7526,6 +7604,7 @@ async function handleNpcNativeEditor(request, route, campaignId, env, corsHeader
             : command.target?.effectId === target.id));
       if (pending) return json({ok:false,code:"NPC_EDITOR_PENDING",error:"Questo elemento ha già modifiche in attesa. Attendi la sincronizzazione e aggiorna la scheda."},409,headers);
       const next = nativeValidateChanges(document,target,change.patches,permissions);
+      if(change.patches.some(patch=>patch.path==='flags.cripta-wiki-sync.legendaryUse') && record.snapshot.versions?.legendaryUse!==1)throw new Error("Aggiorna Wiki Sync e sincronizza il PNG per configurare l’uso leggendario.");
       if (change.patches.some(patch=>nativePatchConflict(nativeEditorSource(document,target.type),patch))) return json({ok:false,code:"NPC_EDITOR_CONFLICT",error:`${document.name}: alcuni campi sono cambiati. Aggiorna la scheda prima di riprovare.`},409,headers);
       if (target.type === "Item") {
         await prepareActivityAnimationPatches(nativeEditorSource(document,target.type).system?.activities, next, change.patches, {
@@ -7932,6 +8011,7 @@ function managedActorDirectoryEntry(entry) {
     actorLink: typeof entry.actorLink === "boolean" ? entry.actorLink : null,
     relationshipType: entry.relationshipType || "",
     ownerCharacterId: entry.ownerCharacterId || "",
+    ...(entry.rosterActive !== undefined && {rosterActive: entry.rosterActive}),
     visibility: entry.visibility,
     capabilities: Array.isArray(entry.capabilities) ? entry.capabilities : [],
     media: { avatar: media.avatar || null, token: media.token || null, idle: media.idle || null, hover: media.hover || null, card: media.card || null },
@@ -7999,11 +8079,12 @@ async function handleManagedActorIndexGet(request, campaignId, env, corsHeaders 
   const view = new URL(request.url).searchParams.get("view");
   const directoryView = view === "directory";
   const siteIndex = directoryView || view === "search";
-  const [raw, categoryRegistry, createRaw, formsRegistry] = await Promise.all([
+  const [raw, categoryRegistry, createRaw, formsRegistry, rosterRows] = await Promise.all([
     env.SIGILLO_KV.get(managedActorIndexKey(campaignId)),
     readNpcCategoryRegistry(env, campaignId),
     reader.isEditor && directoryView ? env.SIGILLO_KV.get(managedActorCreateRequestQueueKey(campaignId)) : Promise.resolve(null),
     siteIndex ? readNpcForms(env, campaignId) : null,
+    siteIndex ? directoryPlayerRows(env, campaignId, reader.user) : [],
   ]);
   const storedDoc = safeJsonParse(raw) || { version: 0, campaignId, data: [] };
   const profileDoc = await hydrateManagedActorProfileIndex(storedDoc, campaignId, env);
@@ -8038,6 +8119,7 @@ async function handleManagedActorIndexGet(request, campaignId, env, corsHeaders 
     }
   }
 
+  const rosterById = new Map(rosterRows.map(row => [row.id, row]));
   const data = entries.flatMap((storedEntry) => {
     const entry = normalizeGeneratedAvatarDocument(storedEntry);
     const key = npcFormKey(entry), group = members.get(key);
@@ -8048,8 +8130,10 @@ async function handleManagedActorIndexGet(request, campaignId, env, corsHeaders 
     const canReadProfile = canReadManagedActorProfileIndex(entry.profile, reader.user, reader.isEditor, entry, env);
     const canReadSkillTrees = canReadManagedPlayerSkillTrees(entry, reader.user, reader.isEditor);
     if (!canReadStats && !canReadProfile && !canReadSkillTrees) return [];
+    const roster = entry.relationshipType === "player" && rosterById.get(entry.ownerCharacterId);
     const value = {
       ...entry,
+      ...(roster && {name: roster.name, rosterActive: Boolean(roster.active)}),
       profile: canReadProfile ? enrichManagedActorProfileCategory(entry.profile, categoryRegistry) : null,
       permissions: { canReadStats, canReadProfile, canReadSkillTrees, isEditor: reader.isEditor === true },
       ...(syncByActor.has(`${entry.worldId}:${entry.actorId}`) ? { sync: syncByActor.get(`${entry.worldId}:${entry.actorId}`) } : {}),
@@ -8266,8 +8350,10 @@ async function handleManagedActorGet(request, route, campaignId, env, corsHeader
   const commands = commandQueue
     ? commandQueue.commands.filter((command) => command.actorId === route.actorId && ["pending", "review", "conflict", "failed"].includes(command.status)).map(command => managedActorCommandForReader(command, canReadMidiRolls)).filter(Boolean).slice(0, 64)
     : [];
+  const owner = assignedOwner(document, reader.user);
   const data = {
     ...(canReadMidiRolls ? readableData : stripManagedMidiRollConfig(readableData)),
+    ...(owner !== undefined && {ownerAccountIds: owner ? [owner] : []}),
     permissions: {
       canEdit,
       canEditStats,
@@ -8590,7 +8676,7 @@ async function initialOwnedSkillTrees(env, campaignId, id, submitted, owned) {
   const root = String(env.FE_URL || "https://khuzoe.github.io/sigillo-del-male/").replace(/\/+$/,"")+"/";
   const read = path => fetch(new URL(path,root),{signal:AbortSignal.timeout(15000)});
   let response = await read("campaigns/"+encodeURIComponent(campaignId)+"/data/skills.json");
-  if (response.status === 404) response = await read("assets/data/skills.json");
+  if (response.status === 404 && !(await directoryCampaign(env, campaignId))?.custom) response = await read("assets/data/skills.json");
   if (!response.ok && response.status !== 404) throw new PollStorageError("Impossibile leggere gli alberi iniziali.",503);
   const content = response.ok ? await response.json() : {};
   if (!content || typeof content !== "object") throw new PollStorageError("Alberi iniziali non validi.",503);
@@ -9481,12 +9567,19 @@ async function getEditableCharacterIdsForAccount(env, campaignId, accountId) {
 
   // Use current campaign ownership, never a client-supplied owner on a tree record.
   const managed = safeJsonParse(await env.SIGILLO_KV.get(managedActorIndexKey(campaignId))) || {};
+  const assignments = playerOwnership(await directoryPlayerRows(env, campaignId));
   for (const actor of Array.isArray(managed.data) ? managed.data : []) {
-    const owners = Array.isArray(actor?.ownerAccountIds) ? actor.ownerAccountIds.map(sanitizeAccountId) : [];
+    const assigned = assignments.get(actor?.ownerCharacterId);
+    const owners = assigned !== undefined ? [assigned] : (actor?.ownerAccountIds || []).map(sanitizeAccountId);
     const subject = managedNpcSkillTreeSubject(actor);
     if (subject && owners.includes(cleanAccountId)) ids.add(subject);
+    if (actor.relationshipType === "player" && owners.includes(cleanAccountId)) addId(actor.ownerCharacterId);
   }
 
+  for (const [id, owner] of assignments) {
+    if (owner === cleanAccountId) ids.add(id);
+    else ids.delete(id);
+  }
   return ids;
 }
 
@@ -9496,6 +9589,7 @@ async function canAuthenticatedUserUploadMedia(user, env, campaignId, folder, fi
   const root = parts[0] || "";
 
   if (root === "managed-actors") {
+    await prepareRosterReader(user, env, campaignId);
     const worldId = sanitizeManagedActorId(parts[1] || "");
     const actorId = sanitizeManagedActorId(parts[2] || "");
     if (!worldId || !actorId || !env.SIGILLO_KV) return false;
@@ -10182,7 +10276,7 @@ function normalizeInventorySnapshot(input) {
   };
 }
 
-async function requireUser(request, env, corsHeaders = {}) {
+async function requireUser(request, env, corsHeaders = {}, campaignId = getCampaignIdFromUrl(new URL(request.url))) {
   let token = "";
   const auth = request.headers.get("Authorization");
 
@@ -10194,13 +10288,13 @@ async function requireUser(request, env, corsHeaders = {}) {
     return json({ ok: false, error: "Unauthorized: missing bearer token" }, 401, corsHeaders);
   }
 
-  const user = await verifyJWT(String(env.JWT_SECRET), token);
+  const user = await verifyWikiToken(token, env);
 
   if (!user) {
     return json({ ok: false, error: "Unauthorized: invalid or expired token" }, 401, corsHeaders);
   }
 
-  return user;
+  return prepareRosterReader(user, env, campaignId);
 }
 
 function sanitizePageSlug(value) {
@@ -10265,6 +10359,8 @@ async function isAuthenticatedCampaignContentEditor(user, env, campaignId) {
 
   const cleanCampaignId = sanitizeCampaignId(campaignId);
   const accountId = getAuthenticatedAccountId(user, env);
+  const campaign = await directoryCampaign(env, cleanCampaignId);
+  if (campaign) return Boolean(accountId && accountId === campaign.dm_account_id);
   const discordId = getAuthenticatedDiscordId(user);
   if (isExplicitCampaignEditor(cleanCampaignId, accountId, discordId, env)) return true;
   if (!env.SIGILLO_KV) return false;
@@ -10287,8 +10383,9 @@ async function isAuthenticatedCampaignEditor(user, env, campaignId) {
 
   const cleanCampaignId = sanitizeCampaignId(campaignId);
   const accountId = getAuthenticatedAccountId(user, env);
+  const campaign = await directoryCampaign(env, cleanCampaignId);
   const discordId = getAuthenticatedDiscordId(user);
-  if (isExplicitCampaignEditor(cleanCampaignId, accountId, discordId, env)) return true;
+  if (campaign ? (accountId && accountId === campaign.dm_account_id) : isExplicitCampaignEditor(cleanCampaignId, accountId, discordId, env)) return true;
 
   if (!env.SIGILLO_KV) return false;
 

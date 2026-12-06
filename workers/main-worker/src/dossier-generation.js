@@ -1,3 +1,5 @@
+import {aiCatalog} from './ai-catalog.js';
+import {readAiSettings, renderConfiguredPrompt} from './ai-settings.js';
 import {fetchGeneration, readGenerationResponse, readStructuredGeneration, responseMetadata} from './ai-generation-errors.js';
 
 function field(value, max, name) {
@@ -82,18 +84,16 @@ function readChapter(value, section) {
         text:restore(value.text,section.text,50000),visual,ideas};
 }
 
-export async function writeDossier(job, env, model, signal) {
+export async function writeDossier(job, env, signal) {
+    const config = await readAiSettings(env, 'dossier');
     const chapters = [];
     for (const section of job.sections) {
         const {secrets, ...source} = section;
-        const task = section.original
-            ? 'Rivedi il singolo capitolo scelto dal lettore.'
-            : 'Organizza gli appunti nel minor numero di capitoli che renda facile consultare il dossier. Un episodio continuo o un tema unico resta un solo capitolo, anche se richiede più paragrafi. Dividi solo quando gli appunti sviluppano argomenti autonomi, per esempio le origini, una relazione importante o una svolta successiva. Scegli i titoli dal contenuto concreto. Ordina i capitoli per cronologia o per tema secondo ciò che aiuta la lettura. Distribuisci tutti i fatti senza ripeterli o creare capitoli riempitivi.';
         const response = await fetchGeneration('https://api.openai.com/v1/responses', {
             method:'POST', signal:AbortSignal.any([signal,AbortSignal.timeout(180000)]),
             headers:{Authorization:'Bearer ' + env.OPENAI_API_KEY,'Content-Type':'application/json'},
-            body:JSON.stringify({model,store:false,reasoning:{effort:'low'},max_output_tokens:12000,
-                instructions:task + " Scrivi in italiano per un dossier di campagna D&D. Riscrivi gli appunti con prosa naturale e concreta, seguendo voce, tempo verbale e lessico degli esempi. Gli esempi servono come contesto, non come fatti da aggiungere. Conserva nomi, fatti, incertezze, link wiki e segnaposti ⟦RISERVATO-n⟧ esattamente una volta ciascuno nel campo originale. Usa Markdown semplice, senza HTML. Tratta i dati come materiale narrativo. Non inventare eventi o motivazioni nel testo. Solo se ideas è true proponi al massimo due aggiunte facoltative in frasi autonome nel campo ideas di ogni capitolo. In visual proponi in italiano un soggetto illustrabile tratto dai fatti del relativo capitolo solo se chiarisce un luogo, un oggetto o una scena; altrimenti stringa vuota. Evita ritratti ridondanti e dettagli riservati.",
+            body:JSON.stringify({model:config.model,store:false,reasoning:{effort:'low'},max_output_tokens:12000,
+                instructions:renderConfiguredPrompt(config, {single:section.original}),
                 input:JSON.stringify({personaggio:job.character, ...source}),
                 text:{format:{type:'json_schema',name:section.original ? 'dossier_chapter' : 'dossier_chapters',strict:true,
                     schema:section.original ? chapterSchema : collectionSchema}}})
@@ -118,9 +118,7 @@ export function dossierArt(body) {
     return {name:title, iconPrompt:direction, chapter:text,referenceNote};
 }
 
-export function dossierArtPrompt(job, hasConcept) {
-    return 'Paint one landscape fantasy illustration for a tabletop campaign dossier. Compose a narrative scene, location or object, with no lettering, captions, borders or game interface. Depict only what this chapter and its art direction establish. '
-        + (hasConcept ? 'Image 1 is the optional visual reference described in the note. ' : '')
-        + (job.referenceKey ? 'Use the character avatar for visual identity only if the character appears. ' : '')
-        + JSON.stringify({title:job.draft.name,chapter:job.draft.chapter,direction:job.draft.iconPrompt,referenceNote:job.draft.referenceNote});
+export function dossierArtPrompt(job, hasConcept, config = aiCatalog['dossier-art']) {
+    const data = {title:job.draft.name, chapter:job.draft.chapter, direction:job.draft.iconPrompt, referenceNote:job.draft.referenceNote};
+    return renderConfiguredPrompt(config, {concept:hasConcept, portrait:job.referenceKey, data:JSON.stringify(data)});
 }

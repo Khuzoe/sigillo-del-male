@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="it">
+
+<head>
+    <title>Prompt e modelli AI | Cripta di Sangue</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&family=Montserrat:wght@400;600&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="../assets/css/abyssal.css?v=20260715-sidebar-visual2">
+    <link rel="stylesheet" href="../assets/css/components/page-layout.css?v=20260915-layout1" data-page-style>
+    <link rel="stylesheet" href="../assets/css/pages/admin-ai.css?v=20261202-qualita" data-page-style>
+</head>
+<body class="site-layout">
+    <nav class="sidebar" id="sidebar-container"></nav>
+    <main class="main-content"><div class="page-frame ai-settings">
+        <header class="hero-mini"><div class="hero-title">
+            <h1>Prompt e modelli AI</h1>
+            <div class="subtitle">Amministrazione globale · Tutte le campagne</div>
+        </div></header>
+        <p data-ai-status role="status">Caricamento delle configurazioni…</p>
+        <button type="button" data-ai-reload hidden>Ricarica versione salvata</button>
+        <datalist id="ai-model-ids" data-ai-model-ids></datalist>
+        <p id="ai-model-status" data-ai-model-status role="status"></p>
+        <button type="button" data-ai-model-retry hidden>Riprova a caricare i modelli</button>
+        <section class="ai-settings__overview" data-ai-overview hidden aria-label="Funzionalità e modelli">
+            <table data-ai-table>
+                <caption>Salva le scelte sulla stessa riga. Per le immagini puoi fissare la qualità o lasciarla al generatore. Per modificare il prompt, apri la funzionalità.</caption>
+                <thead><tr><th scope="col">Funzionalità</th><th scope="col">Modello AI</th></tr></thead>
+            </table>
+            <template data-ai-row-controls>
+                <div class="ai-settings__row-picker">
+                    <select data-row-choice aria-describedby="ai-model-status"></select>
+                    <label hidden>ID del modello
+                        <input data-row-model list="ai-model-ids" required maxlength="160" spellcheck="false" autocomplete="off">
+                    </label>
+                    <label class="ai-settings__quality" hidden>Qualità<select data-row-quality></select></label>
+                    <button type="button" data-row-save hidden>Salva</button>
+                </div>
+                <small data-row-feedback role="status"></small>
+                <button type="button" data-row-reload hidden>Ricarica versione salvata</button>
+            </template>
+        </section>
+        <form class="ai-settings__form" data-ai-editor hidden>
+            <button type="button" class="ai-settings__back" data-ai-back>← Tutte le funzionalità</button>
+            <h2 data-ai-title tabindex="-1"></h2>
+            <p id="ai-purpose" data-ai-purpose></p>
+            <label>Modello AI<select data-ai-model-choice aria-describedby="ai-model-status"></select></label>
+            <label data-ai-custom hidden>ID del modello
+                <input data-ai-model type="text" list="ai-model-ids" required maxlength="160" spellcheck="false" autocomplete="off">
+            </label>
+            <label class="ai-settings__quality" hidden>Qualità immagine<select data-ai-quality></select></label>
+            <div class="ai-settings__writing">
+                <label for="ai-instructions">Istruzioni aggiuntive</label>
+                <p id="ai-scope">Cosa deve fare l’AI ogni volta che usi questo generatore? Puoi scriverlo in italiano.</p>
+                <textarea id="ai-instructions" data-ai-instructions rows="4" maxlength="4000" aria-describedby="ai-scope"></textarea>
+            </div>
+            <details class="ai-settings__example"><summary>Leggi il prompt con un esempio</summary>
+                <label data-ai-scenario-field>Esempio
+                    <select data-ai-scenario><option value="basic">Senza riferimenti o indicazioni facoltative</option><option value="full">Con riferimenti e indicazioni</option></select>
+                </label>
+                <pre data-ai-preview></pre>
+            </details>
+            <details class="ai-settings__advanced" data-ai-advanced><summary>Modifica prompt di base</summary>
+                <label>Prompt di base<textarea data-ai-prompt rows="12" maxlength="32000" required spellcheck="false"></textarea></label>
+                <details data-ai-help><summary>Significato dei segnaposto</summary>
+                    <dl data-ai-tags></dl>
+                </details>
+                <button type="button" data-ai-reset>Ripristina i predefiniti del generatore</button>
+            </details>
+            <p data-ai-error role="status" hidden></p>
+            <div class="ai-settings__actions">
+                <button type="submit" data-ai-save>Salva modifiche</button>
+                <span role="status" data-ai-feedback></span>
+            </div>
+        </form>
+    </div></main>
+    <script src="../assets/js/spoiler-policy.js"></script>
+    <script src="../assets/js/layout.js?v=20261201-ai-admin"></script>
+    <script src="../assets/js/pages/admin-ai.js?v=20261202-qualita"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import { nativeGet, nativeSet, nativeHas, nativeEqual, nativeDiff, nativeEditablePath, nativeNewId, nativeActivityTemplate } from "./npc-native-model.mjs";
+import { nativeGet, nativeSet, nativeHas, nativeEqual, nativeDiff, nativeEditablePath, nativeNewId, nativeActivityTemplate, LEGENDARY_USE_PATH, canUseAsLegendary } from "./npc-native-model.mjs?v=20261205-legendary";
 import {nativePreserveActivityReferences} from './npc-native-automation.mjs';
 import {NPC_AI_ACTIVITY_TYPES,validateNpcDomainFields} from './npc-ai-values.mjs';
 import {appendAnimationControls} from './npc-animation-editor.mjs?v=20261121-audio';
@@ -80,11 +80,13 @@ export function mountNpcSheetEditor({root,source,panes,onDirty,onCommands,post,g
    const isLong=typeof value==="string"&&(/description|biography|macroData\.command/.test(path)||value.length>140);
    const nullableActorNumber=entity.type==='Actor'&&(/^system\.attributes\.senses\.ranges\.[^.]+$|^system\.traits\.languages\.communication\.[^.]+\.value$|^system\.abilities\.[^.]+\.max$|^system\.resources\.[^.]+\.initiative$/.test(path));
    const weaponDistance=entity.itemType==='weapon'&&/^system\.range\.(?:value|long|reach)$/.test(path);
-   const numeric=weaponDistance||nullableActorNumber||typeof value==="number"||(value===null&&/\.(number|denomination|rounds|turns|seconds|quantity|level|prepared|flat|cr)$|\.hp\.(value|max|temp|tempmax|dt)$|\.duration\.value$/.test(path));
+   const incomingChance=entity.type==="Actor"&&["flags.khuzoe-automations.midiRollConfig.incomingAttackLowChance","flags.khuzoe-automations.midiRollConfig.incomingDamageLowChance"].includes(path);
+   const numeric=incomingChance||weaponDistance||nullableActorNumber||typeof value==="number"||(value===null&&/\.(number|denomination|rounds|turns|seconds|quantity|level|prepared|flat|cr)$|\.hp\.(value|max|temp|tempmax|dt)$|\.duration\.value$/.test(path));
    input=make(isLong?"textarea":"input");if(input.tagName==="INPUT")input.type=numeric?"number":"text";
    if(input.type==='text'&&(/^system\.activities\.[^.]+\.range\.value$/.test(path)||entity.itemType==='spell'&&path==='system.range.value'))input.placeholder='Distanza o formula. Vuoto per Sé stesso o Contatto.';
    if(input.type==="number")input.step="any";if(weaponDistance)input.min="0";if(isLong)input.rows=4;
    input.value=value??"";if(value===null)input.placeholder=entity.type==='Actor'&&numeric?"Non impostato":"Automatico";
+   if(incomingChance){input.min="0";input.max="100";input.placeholder="Probabilità normale";}
    input.addEventListener("input",()=>{
     if(input.type==="number" && !input.validity.valid)return;
     const next=numeric?(input.value===""?null:Number(input.value)):value===null?(input.value===""?null:input.value):input.value;
@@ -172,6 +174,32 @@ export function mountNpcSheetEditor({root,source,panes,onDirty,onCommands,post,g
   shell.setAttribute("aria-label",title(path.split(".").at(-1)));
   for(const [value,text] of Object.entries({...choices,...Object.fromEntries(values.filter(v=>!Object.hasOwn(choices,v)).map(v=>[v,v]))})){const b=button(text,()=>{const current=nativeGet(entity.draft,path)||[];set(entity,path,current.includes(value)?current.filter(v=>v!==value):[...current,value]);b.setAttribute("aria-pressed",String(!current.includes(value)));},"is-chip");b.setAttribute("aria-pressed",String(values.includes(value)));b.disabled=locked(entity);shell.append(b);}return shell;
  }
+ function setLegendaryActivity(entity,id) {
+  const namespace="flags.cripta-wiki-sync";
+  if(id)set(entity,LEGENDARY_USE_PATH,{activityId:id,cost:nativeGet(entity.draft,LEGENDARY_USE_PATH)?.cost||1});
+  else if(!nativeHas(entity.base,namespace)&&Object.keys(nativeGet(entity.draft,namespace)||{}).every(key=>key==="legendaryUse"))set(entity,namespace,undefined,true);
+  else set(entity,LEGENDARY_USE_PATH,undefined,true);
+ }
+ function legendaryControls(entity, container, render) {
+  const use=nativeGet(entity.draft,LEGENDARY_USE_PATH), available=source.canDraftLegendaryUse===true||source.capabilities?.legendaryUse===1;
+  if(textOnly||(!available&&!use))return;
+  const riders=entity.activityRiders||entity.draft.flags?.dnd5e?.riders?.activity||[];
+  const choices=Object.entries(entity.draft.system.activities||{}).filter(([id,activity])=>!riders.includes(id)&&canUseAsLegendary(activity,entity.draft.system));
+  if(!choices.length&&!use)return;
+  const groupNode=group("Uso come azione leggendaria",Boolean(use)),fields=make("div","npc-sheet-fields");
+  const label=make("label","npc-sheet-field"),select=make("select"),off=make("option","","Disattivato");
+  off.value="";select.append(off);label.append(make("span","","Attività da usare"),select);fields.append(label);
+  for(const [id,activity] of choices){const option=make("option","",activity.name||activityNames[activity.type]||entity.name);option.value=id;select.append(option);}
+  if(use&&!choices.some(([id])=>id===use.activityId)){const missing=make("option","","Attività non disponibile");missing.value=use.activityId;missing.disabled=true;select.append(missing);}
+  select.value=use?.activityId||"";select.disabled=!available||locked(entity);
+  select.addEventListener("change",()=>{setLegendaryActivity(entity,select.value);render();});
+  if(use){
+   const costLabel=make("label","npc-sheet-field"),input=make("input");input.type="number";input.min="1";input.step="1";input.required=true;
+   input.value=use.cost;input.disabled=select.disabled;costLabel.append(make("span","","Costo in azioni leggendarie"),input);fields.append(costLabel);
+   input.addEventListener("change",()=>{if(input.reportValidity()&&Number.isSafeInteger(input.valueAsNumber))set(entity,LEGENDARY_USE_PATH,{activityId:select.value,cost:input.valueAsNumber});else input.value=nativeGet(entity.draft,LEGENDARY_USE_PATH).cost;});
+  }
+  groupNode.body.append(fields);container.append(groupNode.node);
+ }
  function activities(entity,body) {
   if(entity.activityReadOnly){body.append(make("p","npc-sheet-notice","Questa capacità contiene attività con identificativi duplicati. Le altre informazioni sono modificabili; per cambiare le meccaniche, correggi prima le attività in Foundry."));return;}
    const section=group("Attività",true),nav=make("div","npc-sheet-activity-nav"),content=make("div");let selected=entity.selectedActivity&&entity.draft.system.activities?.[entity.selectedActivity]?entity.selectedActivity:Object.keys(entity.draft.system.activities||{})[0];
@@ -180,6 +208,7 @@ export function mountNpcSheetEditor({root,source,panes,onDirty,onCommands,post,g
     for(const [id,activity]of Object.entries(all)){const b=button(activity.name||activityNames[activity.type]||activity.type,()=>{selected=id;entity.selectedActivity=id;render();});b.setAttribute("aria-pressed",String(id===selected));nav.append(b);}
    const add=make("select");add.setAttribute("aria-label","Aggiungi attività");add.innerHTML='<option value="">+ Nuova attività</option>'+NPC_AI_ACTIVITY_TYPES.map(key=>`<option value="${key}">${activityNames[key]}</option>`).join("");add.disabled=locked(entity);
     add.addEventListener("change",()=>{if(!add.value)return;const activity=nativeActivityTemplate(add.value,activityNames[add.value]);if(creationMode&&entity.draft.system.uses.max)activity.consumption.targets=[{type:"itemUses",target:"",value:"1",scaling:{mode:""}}];set(entity,`system.activities.${activity._id}`,activity);selected=activity._id;entity.selectedActivity=selected;render();});nav.append(add);
+   legendaryControls(entity,content,render);
    if(!selected||!all[selected]){content.append(make("p","npc-sheet-muted","Aggiungi un’attività per definire cosa accade quando usi questa capacità."));return;}
    const activity=all[selected],prefix=`system.activities.${selected}`;
    const proposed=entity.initialDraft?.system?.activities?.[selected];
@@ -241,7 +270,8 @@ export function mountNpcSheetEditor({root,source,panes,onDirty,onCommands,post,g
    const expiryLabel=make("label","npc-sheet-field");expiryLabel.append(make("span","","Scadenza"));const expiry=make("select");expiry.setAttribute("aria-label","Scadenza delle condizioni");expiry.innerHTML='<option value="turnEnd">Fine del turno</option><option value="turnStart">Inizio del turno</option>';expiry.value=rule.expiry||"turnEnd";expiry.disabled=locked(entity);expiry.addEventListener("change",()=>changeRule("expiry",expiry.value));expiryLabel.append(expiry);duration.append(expiryLabel);rules.body.append(duration);content.append(rules.node);
    if(permissions.isAdmin && ["attack","save","damage"].includes(activity.type)) {
     const admin=group("Probabilità dei dadi"),path="flags.khuzoe-automations.midiRollConfig";
-    for(const [key,label]of [["attackMaxChance","Massimo sul dado d’attacco (%)"],["damageMaxChance","Massimo sui dadi di danno (%)"]]) {
+    admin.body.append(make("p","npc-sheet-muted","La percentuale si applica a ogni dado, anche nei critici. Quando la regola lascia il tiro libero può uscire qualsiasi faccia, incluso il massimo."));
+    for(const [key,label]of [["attackMaxChance","Forza un 20 naturale (%)"],["damageMaxChance","Forza il massimo sui dadi di danno (%)"]]) {
      if(key==="attackMaxChance"&&activity.type!=="attack")continue;
      const row=make("label","npc-sheet-field");row.append(make("span","",label));const input=make("input");input.type="number";input.min="0";input.max="100";input.step="any";input.value=nativeGet(entity.draft,`${path}.activities.${selected}.${key}`)??"";input.placeholder="Probabilità normale";input.setAttribute("aria-label",label);input.disabled=locked(entity);
      input.addEventListener("change",()=>{if(!input.reportValidity())return;const config=clone(nativeGet(entity.draft,path)||{version:1,activities:{}});config.activities[selected]={...config.activities[selected],enabled:true,[key]:input.value===""?null:Number(input.value)};set(entity,path,config);});row.append(input);admin.body.append(row);
@@ -249,7 +279,14 @@ export function mountNpcSheetEditor({root,source,panes,onDirty,onCommands,post,g
    }
     for(const [key,label]of [["range","Distanza"],["target","Bersagli e area"],["duration","Durata"],["uses","Utilizzi"],["consumption","Consumo di risorse"]])if(activity[key]&&!(creationMode&&["duration","uses","consumption"].includes(key)))content.append(tree(entity,`${prefix}.${key}`,label,1));
     if(!creationMode){const advanced=group("Altri dettagli dell’attività");advanced.body.append(tree(entity,prefix,"Tutte le impostazioni",1));content.append(advanced.node);}
-   const remove=button("Rimuovi attività",()=>{if(!window.confirm("Rimuovere questa attività dalla bozza?"))return;set(entity,prefix,undefined,true);if(creationMode)for(const [id,value]of Object.entries(entity.draft.system.activities))if(value.midiProperties?.triggeredActivityId===selected)set(entity,`system.activities.${id}.midiProperties`,undefined,true);for(const key of ["npcRules","midiRollConfig"]){const path=`flags.khuzoe-automations.${key}`,config=nativeGet(entity.draft,path);if(config?.activities?.[selected]){const next=clone(config);delete next.activities[selected];set(entity,path,next);}}selected=Object.keys(entity.draft.system.activities)[0];render();},"is-danger");remove.disabled=locked(entity);content.append(remove);
+   const remove=button("Rimuovi attività",()=>{
+    if(!window.confirm("Rimuovere questa attività dalla bozza?"))return;
+    if(nativeGet(entity.draft,LEGENDARY_USE_PATH)?.activityId===selected)setLegendaryActivity(entity,"");
+    set(entity,prefix,undefined,true);
+    if(creationMode)for(const [id,value]of Object.entries(entity.draft.system.activities))if(value.midiProperties?.triggeredActivityId===selected)set(entity,`system.activities.${id}.midiProperties`,undefined,true);
+    for(const key of ["npcRules","midiRollConfig"]){const path=`flags.khuzoe-automations.${key}`,config=nativeGet(entity.draft,path);if(config?.activities?.[selected]){const next=clone(config);delete next.activities[selected];set(entity,path,next);}}
+    selected=Object.keys(entity.draft.system.activities)[0];render();
+   },"is-danger");remove.disabled=locked(entity);content.append(remove);
   };render();section.body.append(nav,content);body.append(section.node);
  }
  function renderEntity(slot,entity) {
@@ -267,6 +304,13 @@ export function mountNpcSheetEditor({root,source,panes,onDirty,onCommands,post,g
    if(entity.type==='Actor')fields(entity,['system.details.biography.value','system.details.biography.public'],body);
    else{description(entity,body);if(entity.type==='Item'){fields(entity,['system.description.chat','system.description.unidentified'],body);for(const [id,activity]of Object.entries(entity.draft.system.activities||{})){const section=group(activity.name||'Testi dell’attività');fields(entity,[[`system.activities.${id}.name`,'Nome attività'],[`system.activities.${id}.description.value`,'Descrizione'],[`system.activities.${id}.description.chatFlavor`,'Testo in chat']],section.body);if(section.body.childElementCount)body.append(section.node);}}}
   }else if(entity.type==="Actor") {
+   if(permissions.isAdmin && !draftMode){
+    const incoming=group("Probabilità dei tiri contro questo bersaglio",true);
+    incoming.body.append(field(entity,"flags.khuzoe-automations.midiRollConfig.incomingAttackLowChance","Forza 1–7 sul d20 di chi attacca (%)"),
+     field(entity,"flags.khuzoe-automations.midiRollConfig.incomingDamageLowChance","Forza la metà inferiore del dado di danno ricevuto (%)"),
+     make("p","npc-sheet-muted","Ogni dado ha la percentuale indicata di ricevere un risultato basso. Per la quota restante può uscire qualsiasi faccia. Su un d8, forzare 1–4 al 50% dà il 75% complessivo di ottenere 1–4. Vuoto o 0% disattiva la regola."));
+    body.append(incoming.node);
+   }
    const s=group("In breve",true);fields(entity,[["system.attributes.hp.value","PF attuali"],["system.attributes.hp.max","PF massimi"],["system.attributes.hp.temp","PF temporanei"],["system.attributes.hp.formula","Dadi vita"],["system.attributes.ac.flat","CA"],["system.attributes.ac.calc","Tipo di CA"],["system.details.cr","Grado sfida"],["system.attributes.init.bonus","Bonus iniziativa"],["system.traits.size","Taglia"],["system.attributes.spellcasting","Incantatore"]],s.body);body.append(s.node);
    const abilities=group("Caratteristiche",true);for(const key of ["str","dex","con","int","wis","cha"]){const card=make("div","npc-sheet-ability");card.append(make("strong","",labels[key]));fields(entity,[`system.abilities.${key}.value`,`system.abilities.${key}.proficient`],card);abilities.body.append(card);}abilities.body.classList.add("npc-sheet-abilities");body.append(abilities.node);
    const defenses=group("Resistenze e immunità");for(const [key,label]of [["dr","Resistenze ai danni"],["di","Immunità ai danni"],["dv","Vulnerabilità ai danni"],["ci","Immunità alle condizioni"]])if(nativeHas(entity.draft,`system.traits.${key}`)){const section=group(label);section.body.append(chips(entity,`system.traits.${key}.value`,key==="ci"?conditions:Object.fromEntries(Object.entries(damageNames).filter(([key])=>!["healing","temphp"].includes(key)))));fields(entity,[[`system.traits.${key}.custom`,"Altri dettagli"]],section.body);if(nativeHas(entity.draft,`system.traits.${key}.bypasses`))section.body.append(tree(entity,`system.traits.${key}.bypasses`,"Eccezioni",1));defenses.body.append(section.node);}body.append(defenses.node);

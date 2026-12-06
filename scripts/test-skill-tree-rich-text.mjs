@@ -252,11 +252,61 @@ try {
     console.log('OK generated node subtitles can be edited, recovered and saved independently of the rules');
 
     const openIcon = page.locator('[data-skill-action="regenerate-node-icon"]');
+    const nodeDialog = page.locator('dialog[data-skill-node-ai]');
+    const referenceId = 'a'.repeat(64) + '.webp';
+    let referenceUploads = 0;
+    await page.route('**/generate-node/concepts?*', route => {
+        referenceUploads++;
+        return route.fulfill({json:{uploadId:referenceId}});
+    });
+    await page.route('**/generate-node/concepts/' + referenceId + '?*', route => route.fulfill({contentType:'image/webp', path:iconFile}));
+    const selectNode = id => page.locator('.player-skill-node[data-node-id="' + id + '"]').dispatchEvent('click');
+    await selectNode('dup');
+    await page.locator('[data-skill-level-editor-tab="1"]').click();
+    await openIcon.click();
+    await nodeDialog.getByLabel('Immagine di riferimento').setInputFiles(iconFile);
+    await nodeDialog.getByText('Immagine allegata.', {exact:true}).waitFor();
+    await nodeDialog.getByLabel('Nome del riferimento').fill('Stemma del corvo');
+    await nodeDialog.locator('[data-field="direction"]').fill('Due ombre ai lati.');
+    await nodeDialog.getByRole('button', {name:'Chiudi'}).click();
+
+    await selectNode(added.id);
     await openIcon.click();
     const iconDialog = page.getByRole('dialog', {name:'Genera icona'});
+    await iconDialog.locator('[data-concept-preview][src^="blob:"]').waitFor();
+    assert.equal(await iconDialog.getByLabel('Nome del riferimento').inputValue(), 'Stemma del corvo');
+    assert.equal(await iconDialog.locator('[data-field="direction"]').inputValue(), '');
     await iconDialog.getByRole('button', {name:'Genera icona', exact:true}).click();
     await iconDialog.locator('[data-preview]').waitFor();
+    assert.equal(generationRequest.concept, referenceId);
+    assert.equal(generationRequest.conceptName, 'Stemma del corvo');
+    assert.equal(referenceUploads, 1);
+    await page.evaluate(() => { window.CriptaMedia = {uploadBlob:async () => ({path:'https://wiki.test/assigned.webp'})}; });
+    await iconDialog.getByRole('button', {name:'Usa questa icona', exact:true}).click();
+    await iconDialog.waitFor({state:'hidden'});
+    assert.ok(await save.isEnabled());
+    await page.getByRole('button', {name:'Annulla modifiche'}).click();
+    await page.getByRole('button', {name:'Ripristina versione salvata'}).click();
+
+    await selectNode('dup');
+    await page.locator('[data-skill-level-editor-tab="0"]').click();
+    await openIcon.click();
+    await nodeDialog.locator('[data-concept-preview][src^="blob:"]').waitFor();
+    assert.equal(await nodeDialog.getByLabel('Nome del riferimento').inputValue(), 'Stemma del corvo');
+    assert.equal(await nodeDialog.locator('[data-field="direction"]').inputValue(), '');
+    await nodeDialog.getByRole('button', {name:'Chiudi'}).click();
+    await page.locator('[data-skill-level-editor-tab="1"]').click();
+    await openIcon.click();
+    assert.equal(await nodeDialog.locator('[data-field="direction"]').inputValue(), 'Due ombre ai lati.');
+    await nodeDialog.getByRole('button', {name:'Rimuovi immagine'}).click();
+    await nodeDialog.getByRole('button', {name:'Chiudi'}).click();
+    await selectNode(added.id);
+    await openIcon.click();
+    await iconDialog.getByRole('button', {name:'Allega immagine'}).waitFor();
+    assert.equal(await iconDialog.getByLabel('Nome del riferimento').inputValue(), '');
     await iconDialog.getByRole('button', {name:'Chiudi'}).click();
+    console.log('OK node icons reuse a single named upload across nodes, keep individual directions and honor removal');
+
     await page.evaluate(() => sessionStorage.clear());
     await openIcon.click();
     await iconDialog.locator('[data-preview]').waitFor();
@@ -313,7 +363,6 @@ try {
     assert.equal(reviewRequests, 0);
     console.log('OK ZIP download, partial download and retry preserve assigned and unconfirmed images without generating or applying changes');
 
-    await page.evaluate(() => { window.CriptaMedia = {uploadBlob:async () => ({path:'https://wiki.test/assigned.webp'})}; });
     await eco.getByRole('checkbox', {name:'Applica icona'}).check();
     await review.getByRole('button', {name:'Conferma nella bozza (1)'}).click();
     await review.waitFor({state:'hidden'});

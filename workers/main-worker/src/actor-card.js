@@ -1,4 +1,6 @@
-import { AVATAR_MODEL, avatarReferenceKey, webpSize } from "./avatar-generation.js";
+import {aiCatalog} from './ai-catalog.js';
+import {readAiSettings, renderConfiguredPrompt, resolveImageQuality} from './ai-settings.js';
+import { avatarReferenceKey, webpSize } from "./avatar-generation.js";
 import { NPC_AVATAR_MAX_BYTES, npcVisualReferenceInput } from "./npc-visual-reference.js";
 import { GENERATION_WAIT_MS } from "./generation-lifecycle.js";
 import { canUseActorOwnerTools } from "./managed-ability-tools.js";
@@ -6,15 +8,7 @@ import { canUseActorOwnerTools } from "./managed-ability-tools.js";
 const CARD_WIDTH = 1600;
 const CARD_HEIGHT = 960;
 
-export const cardPrompt = name => `Nome dell’NPC: ${name}
-
-Genera una fascia dark fantasy per una card di Foundry VTT, in formato panoramico. Usa il nome fornito come unico input testuale e l’avatar allegato come riferimento visivo per il ritratto.
-
-A DESTRA — Crea un ritratto originale ispirato al nome. Scegli posa, prospettiva, aspetto, colori e illuminazione coerenti con il personaggio. Adatta l’inquadratura alla sua anatomia: primo piano per un umanoide, testa e collo per un drago, sagoma riconoscibile per una creatura priva di volto. Posiziona il dettaglio più espressivo a circa tre quarti della larghezza e mantienilo ben visibile anche in miniatura.
-
-A SINISTRA — Scrivi il nome esattamente come fornito, in un elegante serif avorio, grande e ben leggibile. Riserva al testo circa il 40% della fascia, allinealo a sinistra e centralo verticalmente. Tieni i nomi brevi su una riga e manda a capo quelli lunghi tra due parole. Se il nome contiene già un epiteto separato da « - », componi l’epiteto sotto il nome in corpo più piccolo. In tutti gli altri casi mostra solo il nome. Conserva accenti e apostrofi. Sfondo sfumato, tendente allo scuro.
-
-FINITURA — Fai sfumare lo sfondo del ritratto verso una tonalità ripresa dal personaggio. Lascia libera la zona dietro le lettere. La fascia deve restare leggibile a 330 px di larghezza. Nessun testo aggiuntivo, no cornice, logo o pulsante. Negli ultimi 200 px in basso, scurisci gradualmente l’immagine fino a raggiungere un tono quasi nero sul bordo inferiore.`;
+export const cardPrompt = (name, config = aiCatalog['actor-card']) => renderConfiguredPrompt(config, {name});
 
 const reply = (data, status = 200) => Response.json(data, {status, headers: {"Cache-Control":"private, no-store"}});
 const fail = (message, status) => reply({ok:false, error:message}, status);
@@ -222,11 +216,12 @@ export class ActorCardGeneration {
           await tx.put("latest", job);
           await tx.setAlarm(Date.now() + GENERATION_WAIT_MS);
         });
+        const config = await readAiSettings(this.env, 'actor-card');
         const response = await fetch("https://api.openai.com/v1/images/edits", {
           method:"POST", headers:{Authorization:`Bearer ${this.env.OPENAI_API_KEY}`, "Content-Type":"application/json"},
           signal:AbortSignal.timeout(12 * 60 * 1000),
-          body:JSON.stringify({model:AVATAR_MODEL, quality:"xhigh", size:`${CARD_WIDTH}x${CARD_HEIGHT}`, n:1, output_format:"webp",
-            images:[{image_url:avatar.image_url}], prompt:cardPrompt(job.name)})
+          body:JSON.stringify({model:config.model, quality:resolveImageQuality(config), size:`${CARD_WIDTH}x${CARD_HEIGHT}`, n:1, output_format:"webp",
+            images:[{image_url:avatar.image_url}], prompt:cardPrompt(job.name, config)})
         });
         if (!response.ok) throw new Error(`Il servizio immagini ha rifiutato la richiesta (HTTP ${response.status}).`);
         const encoded = (await response.json()).data?.[0]?.b64_json;

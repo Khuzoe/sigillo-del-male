@@ -6244,7 +6244,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                         accountId !== getCurrentAccountId() || snapshotTreeDefinition() !== snapshot) throw new Error('L’albero o la sessione sono cambiati. Riapri la revisione sulla bozza aggiornata.');
                 };
                 const {openSkillTreeReview} = await import('./skill-tree-review.mjs?v=20261125-icon-pack');
-                const {formatSkillNodeDescription, skillNodeAvatarReference} = await import('./skill-node-generator.mjs?v=20261125-tree-previews');
+                const {formatSkillNodeDescription, skillNodeAvatarReference} = await import('./skill-node-generator.mjs?v=20261206-node-reference');
                 check();
                 const source = skillTreeReviewSource(workingTree);
                 await openSkillTreeReview({...source, treeKey, campaignId, accountId, token: readSharedAuthToken(), snapshot,
@@ -6293,7 +6293,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                         throw new Error('Il livello è cambiato. Chiudi e riapri lo strumento per usare il contenuto aggiornato.');
                     }
                 }
-                const {openSkillNodeGenerator, formatSkillNodeDescription} = await import('./skill-node-generator.mjs?v=20261125-tree-previews');
+                const {openSkillNodeGenerator, formatSkillNodeDescription} = await import('./skill-node-generator.mjs?v=20261206-node-reference');
                 checkTarget();
                 openSkillNodeGenerator({treeKey, treeName: workingTree.name || workingTree.title || treeKey, accountId,
                     campaignId, token: readSharedAuthToken(), examples, target, character, isSharedTree, async onApply({title, flavor, description, image, imageId}) {

@@ -1,5 +1,5 @@
 import {avatarGenerationOptions, avatarReferenceKey} from "./avatar-generation.js";
-import {handleConceptImage, UPLOAD_ID} from "./concept-images.js";
+import {handleConceptImage, resolvePoseReferences, UPLOAD_ID} from "./concept-images.js";
 import {readNpcPoseDirections} from "./npc-generation.js";
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -35,7 +35,7 @@ export async function handleActorPoses(request, route, campaignId, env, services
     if (!result.ok) return result;
     const data = await result.json();
     if (!data.actorPoses) return fail("Aggiornamento del generatore di pose in corso.", 503);
-    return reply({ok:true, enabled:Boolean(env.OPENAI_API_KEY), supportsIdleDirection:data.supportsIdleDirection === true, job:data.job, baseline, canGenerateIdle:Boolean(sourceKey("avatar") || sourceKey("token")), currentIdle:media.idle?.path || "", canUseIdle:Boolean(sourceKey("idle")), currentHover:media.hover?.path || ""});
+    return reply({ok:true, enabled:Boolean(env.OPENAI_API_KEY), supportsPoseReferences:data.supportsPoseReferences === true, supportsIdleDirection:data.supportsIdleDirection === true, job:data.job, baseline, canGenerateIdle:Boolean(sourceKey("avatar") || sourceKey("token")), currentIdle:media.idle?.path || "", canUseIdle:Boolean(sourceKey("idle")), currentHover:media.hover?.path || ""});
   }
   if (request.method === "GET" && ["idle","hover"].includes(route.action)) return call(route.action, {id:route.jobId});
   if (request.method !== "POST") return fail("Operazione non supportata.", 405);
@@ -60,7 +60,15 @@ export async function handleActorPoses(request, route, campaignId, env, services
     if (body.action === "upload") {
       if (typeof body.uploadId !== "string" || !UPLOAD_ID.test(body.uploadId) || !body.uploadId.endsWith(".webp")) return fail("Scegli un idle WebP trasparente.");
     } else if (!env.OPENAI_API_KEY) return fail("Generazione AI non attiva.", 503);
-    return call("actor-pose", {id:body.requestId, pose, baseline, options, name:actor.name,
+    let sources = {};
+    if (body.action !== 'upload' && (body.poseReferences !== undefined || body.replaceAvatar !== undefined)) {
+      const latest = await call('latest');
+      if (!latest.ok) return latest;
+      if (!(await latest.json()).supportsPoseReferences) return fail('Aggiorna il generatore per usare i riferimenti delle pose.', 503);
+      try { sources = await resolvePoseReferences(body, env.MEDIA_BUCKET, uploadKey); }
+      catch (error) { return fail(error.message); }
+    }
+    return call("actor-pose", {id:body.requestId, ...sources, pose, baseline, options, name:actor.name,
       ...directions, parentJobId:body.parentJobId, idleRevision:body.idleRevision,
       uploadKey:body.action === "upload" ? uploadKey(body.uploadId) : "", avatarKey:sourceKey("avatar"), tokenKey:sourceKey("token"), currentIdleKey:sourceKey("idle")});
   }

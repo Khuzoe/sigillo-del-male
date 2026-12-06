@@ -1,13 +1,18 @@
-import {nativeGet,nativeSet,nativeHas,nativeEqual,nativeDiff,nativeValidateChanges,nativeEditorSource,nativeEntityData,nativePatchConflict,nativeNormalizeEffect,nativeActivitiesAmbiguous,nativeNormalizeActorRanges} from './npc-native-model.mjs';
-import {nativeAbilityEditProjection,compileNativeAbilityEdit,validateNativeAbilityEditDraft,nativeAbilityEditChanges,nativeAiAssertData,nativeAiMergeFields} from './npc-native-ability-edit.mjs?v=20261124-bonuses';
+import {nativeGet,nativeSet,nativeHas,nativeEqual,nativeDiff,nativeValidateChanges,nativeEditorSource,nativeEntityData,nativePatchConflict,nativeNormalizeEffect,nativeActivitiesAmbiguous,nativeNormalizeActorRanges} from './npc-native-model.mjs?v=20261205-legendary';
+import {nativeAbilityEditProjection,compileNativeAbilityEdit,validateNativeAbilityEditDraft,nativeAbilityEditChanges,nativeAiAssertData,nativeAiMergeFields} from './npc-native-ability-edit.mjs?v=20261205-legendary-review';
+import {requireLegendaryReceiver} from './npc-legendary-use.mjs';
+export {draftChangesLegendaryUse,LEGENDARY_SYNC_HINT} from './npc-legendary-use.mjs';
+import {combineNpcAiFields,NpcAiFieldConflict} from './npc-ai-field-changes.mjs';
 import {decodeNpcAiValue,NPC_AI_VALUE_SCHEMA,NPC_AI_ACTIVITY_TYPES,validateNpcDomainFields} from './npc-ai-values.mjs';
 import {normalizeNpcEffectChanges} from './npc-item-mechanics.mjs';
-import {NPC_SHEET_ITEM_TYPES,NPC_SHEET_ACTIVITY_ITEMS,npcSheetChangeSchema,npcSheetFormChanges} from './npc-sheet-ai-forms.mjs';
+import {NPC_SHEET_ITEM_TYPES,NPC_SHEET_ACTIVITY_ITEMS,npcSheetChangeSchema,npcSheetFormChanges} from './npc-sheet-ai-forms.mjs?v=20261205-statblock';
 import {nativeAbilityAutomationWarnings,nativeEffectsAmbiguous,nativeEquivalentActivityReference,nativePreserveActivityReferences} from './npc-native-automation.mjs';
+import {collectStatblockWarnings,isStatblockAbility,STATBLOCK_ITEM_TYPES,validateStatblockDraft} from './npc-statblock.mjs';
+export {STATBLOCK_TEXT_LIMIT} from './npc-statblock.mjs';
 
 export const NPC_SHEET_AI_FORMAT='npc-native-sheet-edit-v1';
 export const NPC_SHEET_AI_VERSION=1;
-export const NPC_SHEET_AI_COMPILER=10;
+export const NPC_SHEET_AI_COMPILER=13;
 const clone=structuredClone,object=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false}),string={type:'string'};
 const nativeChange=object({path:string,op:{type:'string',enum:['set','delete']},value:{$ref:'#/$defs/fieldValue'}});
 const operationSchema=object({
@@ -20,6 +25,13 @@ const schemaFor=operation=>object({
  operations:{type:'array',items:operation}
 });
 export const NPC_SHEET_AI_SCHEMA={$defs:{fieldValue:NPC_AI_VALUE_SCHEMA},...schemaFor(operationSchema)};
+const statblockSchema=schemaFor(object({...operationSchema.properties,
+ targetType:{type:'string',enum:['Item']},parentItemId:{type:'string',enum:['']},
+ operation:{type:'string',enum:['update','create']},itemType:{type:'string',enum:['',...STATBLOCK_ITEM_TYPES]}
+}));
+export const NPC_SHEET_AI_STATBLOCK_SCHEMA={$defs:{fieldValue:NPC_AI_VALUE_SCHEMA},...object({...statblockSchema.properties,
+ coverage:{type:'array',items:object({targetId:string,manualRules:{type:'array',items:string}})}
+})};
 const translatable={
  Actor:/^(?:name|system\.details\.(?:alignment|biography\.(?:value|public)))$/,
  Item:/^(?:name|system\.(?:description\.(?:value|chat|unidentified)|activities\.[^.]+\.(?:name|description\.(?:value|chatFlavor))))$/,
@@ -59,20 +71,30 @@ function safeEffects(effects){
 }
 export function npcSheetAiSource(raw,permissions={}){
  const actor=mainData(nativeAbilityEditProjection({...raw,effects:[]}));
+ const items=(raw.items||[]).map(item=>{
+  const data=mainData(nativeAbilityEditProjection(item)),riders=item.flags?.dnd5e?.riders?.activity;
+  if(Array.isArray(riders)){
+   const ids=riders.filter(id=>typeof id==='string'&&Object.hasOwn(data.system.activities||{},id));
+   if(ids.length)data.flags.dnd5e={riders:{activity:ids}};
+  }
+  return {_id:item._id,type:item.type,...data,effects:safeEffects(item.effects||[])};
+ });
  return {_id:raw._id,type:'npc',...actor,prototypeToken:{actorLink:permissions.sharedRuntime!==false},
-  items:(raw.items||[]).map(item=>({_id:item._id,type:item.type,...mainData(nativeAbilityEditProjection(item)),effects:safeEffects(item.effects||[])})),effects:safeEffects(raw.effects||[])};
+  items,effects:safeEffects(raw.effects||[])};
 }
 export function npcSheetAiProjection(source){return{actor:mainData(nativeAbilityEditProjection({...source,effects:[]})),items:(source.items||[]).map(item=>({id:item._id,type:item.type,data:nativeAbilityEditProjection(item)})),effects:nativeAbilityEditProjection(fakeItem(source.effects||[])).effects.map(effect=>({id:effect._id,type:effect.type||'base',data:effectData(effect)}))};}
-function changeFields(original,changes,type,permissions){
+function changeFields(original,changes,type,permissions,chooseField){
  const next=clone(original);
  if(!Array.isArray(changes)||changes.length>512)throw new Error('Elenco di modifiche non valido.');
- const seen=[];
- for(const change of changes){
+ const decoded=changes.map(change=>{
   if(!change||typeof change.path!=='string'||!['set','delete'].includes(change.op)||!Object.hasOwn(change,'value')&&typeof change.valueJson!=='string')throw new Error('Campo della proposta non valido.');
-  if(seen.some(path=>path===change.path||path.startsWith(change.path+'.')||change.path.startsWith(path+'.')))throw new Error('La proposta contiene campi sovrapposti.');seen.push(change.path);
   let value=decodeNpcAiValue(change,original);
   if(type==='Actor'&&Number.isFinite(value)&&/^system\.abilities\.(?:str|dex|con|int|wis|cha)\.bonuses\.(?:check|save)$/.test(change.path))value=String(value);
   if(change.op==='set')nativeAiAssertData(value,change.path);
+  return {path:change.path,op:change.op,value};
+ });
+ for(const change of combineNpcAiFields(decoded,original,chooseField)){
+  const {value}=change;
   nativeSet(next,change.path,value,change.op==='delete');
   // Public projections include an empty automation namespace even when the
   // source has none. Omitting that placeholder isn't a module deletion.
@@ -83,7 +105,13 @@ function changeFields(original,changes,type,permissions){
  }
  nativeDiff(original,next,type,permissions);return next;
 }
-function notes(input){for(const key of ['summary','balance'])if(typeof input[key]!=='string'||input[key].length>8000)throw new Error('Riepilogo della proposta non valido.');for(const key of ['assumptions','unsupported'])if(!Array.isArray(input[key])||input[key].length>64||input[key].some(value=>typeof value!=='string'||value.length>2000))throw new Error('Note della proposta non valide.');}
+function notes(input,mode=input.mode){
+ for(const key of ['summary','balance'])if(typeof input[key]!=='string'||input[key].length>8000)throw new Error('Riepilogo della proposta non valido.');
+ for(const key of ['assumptions','unsupported']){
+  const limit=mode==='statblock'&&key==='unsupported'?1024:64;
+  if(!Array.isArray(input[key])||input[key].length>limit||input[key].some(value=>typeof value!=='string'||value.length>2000))throw new Error('Note della proposta non valide.');
+ }
+}
 function validateOperationOverlaps(operations){
  const parents=new Map(operations.filter(op=>op.targetType==='Item').map(op=>[op.targetId,op]));
  for(const op of operations)if(op.targetType==='ActiveEffect'&&op.parentItemId){
@@ -91,12 +119,13 @@ function validateOperationOverlaps(operations){
   if(parent&&(parent.operation!=='update'||parent.changes?.some(change=>change.path==='effects'||change.path.startsWith('effects.')||op.operation==='delete'&&change.path.startsWith('system.activities'))))throw new Error(`Effetto ${op.targetId}: modifica sovrapposta alla capacità ${op.parentItemId}. Raggruppa gli effetti nell’operazione della capacità.`);
  }
 }
-export function compileNpcSheetProposal(proposal,source,options={},allowItemCorrection=false){
- notes(proposal);if(!Array.isArray(proposal.operations)||proposal.operations.length>256)throw new Error('Operazioni della scheda non valide.');
+export function compileNpcSheetProposal(proposal,source,options={},allowItemCorrection=false,chooseField){
+ notes(proposal,options.mode);if(!Array.isArray(proposal.operations)||proposal.operations.length>256)throw new Error('Operazioni della scheda non valide.');
  const itemTypes=new Map((source.items||[]).map(item=>[item._id,item.type]));
  const operations=proposal.operations.map((operation,index)=>{
   try{
    if(!operation||typeof operation!=='object')throw new Error('Operazione non valida.');
+   if(options.mode==='statblock'&&(operation.targetType!=='Item'||operation.parentItemId||!['create','update'].includes(operation.operation)))throw new Error('Lo statblock può agire soltanto sulle capacità.');
    const type=operation.operation==='create'?operation.itemType:itemTypes.get(operation.targetId);
    return {...operation,changes:npcSheetFormChanges(operation,type)};
   }catch(error){throw new Error(`Operazione ${index+1} · ${operation?.name||operation?.targetId||'elemento'}: ${error.message}`);}
@@ -108,23 +137,24 @@ export function compileNpcSheetProposal(proposal,source,options={},allowItemCorr
  for(const [operationIndex,operation] of operations.entries()){
   try {
   const {targetType,targetId,parentItemId,changes}=operation;
+  const choose=issue=>chooseField?.(operationIndex,issue);
   if(!['Actor','Item','ActiveEffect'].includes(targetType)||!['create','update','delete'].includes(operation.operation)||typeof targetId!=='string'||typeof parentItemId!=='string')throw new Error('Destinazione della proposta non valida.');
   const key=`${targetType}:${parentItemId}:${targetId}`;if(seen.has(key))throw new Error('Più operazioni si sovrappongono sullo stesso elemento.');seen.add(key);
   if(targetType==='Actor'){
    if(operation.operation!=='update'||targetId!==source._id||parentItemId)throw new Error('L’AI può modificare soltanto questo NPC.');
-   draft.actor=changeFields(draft.actor,changes,'Actor',permissions);continue;
+   draft.actor=changeFields(draft.actor,changes,'Actor',permissions,choose);continue;
   }
   if(targetType==='Item'){
    if(parentItemId)throw new Error('Un oggetto deve appartenere al personaggio selezionato.');
    if(operation.operation==='create'){
     if(!targetId||aliases.has(targetId)||used.has(targetId))throw new Error('Alias del nuovo elemento non valido o duplicato.');
     const id=allocate('It'),template=npcSheetItemTemplate(operation.itemType,operation.name,id);aliases.set(targetId,id);
-    const edited=compileNativeAbilityEdit({...meta(),changes},template,options.capabilities||{},allowItemCorrection);
+    const edited=compileNativeAbilityEdit({...meta(),changes},template,options.capabilities||{},allowItemCorrection,choose);
     draft.createdItems.push({id,type:template.type,base:nativeAbilityEditProjection(template),data:edited.item});continue;
    }
    const row=draft.items.find(item=>item.id===targetId),original=(source.items||[]).find(item=>item._id===targetId);if(!row||!original)throw new Error('La capacità o l’oggetto selezionato non esiste.');
    if(operation.operation==='delete'){if(changes.length)throw new Error('Una rimozione non deve includere modifiche.');draft.items=draft.items.filter(item=>item.id!==targetId);continue;}
-   row.data=compileNativeAbilityEdit({...meta(),changes},nativeAiMergeFields(original,nativeAbilityEditProjection(original),row.data),options.capabilities||{},allowItemCorrection).item;continue;
+   row.data=compileNativeAbilityEdit({...meta(),changes},nativeAiMergeFields(original,nativeAbilityEditProjection(original),row.data),options.capabilities||{},allowItemCorrection,choose).item;continue;
   }
   const rows=parentItemId?(draft.items.find(item=>item.id===parentItemId)?.data.effects):draft.effects;
   if(parentItemId){
@@ -133,21 +163,26 @@ export function compileNpcSheetProposal(proposal,source,options={},allowItemCorr
    if(!effect||!original)throw new Error('L’effetto selezionato non è modificabile.');
    const next=clone(item.data.effects);
    if(operation.operation==='delete')next.splice(next.findIndex(value=>value._id===targetId),1);
-   else {const index=next.findIndex(value=>value._id===targetId);next[index]={_id:effect._id,type:effect.type,...changeFields(effectData(effect),changes,'ActiveEffect',permissions)};}
+   else {const index=next.findIndex(value=>value._id===targetId);next[index]={_id:effect._id,type:effect.type,...changeFields(effectData(effect),changes,'ActiveEffect',permissions,choose)};}
    const itemChanges=[{path:'effects',op:'set',valueJson:JSON.stringify(next)}];
    if(operation.operation==='delete')for(const [id,activity]of Object.entries(item.data.system.activities||{}))if(activity.effects?.some(link=>link._id===targetId))itemChanges.push({path:`system.activities.${id}.effects`,op:'set',valueJson:JSON.stringify(activity.effects.filter(link=>link._id!==targetId))});
    // Apply over the current public draft, then validate over its original base.
-   item.data=compileNativeAbilityEdit({...meta(),changes:itemChanges},nativeAiMergeFields(original,nativeAbilityEditProjection(original),item.data),options.capabilities||{},allowItemCorrection).item;continue;
+   item.data=compileNativeAbilityEdit({...meta(),changes:itemChanges},nativeAiMergeFields(original,nativeAbilityEditProjection(original),item.data),options.capabilities||{},allowItemCorrection,choose).item;continue;
   }
   if(operation.operation==='create'){
    if(!targetId||aliases.has(targetId)||used.has(targetId))throw new Error('Alias del nuovo effetto non valido o duplicato.');
-   const id=allocate('Ef'),template=npcSheetEffectTemplate(operation.name||'Nuovo effetto',id);aliases.set(targetId,id);const data=changeFields(effectData(template),changes,'ActiveEffect',permissions);draft.createdEffects.push({id,type:'base',base:effectData(template),data});continue;
+   const id=allocate('Ef'),template=npcSheetEffectTemplate(operation.name||'Nuovo effetto',id);aliases.set(targetId,id);const data=changeFields(effectData(template),changes,'ActiveEffect',permissions,choose);draft.createdEffects.push({id,type:'base',base:effectData(template),data});continue;
   }
   const row=rows?.find(effect=>effect.id===targetId);if(!row)throw new Error('L’effetto selezionato non è modificabile.');
-  if(operation.operation==='delete'){if(changes.length)throw new Error('Una rimozione non deve includere modifiche.');draft.effects=draft.effects.filter(effect=>effect.id!==targetId);}else row.data=changeFields(row.data,changes,'ActiveEffect',permissions);
-  }catch(error){throw new Error(`Operazione ${operationIndex+1} · ${operation?.name||operation?.targetId||'elemento'}: ${error.message}`);}
+  if(operation.operation==='delete'){if(changes.length)throw new Error('Una rimozione non deve includere modifiche.');draft.effects=draft.effects.filter(effect=>effect.id!==targetId);}else row.data=changeFields(row.data,changes,'ActiveEffect',permissions,choose);
+  }catch(error){
+   const name=operation.name||operation.targetId||'elemento',message=`Operazione ${operationIndex+1} · ${name}: ${error.message}`;
+   if(error instanceof NpcAiFieldConflict){error.opIndex=operationIndex;error.targetName=name;error.message=message;throw error;}
+   throw new Error(message);
+  }
  }
  for(const row of [...draft.items,...draft.createdItems])for(const activity of Object.values(row.data.system.activities||{}))for(const target of activity.consumption?.targets||[])if(aliases.has(target.target))target.target=aliases.get(target.target);
+ if(options.mode==='statblock')draft.unsupported=[...new Set([...draft.unsupported,...collectStatblockWarnings(proposal.coverage,draft,aliases)])];
  return validateNpcSheetDraft(draft,source,options,allowItemCorrection);
 }
 function checkRows(rows,types=false){if(!Array.isArray(rows)||rows.length>256||new Set(rows.map(row=>row.id)).size!==rows.length)throw new Error('Elementi della bozza non validi o duplicati.');for(const row of rows)if(!/^[A-Za-z0-9]{16}$/.test(row.id)||!row.data||types&&typeof row.type!=='string')throw new Error('Elemento della bozza non valido.');}
@@ -155,7 +190,7 @@ export function validateNpcSheetDraft(input,source,options={},allowItemCorrectio
  return validateSheetFields(input,source,npcSheetAiProjection(source),options,allowItemCorrection);
 }
 function validateSheetFields(input,source,base,options,allowItemCorrection){
- notes(input);if(input.version!==1||input.format!==NPC_SHEET_AI_FORMAT||!['general','translate'].includes(input.mode)||input.mode!==(options.mode||'general'))throw new Error('Bozza della scheda non valida.');
+ notes(input);if(input.version!==1||input.format!==NPC_SHEET_AI_FORMAT||!['general','translate','statblock'].includes(input.mode)||input.mode!==(options.mode||'general'))throw new Error('Bozza della scheda non valida.');
  if(Object.keys(input).some(key=>!['version','format','mode','base','actor','items','effects','createdItems','createdEffects','summary','balance','assumptions','unsupported'].includes(key)))throw new Error('La bozza contiene dati non previsti.');
  if(!nativeEqual(input.base,base))throw new Error('La sorgente della proposta non corrisponde alla scheda selezionata.');
  const permissions={isAdmin:false,embeddedEffects:true,sharedRuntime:options.sharedRuntime!==false},draft=clone(input);
@@ -172,6 +207,7 @@ function validateSheetFields(input,source,base,options,allowItemCorrection){
  for(const row of draft.effects){const original=source.effects.find(effect=>effect._id===row.id);if(!original||row.type!==(original.type||'base'))throw new Error('L’effetto esistente non è valido.');validateEffect(row,original);}
  for(const row of draft.createdEffects){if(ids.has(row.id)||row.type!=='base')throw new Error('Il nuovo effetto usa un identificativo o tipo non valido.');ids.add(row.id);const template=npcSheetEffectTemplate(row.base?.name,row.id);if(!nativeEqual(row.base,effectData(template)))throw new Error('Sorgente del nuovo effetto non valida.');validateEffect(row,template);}
  if(draft.mode==='translate')validateTranslation(draft,permissions);
+ if(draft.mode==='statblock')validateStatblockDraft(draft);
  if(new TextEncoder().encode(JSON.stringify(draft)).length>1500000)throw new Error('La proposta è troppo grande per essere inviata integralmente. Nessun dato è stato troncato.');
  return draft;
 }
@@ -213,16 +249,16 @@ export function npcSheetAutomationWarnings(draft){
 // under their owning Item. Only the public projection enters the browser.
 export function npcSheetProtectedEffects(source){return(source?.items||[]).flatMap(item=>(item.effects||[]).filter(effect=>effect.flags?.['khuzoe-automations']?.npcRule).map(effect=>({itemId:item._id,id:effect._id})));}
 export function npcSheetProposalEditor(draft,actorId,options={}){
- const entities=[],effectEntity=(row,before,item)=>({key:`ActiveEffect:${item?.id||''}:${row.id}`,target:{type:'ActiveEffect',id:row.id,...(item?{itemId:item.id}:{})},type:'ActiveEffect',effectType:row.type||'base',name:row.data.name,parentName:item?.data.name,readOnly:Boolean(item&&nativeEffectsAmbiguous(item.data))||(options.protectedEffects||[]).some(effect=>effect.itemId===item?.id&&effect.id===row.id),category:'effects',data:clone(before),initialDraft:clone(row.data)});
- entities.push({key:`Actor::${actorId}`,target:{type:'Actor',id:actorId},type:'Actor',name:draft.actor.name,category:'stats',data:clone(draft.base.actor),initialDraft:clone(draft.actor)});
+ const entities=[],effectEntity=(row,before,item)=>({key:`ActiveEffect:${item?.id||''}:${row.id}`,target:{type:'ActiveEffect',id:row.id,...(item?{itemId:item.id}:{})},type:'ActiveEffect',effectType:row.type||'base',name:row.data.name,parentName:item?.data.name,readOnly:(draft.mode==='statblock'&&(!item||!isStatblockAbility(item)))||Boolean(item&&nativeEffectsAmbiguous(item.data))||(options.protectedEffects||[]).some(effect=>effect.itemId===item?.id&&effect.id===row.id),category:'effects',data:clone(before),initialDraft:clone(row.data)});
+ entities.push({key:`Actor::${actorId}`,target:{type:'Actor',id:actorId},type:'Actor',name:draft.actor.name,category:'stats',readOnly:draft.mode==='statblock',data:clone(draft.base.actor),initialDraft:clone(draft.actor)});
  for(const row of [...draft.items,...draft.createdItems]){
   const before=draft.base.items.find(value=>value.id===row.id)?.data||row.base,withoutEffects=value=>{const result=clone(value);delete result.effects;return result;},category=row.type==='spell'?'spells':['feat','weapon'].includes(row.type)?'abilities':'inventory';
   const selectedActivity=Object.keys(row.data.system?.activities||{}).find(id=>!before.system?.activities?.[id]&&!NPC_AI_ACTIVITY_TYPES.includes(row.data.system.activities[id].type));
-  entities.push({key:`Item::${row.id}`,target:{type:'Item',id:row.id},type:'Item',itemType:row.type,selectedActivity,activityReadOnly:nativeActivitiesAmbiguous(row.data),name:row.data.name,category,data:withoutEffects(before),initialDraft:withoutEffects(row.data)});
+  entities.push({key:`Item::${row.id}`,target:{type:'Item',id:row.id},type:'Item',itemType:row.type,selectedActivity,activityRiders:options.activityRiders?.[row.id],activityReadOnly:nativeActivitiesAmbiguous(row.data),readOnly:draft.mode==='statblock'&&!isStatblockAbility(row),name:row.data.name,category,data:withoutEffects(before),initialDraft:withoutEffects(row.data)});
   for(const effect of row.data.effects||[]){const old=before.effects?.find(value=>value._id===effect._id);entities.push(effectEntity({id:effect._id,type:effect.type,data:effectData(effect)},old?effectData(old):effectData(effect),row));}
  }
  for(const row of [...draft.effects,...draft.createdEffects])entities.push(effectEntity(row,draft.base.effects.find(value=>value.id===row.id)?.data||row.base));
- return{version:1,canApply:true,capabilities:options.capabilities||{},permissions:{isAdmin:false,embeddedEffects:true,sharedRuntime:options.sharedRuntime!==false},entities,commands:[]};
+ return{version:1,canApply:true,canDraftLegendaryUse:true,capabilities:options.capabilities||{},permissions:{isAdmin:false,embeddedEffects:true,sharedRuntime:options.sharedRuntime!==false},entities,commands:[]};
 }
 export function npcSheetReadProposalEditor(draft,entities){
  const next=clone(draft),actor=entities.find(entity=>entity.type==='Actor');next.actor=clone(actor.draft);
@@ -232,7 +268,7 @@ export function npcSheetReadProposalEditor(draft,entities){
 }
 // Expand only the user's intent over the current raw snapshot. Unseen module
 // fields remain current, and each changed field keeps its original base value.
-export function npcSheetCommandPlan(draft,baseline,current,options={}){
+export function npcSheetCommandPlan(draft,baseline,current,options={},{forDelivery=true}={}){
  draft=validateNpcSheetDraft(draft,baseline,options);const permissions={isAdmin:false,embeddedEffects:true,sharedRuntime:options.sharedRuntime!==false},plan=[];
  const actorBaseRaw=nativeAiMergeFields(current,mainData(nativeAbilityEditProjection({...current,effects:[]})),draft.base.actor),actorNext=nativeAiMergeFields(actorBaseRaw,draft.base.actor,draft.actor);
  const actorPatches=nativeDiff(nativeEntityData(actorBaseRaw,'Actor',permissions),nativeEntityData(actorNext,'Actor',permissions),'Actor',permissions);if(actorPatches.length)plan.push({operation:'update',target:{type:'Actor',id:current._id},patches:actorPatches});
@@ -243,6 +279,7 @@ export function npcSheetCommandPlan(draft,baseline,current,options={}){
  for(const before of draft.base.items)if(!draft.items.some(row=>row.id===before.id)){const now=current.items.find(item=>item._id===before.id);if(!now||!nativeEqual(nativeAbilityEditProjection(now),before.data))throw new Error('L’elemento da eliminare è cambiato. Aggiorna la proposta.');plan.push({operation:'delete',target:{type:'Item',id:before.id},baseValue:nativeEditorSource(now,'Item')});}
  for(const before of draft.base.effects)if(!draft.effects.some(row=>row.id===before.id)){const now=current.effects.find(effect=>effect._id===before.id);if(!now||!nativeEqual(effectData(nativeAbilityEditProjection(fakeItem([now])).effects[0]),before.data))throw new Error('L’effetto da eliminare è cambiato.');plan.push({operation:'delete',target:{type:'ActiveEffect',id:before.id},baseValue:clone(now)});}
  for(const operation of plan)if(operation.operation==='update'){const raw=operation.target.type==='Actor'?current:operation.target.type==='Item'?current.items.find(item=>item._id===operation.target.id):current.effects.find(effect=>effect._id===operation.target.id);if(operation.patches.some(patch=>nativePatchConflict(nativeEditorSource(raw,operation.target.type),patch)))throw new Error('Alcuni campi sono cambiati dopo la proposta. Nessuna modifica è stata inviata.');nativeValidateChanges(raw,operation.target,operation.patches,permissions);}
+ if(forDelivery)requireLegendaryReceiver(plan,options.capabilities?.legendaryUse);
  if(!plan.length)throw new Error('La proposta non contiene modifiche.');if(new TextEncoder().encode(JSON.stringify(plan)).length>1500000)throw new Error('Le modifiche superano il limite di un invio: nessun dato è stato troncato.');return plan;
 }
 function nativeApplyItem(template,row,options){const draft=itemDraft(template,row),patches=nativeAbilityEditChanges(draft,template,options.capabilities||{}),result=clone(template);for(const patch of patches)nativeSet(result,patch.path,patch.value,patch.op==='delete');return result;}
