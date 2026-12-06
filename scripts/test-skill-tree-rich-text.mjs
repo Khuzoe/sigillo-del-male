@@ -109,6 +109,8 @@ try {
     assert.equal(await reader.locator('img').count(), 0);
     assert.equal(await reader.locator('h4').evaluate(e=>getComputedStyle(e).borderBlockStartWidth), '1px');
     assert.equal(await page.locator('.player-skill-info-flavor em').textContent(), 'legate');
+    const gradePicker = page.getByRole('combobox', {name:'Grado da visualizzare'});
+    assert.equal(await gradePicker.count(), 0);
     await page.locator('[data-skill-edit-toggle]').click();
     const input = page.locator('[contenteditable][data-node-base-field="desc"]');
     assert.match(await input.textContent(), /\*dispel magic\*/);
@@ -119,6 +121,164 @@ try {
     assert.equal(await preview.locator('em').textContent(), 'scudo');
     assert.equal(await input.textContent(), 'Lanci *scudo*.');
     console.log('OK stored asterisks, rich text and live edits render safely in the node card and its preview');
+
+    await page.goto('https://wiki.test/tree');
+    await page.addStyleTag({content:css});
+    await page.addScriptTag({content:source});
+    await page.evaluate(() => {
+        const desc = '<p>Bonus <b>+1|+3|+5</b>. Danni <i>1d6|2d6|3d6</i>.</p><p>Il colpo è <em>critico</em>.</p><p>Puoi spendere la reazione.</p>';
+        let trees = {lila:{id:'lila', name:'Gradi di prova', nodes:[{
+            id:'prova', title:'Colpo', x:30, y:30, desc, icon:'', pointCost:2, levels:[{desc}],
+            externalRequirements:[{id:'ore',label:'Studio',target:8,level:1}]
+        },{
+            id:'antico', title:'Forma antica', x:80, y:70, desc:'<p>Sollevi lo scudo.</p>',
+            requires:['prova'], externalRequirements:[
+                {id:'studio',label:'Studio preliminare ORE',target:8,level:1},
+                {id:'arcani',label:'Punti Arcani',target:5,level:1},
+                {id:'punti',label:'Punti Arcani (Almeno un Molto Raro)',target:12,level:2}
+            ], gradeTemplate:{mode:'individual'}, levels:[{}, {desc:'<p>Proteggi anche un alleato.</p>',
+                changeNotes:[{type:'added',label:'Alleato',after:'Protezione estesa'}]}]
+        }]}};
+        window.gradeSnapshot = () => structuredClone(trees.lila.nodes[0]);
+        window.mountGrades = () => document.querySelector('main').replaceChildren(
+            window.CriptaCharacterSkillTree.buildCards({id:'lila'}, trees, {
+                skillsMemoryCache:trees, skillTreeCurrentUserIsDm:true, getCurrentCampaignId:()=> 'test',
+                skillTreeStatesMemoryCache:[{id:'test-lila-lila', treeKey:'lila', characterId:'lila', unlocked:['prova'], levels:{prova:2}}],
+                saveSkillTreesData:async value => { trees = structuredClone(value); return {normalizedTrees:trees}; }
+            }));
+        window.mountGrades();
+    });
+    const gradeEditor = page.locator('[data-grade-text]');
+    const gradeSave = page.getByRole('button', {name:'Salva albero', exact:true});
+    const selectFragment = async selector => {
+        await gradeEditor.locator(selector).evaluate(el => {
+            const editor = el.closest('[contenteditable="true"]');
+            editor.focus();
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const selection = getSelection();
+            selection.removeAllRanges(); selection.addRange(range);
+            editor.dispatchEvent(new MouseEvent('mouseup', {bubbles:true}));
+        });
+    };
+    await page.locator('[data-skill-edit-toggle]').click();
+    await selectFragment('b');
+    await command('Potenziamento');
+    assert.equal(await gradeEditor.locator('[data-grade-chip]').count(), 1);
+    assert.equal(await page.locator('[data-skill-grade-context] option').count(), 3);
+    await selectFragment('i');
+    await command('Potenziamento');
+    await selectFragment('p:nth-child(2)');
+    await command('Dal grado…');
+    const gated = page.getByRole('dialog', {name:'Dal grado…'});
+    await gated.getByLabel('Dal grado', {exact:true}).fill('3');
+    await gated.getByRole('button', {name:'Applica'}).click();
+    assert.equal(await gradeEditor.locator('[data-grade-chip]').count(), 3);
+    await gradeEditor.locator('[data-grade-chip="0"]').click();
+    const valuesDialog = page.getByRole('dialog', {name:'Potenziamento'});
+    await valuesDialog.getByLabel('Valori per grado').fill('+1|+4');
+    await valuesDialog.getByRole('button', {name:'Applica'}).click();
+    assert.match(await valuesDialog.getByRole('status').textContent(), /3 gradi/);
+    await valuesDialog.getByLabel('Valori per grado').fill('+1|+4|+5');
+    await valuesDialog.getByLabel('Nome del potenziamento').fill('Bonus al tiro');
+    await valuesDialog.getByRole('button', {name:'Applica'}).click();
+    await gradeSave.click();
+    const upgraded = await page.evaluate(() => window.gradeSnapshot());
+    assert.deepEqual(upgraded.gradeTemplate.fields.map(f => f.values), [
+        ['+1','+4','+5'], ['1d6','2d6','3d6'], ['', '', '<p>Il colpo è <em>critico</em>.</p>']
+    ]);
+    assert.equal(upgraded.desc, upgraded.levels[0].desc);
+    assert.equal(upgraded.gradeTemplate.fields[0].displayLabel, 'Bonus al tiro');
+    for (const [i, level] of upgraded.levels.entries()) {
+        assert.ok(level.desc.includes('<b>' + ['+1','+4','+5'][i] + '</b>'));
+        assert.ok(level.desc.includes('<i>' + (i + 1) + 'd6</i>'));
+        assert.equal(level.desc.includes('critico'), i === 2);
+        assert.doesNotMatch(level.desc, /<p><\/p>/);
+        assert.ok(level.desc.includes('spendere la reazione'));
+        assert.doesNotMatch(level.desc, /[|⟦⟧]/);
+    }
+    assert.equal(upgraded.pointCost, 2);
+    assert.equal(upgraded.externalRequirements[0].id, 'ore');
+    await page.evaluate(() => window.mountGrades());
+    await page.locator('[data-node-id="prova"]').dispatchEvent('mouseenter');
+    assert.equal(await reader.locator('.skill-grade-step.is-current').first().textContent(), '+4');
+    assert.equal(await reader.getByText('Puoi spendere la reazione.', {exact:true}).isVisible(), true);
+    assert.equal(await reader.locator('details').count(), 0);
+    assert.match(await reader.textContent(), /Dal grado III\s+Il colpo è critico/);
+    assert.equal(await page.getByText('Confronta i gradi', {exact:true}).count(), 0);
+    assert.equal(await gradePicker.count(), 0);
+    await page.locator('[data-node-id="antico"]').click();
+    assert.equal(await gradePicker.count(), 0);
+    assert.deepEqual(await reader.locator('.skill-grade-description h5').allTextContents(), ['Grado I','Grado II']);
+    assert.match(await reader.textContent(), /Proteggi anche un alleato/);
+    assert.equal(await page.getByText('Confronta i gradi', {exact:true}).count(), 0);
+    const panel = page.locator('[data-skill-info]');
+    const requirements = panel.locator('[data-skill-requirements-disclosure]');
+    const closedHeight = (await panel.boundingBox()).height;
+    await requirements.locator('summary').click();
+    await requirements.locator('.skill-requirement-stages').waitFor();
+    assert.ok((await panel.boundingBox()).height > closedHeight);
+    assert.deepEqual(await requirements.getByRole('heading', {level:5}).allTextContents(), ['Grado I','Grado II']);
+    assert.equal(await requirements.getByRole('spinbutton', {name:'Progresso Studio preliminare ORE'}).isEnabled(), true);
+    assert.equal(await requirements.locator('[data-skill-requirement-focus="prova"]').count(), 1);
+    assert.match(await requirements.textContent(), /Almeno un Molto Raro/);
+    assert.equal(await requirements.locator('[data-skill-external-id="punti"]').count(), 0);
+    const counters = requirements.locator('.skill-requirement-counter');
+    assert.equal(await counters.count(), 2);
+    for (const width of [1100, 800, 390, 320]) {
+        await page.setViewportSize({width,height:720});
+        assert.ok(await panel.evaluate(el => getComputedStyle(el).overflowY === 'visible'
+            && el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1));
+        const [study, points] = await counters.evaluateAll(elements => elements.map(el => {
+            const box = el.getBoundingClientRect();
+            return {left:box.left, right:box.right, input:el.querySelector('input').getBoundingClientRect().right};
+        }));
+        for (const edge of ['left','right','input']) assert.ok(Math.abs(study[edge] - points[edge]) <= 1, 'Aligned counters at ' + width);
+    }
+    await requirements.locator('summary').click();
+    await page.setViewportSize({width:800,height:720});
+    await page.locator('[data-node-id="prova"]').click();
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Actions wrap in a narrow reading column');
+    await page.setViewportSize({width:1280,height:720});
+    await page.locator('[data-skill-edit-toggle]').click();
+    assert.ok(await gradeSave.isDisabled());
+    await gradeEditor.locator('[data-grade-chip="0"]').click();
+    await valuesDialog.getByRole('button', {name:'Applica'}).click();
+    assert.ok(await gradeSave.isDisabled());
+    await gradeEditor.locator('[data-grade-chip="2"]').focus();
+    await page.keyboard.press('Enter');
+    await gated.getByLabel('Dal grado', {exact:true}).fill('4');
+    await gated.getByRole('button', {name:'Annulla'}).click();
+    assert.ok(await gradeSave.isDisabled());
+    await gradeEditor.locator('[data-grade-chip="2"]').click();
+    await gated.getByLabel('Dal grado', {exact:true}).fill('4');
+    await gated.getByRole('button', {name:'Applica'}).click();
+    await gradeSave.click();
+    const extended = await page.evaluate(() => window.gradeSnapshot());
+    assert.equal(extended.levels.length, 4);
+    assert.doesNotMatch(extended.levels[2].desc, /critico/);
+    assert.match(extended.levels[3].desc, /<b>\+5<\/b>.*<em>critico<\/em>/);
+    assert.equal(await page.locator('[data-skill-level-editor-tab]').count(), 0);
+    await page.locator('[data-skill-editor-detail="node-grades"] > summary').click();
+    await page.getByRole('button', {name:'Elimina grado 4'}).click();
+    await page.getByRole('dialog').getByRole('button', {name:'Elimina livello'}).click();
+    assert.equal(await gradeEditor.locator('[data-grade-chip]').count(), 2);
+    await gradeEditor.locator('[data-grade-chip="0"]').evaluate(el => {
+        const editor = el.closest('[contenteditable="true"]');
+        el.remove();
+        editor.dispatchEvent(new InputEvent('input', {bubbles:true, inputType:'deleteContentBackward'}));
+    });
+    assert.match(await gradeEditor.locator('[data-grade-chip="0"]').textContent(), /1d6/);
+    await gradeSave.click();
+    await page.evaluate(() => window.mountGrades());
+    await page.locator('[data-skill-edit-toggle]').click();
+    assert.equal(await gradeEditor.locator('[data-grade-chip]').count(), 1);
+    const pruned = await page.evaluate(() => window.gradeSnapshot());
+    assert.equal(pruned.levels.length, 3);
+    assert.equal(pruned.gradeTemplate.fields.length, 1);
+    assert.match(pruned.levels[2].desc, /3d6/);
+    assert.doesNotMatch(pruned.levels[2].desc, /critico|\+5|⟦/);
+    console.log('OK pipe fields and conditional rich text create grades, validate counts and survive saving, preview and reopening');
 
     await page.route('**/character-skill-tree.css*', route => route.fulfill({contentType:'text/css', body:css}));
     const iconFile = require.resolve('../assets/img/skill_trees/skill_valdor_mano_tonante.webp');
@@ -134,7 +294,8 @@ try {
         const desc = '<p>Risveglio</p>';
         let revision = 1;
         let tree = {id:'lila', name:'Albero di Lila', nodes:[{id:'dup', title:'Duplicità', x:50, y:50, desc, baseDesc:desc, flavor:'Una voce, due ombre.', icon:'https://wiki.test/assigned.webp',
-            levels:[{desc}, {desc:'<p>Potere</p><p>Un effetto aggiuntivo.</p>'}]}]};
+            levels:[{desc}, {desc:'<p>Risveglio</p><p>Potere</p><p>Un effetto aggiuntivo.</p>',
+                changeNotes:[{id:'nota-dm',type:'added',label:'Regola del DM',before:'',after:'Potere aggiuntivo'}]}]}]};
         window.CriptaApp = {auth:{getToken:()=>'test'}, urls:{api:path => new URL(path, location.origin).href}, api:{
             get: async (path, options) => {
                 if (path !== 'api/skill-trees/sheet' || options.query.id !== 'lila') throw new Error('Unexpected collection read: ' + path);
@@ -173,22 +334,45 @@ try {
     assert.equal(savedNode.desc, baseHeading);
     assert.equal(savedNode.baseDesc, baseHeading);
     assert.equal(savedNode.levels[0].desc, baseHeading);
-    assert.equal(await input.innerHTML(), baseHeading);
+    assert.equal(await input.locator('h4').textContent(), 'Risveglio');
+    assert.equal(savedNode.levels[1].desc, baseHeading + '<p>Potere</p><p>Un effetto aggiuntivo.</p>');
+    assert.deepEqual(savedNode.levels[1].changeNotes, [{id:'nota-dm',type:'added',label:'Regola del DM',before:'',after:'Potere aggiuntivo'}]);
 
+    const gradeContext = page.locator('[data-skill-grade-context]');
     await page.locator('[data-skill-simple-toggle]').click();
-    await page.locator('[data-skill-level-editor-tab="1"]').click();
-    const upgrade = page.locator('[contenteditable][data-node-level-field="desc"]');
-    await formatFirstWord(upgrade, 'Riquadro');
-    const levelHtml = '<blockquote><p>Potere</p></blockquote><p>Un effetto aggiuntivo.</p>';
-    assert.equal(await page.evaluate(() => window.savedNode().levels[1].desc), levelHtml);
+    await gradeContext.selectOption('1');
+    assert.equal(await page.locator('[data-grade-text]').count(), 1);
+    const shared = page.locator('[data-grade-text]');
+    await page.setViewportSize({width:1280, height:880});
+    assert.ok(await shared.evaluate(field => {
+        const toolbar = field.previousElementSibling;
+        if (!toolbar?.matches('[role="toolbar"]')) return false;
+        const controls = toolbar.getBoundingClientRect();
+        const description = field.getBoundingClientRect();
+        return description.top >= controls.bottom && Math.abs(description.width - controls.width) <= 1;
+    }), 'The node description sits directly below the full-width toolbar in the advanced editor');
+    await page.setViewportSize({width:390, height:844});
+    await shared.locator('h4').dblclick({position:{x:5, y:8}});
+    assert.equal(await page.evaluate(() => getSelection().toString().trim()), 'Risveglio');
+    await command('Grassetto');
+    await save.click();
+    const formatted = await page.evaluate(() => window.savedNode());
+    assert.match(formatted.desc, /<h4><(strong|b)>Risveglio/);
+    assert.equal(formatted.levels[1].desc, formatted.desc + '<p>Potere</p><p>Un effetto aggiuntivo.</p>');
+    await page.locator('[data-skill-editor-detail="manual-level-1"] > summary').click();
+    await page.locator('[data-node-level-change-field="after"]').fill('Potere ampliato');
+    await save.click();
+    const noted = await page.evaluate(() => window.savedNode());
+    assert.equal(noted.levels[1].changeNotes[0].after, 'Potere ampliato');
+    assert.equal(noted.gradeTemplate.originalNotes[1][0].after, 'Potere ampliato');
     await page.evaluate(() => window.openTree());
     await page.locator('.player-skill-node[data-node-id="dup"]').dispatchEvent('mouseenter');
     assert.equal(await reader.locator('h4').textContent(), 'Risveglio');
     await page.locator('[data-skill-edit-toggle]').click();
-    await page.locator('[data-skill-level-editor-tab="1"]').click();
-    assert.equal(await upgrade.innerHTML(), levelHtml);
+    await gradeContext.selectOption('1');
+    assert.equal(await shared.locator('h4').textContent(), 'Risveglio');
     assert.ok(await save.isDisabled());
-    console.log('OK formatting-only edits in guided and advanced mode survive save and reopening from the managed actor sheet');
+    console.log('OK one shared editor in guided and advanced mode preserves legacy grade fragments across save/reopen');
 
     for (const file of ['skill-node-generator.mjs', 'catalog-item-review.mjs', 'skill-node-preview-key.mjs', 'skill-tree-review.mjs', 'skill-tree-icon-pack.mjs', 'icon-reference-picker.mjs']) {
         await page.route('**/' + file + '*', route => route.fulfill({
@@ -262,7 +446,7 @@ try {
     await page.route('**/generate-node/concepts/' + referenceId + '?*', route => route.fulfill({contentType:'image/webp', path:iconFile}));
     const selectNode = id => page.locator('.player-skill-node[data-node-id="' + id + '"]').dispatchEvent('click');
     await selectNode('dup');
-    await page.locator('[data-skill-level-editor-tab="1"]').click();
+    await gradeContext.selectOption('1');
     await openIcon.click();
     await nodeDialog.getByLabel('Immagine di riferimento').setInputFiles(iconFile);
     await nodeDialog.getByText('Immagine allegata.', {exact:true}).waitFor();
@@ -289,13 +473,13 @@ try {
     await page.getByRole('button', {name:'Ripristina versione salvata'}).click();
 
     await selectNode('dup');
-    await page.locator('[data-skill-level-editor-tab="0"]').click();
+    await gradeContext.selectOption('0');
     await openIcon.click();
     await nodeDialog.locator('[data-concept-preview][src^="blob:"]').waitFor();
     assert.equal(await nodeDialog.getByLabel('Nome del riferimento').inputValue(), 'Stemma del corvo');
     assert.equal(await nodeDialog.locator('[data-field="direction"]').inputValue(), '');
     await nodeDialog.getByRole('button', {name:'Chiudi'}).click();
-    await page.locator('[data-skill-level-editor-tab="1"]').click();
+    await gradeContext.selectOption('1');
     await openIcon.click();
     assert.equal(await nodeDialog.locator('[data-field="direction"]').inputValue(), 'Due ombre ai lati.');
     await nodeDialog.getByRole('button', {name:'Rimuovi immagine'}).click();

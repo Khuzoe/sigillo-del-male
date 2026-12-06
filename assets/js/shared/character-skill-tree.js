@@ -55,7 +55,7 @@
 
     function escapeHtml(value) {
         if (typeof skillTreeRuntime.escapeHtml === 'function') return skillTreeRuntime.escapeHtml(value);
-        return window.CriptaApp?.utils?.escapeHtml?.(value) || String(value ?? '');
+        return window.CriptaApp?.utils?.escapeHtml?.(value) ?? skillGradeText(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function normalizeText(value) {
@@ -1234,20 +1234,21 @@ function applySkillBlockRichTextCommand(editor, tagName) {
     rememberSkillRichTextSelection(editor);
 }
 
-function renderSkillRichTextToolbar(label = 'Formato descrizione', attribute = 'data-skill-level-rich-command') {
+function renderSkillRichTextToolbar(label = 'Formato descrizione', attribute = 'data-skill-level-rich-command', upgrades = false) {
     const commands = [
         ['formatParagraph', 'paragraph', 'Testo'],
         ['formatHeading', 'heading', 'Titolo'],
         ['bold', 'bold', 'Grassetto'],
         ['italic', 'italic', 'Corsivo'],
+        ...(upgrades ? [['upgrade', 'angles-up', 'Potenziamento'], ['fromGrade', 'turn-up', 'Dal grado…']] : []),
         ['underline', 'underline', 'Sottolineato'],
         ['insertUnorderedList', 'list-ul', 'Elenco puntato'],
         ['insertOrderedList', 'list-ol', 'Elenco numerato'],
         ['formatCallout', 'quote-left', 'Riquadro']
     ];
     return `<div class="player-skill-rich-toolbar player-skill-level-rich-toolbar" role="toolbar" aria-label="${escapeHtml(label)}">${commands.map(([command, icon, text]) =>
-        `<button type="button" ${attribute}="${command}" title="${text}" aria-label="${text}" aria-pressed="false"><i class="fas fa-${icon}" aria-hidden="true"></i><span>${text}</span></button>`
-    ).join('')}</div><p class="player-skill-rich-help">Seleziona il testo da formattare. Usa Titolo per separare le regole e Riquadro per evidenziare un effetto speciale.</p>`;
+        `<button type="button" ${attribute}="${command}" title="${text}" aria-label="${text}" ${command === 'fromGrade' ? 'aria-haspopup="dialog"' : command === 'upgrade' ? '' : 'aria-pressed="false"'}><i class="fas fa-${icon}" aria-hidden="true"></i><span>${text}</span></button>`
+    ).join('')}</div>`;
 }
 
 function updateSkillRichTextToolbarState(editor) {
@@ -1269,6 +1270,7 @@ function updateSkillRichTextToolbarState(editor) {
     };
     toolbar.querySelectorAll('[data-skill-rich-command], [data-skill-level-rich-command]').forEach((button) => {
         const command = button.dataset.skillRichCommand || button.dataset.skillLevelRichCommand || '';
+        if (!commandSelectors[command]) return;
         const active = Boolean(container && commandSelectors[command]
             && getSkillRichTextAncestor(container, commandSelectors[command], editor));
         button.setAttribute('aria-pressed', active ? 'true' : 'false');
@@ -1519,19 +1521,17 @@ function hasInlineGradeScale(field) {
         && new Set(field.values.map(value => value.trim())).size > 1;
 }
 
-function renderInlineGradeScale(field, preview, current) {
+function renderInlineGradeScale(field, current) {
     const labels = [];
     const steps = field.values.map((raw, index) => {
         const value = raw.trim();
         const isCurrent = index === current;
-        const isPreview = index === preview && !isCurrent;
-        const status = isCurrent ? ', attuale' : isPreview ? ', in anteprima' : '';
-        const label = `Grado ${skillGradeNumber(index + 1)}, ${value}${status}`;
+        const label = `Grado ${skillGradeNumber(index + 1)}, ${value}${isCurrent ? ', attuale' : ''}`;
         labels.push(label);
-        const state = isCurrent ? ' is-current' : isPreview ? ' is-preview' : '';
+        const state = isCurrent ? ' is-current' : '';
         return `<span class="skill-grade-step${state}" title="${escapeHtml(label)}">${skillGradeText(value)}</span>`;
     });
-    const selected = field.values[preview];
+    const selected = field.values[Math.max(0, current)];
     const label = [field.displayLabel || field.label, ...labels].join('. ');
     const scale = `<span class="skill-grade-value skill-grade-scale" role="group" aria-label="${escapeHtml(label)}"><span aria-hidden="true">${steps.join('<span class="skill-grade-slash">/</span><wbr>')}</span></span>`;
     return selected.match(/^\s*/)[0] + scale + selected.match(/\s*$/)[0];
@@ -1542,21 +1542,69 @@ function skillGradeHtml(model, grade, mode = 'read', current = grade) {
         const field = model.fields[index];
         if (!field) return marker;
         if (mode === 'edit') {
-            const label = field.displayLabel || field.label;
-            return `<span class="skill-grade-chip" role="button" tabindex="0" contenteditable="false" data-grade-chip="${index}" aria-label="Modifica i valori di ${escapeHtml(label)}">${skillGradeText(label)}</span>`;
+            const label = field.fromGrade ? 'Dal grado ' + skillGradeNumber(field.fromGrade) : field.displayLabel || field.label;
+            const text = field.fromGrade ? skillGradeValue(field, field.fromGrade - 1) : field.values.map((_, i) => skillGradeValue(field, i) || '—').join(' | ');
+            return `<span class="skill-grade-chip" role="button" tabindex="0" contenteditable="false" data-grade-chip="${index}" aria-label="Modifica ${escapeHtml(label)}">${field.fromGrade ? skillGradeText(label) + ' · ' : ''}${skillGradeText(text)}</span>`;
         }
+        if (mode === 'overview' && field.fromGrade) {
+            const raw = field.values[field.fromGrade - 1] || '';
+            const content = field.rich ? skillGradeFragment(raw) : skillGradeText(raw);
+            if (!raw) return '';
+            const label = '<span class="skill-grade-condition">Dal grado ' + escapeHtml(skillGradeNumber(field.fromGrade)) + '</span> ';
+            // Put the label inside the opening paragraph or list item of a rich fragment.
+            return content.replace(/^(?:\s*<(?:p|h4|blockquote|ul|ol|li)>)*\s*/i, start => start + label);
+        }
+        if (field.fromGrade && grade + 1 < field.fromGrade) return '';
         if (field.rich) return skillGradeFragment(field.values[grade]);
         const value = skillGradeText(field.values[grade]);
-        if (mode !== 'highlight') return value;
-        return hasInlineGradeScale(field) ? renderInlineGradeScale(field, grade, current)
+        if (mode !== 'overview') return value;
+        return hasInlineGradeScale(field) ? renderInlineGradeScale(field, current)
             : `<span class="skill-grade-value">${value}</span>`;
     });
+}
+
+function renderSkillGradeOverview(node, levels, model, actualLevel) {
+    const separateText = !model || model.fields.some(field => {
+        const active = field.fromGrade ? field.values.slice(field.fromGrade - 1) : field.values;
+        return new Set(active).size > 1 && !hasInlineGradeScale(field);
+    });
+    const hasGradeTitles = levels.some(level => level.title && level.title !== node.title);
+    const hasGradeIcons = levels.some(level => level.icon && level.icon !== node.icon);
+    if (!separateText && !hasGradeTitles && !hasGradeIcons) {
+        return skillGradeHtml(model, Math.max(0, actualLevel - 1), 'overview', actualLevel - 1);
+    }
+
+    const descriptions = getSkillLevelScalingDescriptions({...node, levels:node.levels || node.upgrades || node.variants});
+    const cumulative = descriptions.every((text, index) => !index || text.startsWith(descriptions[index - 1]));
+    return levels.map((level, index) => {
+        const grade = 'Grado ' + skillGradeNumber(index + 1);
+        const title = hasGradeTitles ? ' · ' + escapeHtml(level.title || node.title) : '';
+        const icon = hasGradeIcons ? resolveSkillAssetPath(level.icon || node.icon) : '';
+        const image = icon ? `<button type="button" class="player-skill-info-icon-button" data-skill-node-icon-preview data-image-src="${escapeHtml(icon)}" aria-label="Ingrandisci icona del ${grade}"><img src="${escapeHtml(icon)}" alt=""></button>` : '';
+        const description = descriptions[index] || '<p>Nessun dettaglio disponibile.</p>';
+        const previous = descriptions[index - 1];
+        const extendsPrevious = cumulative && previous;
+        const body = extendsPrevious ? description.slice(previous.length) : description;
+        if (!body && !title && !icon) return '';
+        const heading = extendsPrevious && body ? 'Dal grado ' + skillGradeNumber(index + 1) : grade;
+        return `<section class="skill-grade-description"><h5>${image}${heading}${title}</h5>${body}</section>`;
+    }).join('');
 }
 
 function skillGradeChanges(model, index) {
     if (!index) return [];
     return model.fields.filter(field => field.values[index] !== field.values[index - 1])
         .map(field => ({type: 'changed', label: field.label, before: skillGradeValue(field, index - 1), after: skillGradeValue(field, index)}));
+}
+
+function skillGradeStoredChanges(model, index) {
+    const changes = skillGradeChanges(model, index);
+    const originals = normalizeSkillLevelChangeNotes({changeNotes: model.originalNotes?.[index]});
+    const review = originalGradeReviewNote(model, index);
+    const sameLabel = (left, right) => left.label.trim().toLowerCase() === right.label.trim().toLowerCase();
+    return changes.concat(originals.filter(note =>
+        !model.fields.some(field => sameLabel(field, note)) ||
+        (note.id === review?.id && !changes.some(change => sameLabel(change, note)))));
 }
 
 // The two Intelligence bonuses often have identical values. Identify their owners
@@ -1626,23 +1674,19 @@ function getSkillGradeModel(node) {
     const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
     function matches(model) {
         return texts.every((text, index) => {
-            if (skillGradeHtml(model, index) !== text) return false;
+            if (normalizeSkillLevelStoredHtml(skillGradeHtml(model, index)) !== text) return false;
             if (!index) return true;
             const original = model.originalNotes?.[index];
             if (Array.isArray(original) && JSON.stringify(notes[index]) === JSON.stringify(normalizeSkillLevelChangeNotes({changeNotes:original}))) return true;
-            const changes = skillGradeChanges(model, index);
-            const reviewNote = originalGradeReviewNote(model, index);
-            const comparable = reviewNote && !changes.some(c => same(c.label, reviewNote.label))
-                ? notes[index].filter(n => n.id !== reviewNote.id || JSON.stringify(n) !== JSON.stringify(normalizeSkillLevelChangeNotes({changeNotes:[reviewNote]})[0]))
-                : notes[index];
-            return comparable.length === changes.length && changes.every(c => comparable.some(n =>
+            const changes = skillGradeStoredChanges(model, index);
+            return notes[index].length === changes.length && changes.every(c => notes[index].some(n =>
                 n.type === c.type && same(n.label, c.label) && same(n.before, c.before) && same(n.after, c.after)));
         });
     }
     const saved = node.gradeTemplate;
     if (saved && typeof saved.html === 'string' && Array.isArray(saved.fields) && saved.fields.every(f =>
         typeof f?.label === 'string' && Array.isArray(f.values) && f.values.length === levels.length && f.values.every(v => typeof v === 'string'))) {
-        const model = {...saved, html: normalizeSkillLevelStoredHtml(saved.html)};
+        const model = {...saved, html: saved.fields.some(f => f.rich) ? skillGradeFragment(saved.html) : normalizeSkillLevelStoredHtml(saved.html)};
         if (matches(model)) return model;
     }
     if (!saved || saved.mode === 'individual') {
@@ -1689,22 +1733,89 @@ function getSkillGradeModel(node) {
     return matches(model) ? model : null;
 }
 
-function applySkillGradeModel(node, model) {
-    node.gradeTemplate = model;
+// Older nodes can have independently formatted descriptions. Factor only identical
+// markup into the shared text; keep the differing fragments verbatim and editable.
+function editableSkillGradeModel(node) {
+    const saved = getSkillGradeModel(node);
+    const texts = getSkillLevelScalingDescriptions(node);
+    if (saved && texts.every((text, i) => normalizeSkillLevelStoredHtml(skillGradeHtml(saved, i)) === text)) return structuredClone(saved);
+    const model = {html: texts[0] || '', fields: []};
+    if (texts.length === 1) return model;
+    const notes = saved?.originalNotes || node.gradeTemplate?.originalNotes || node.levels.map(level => level.changeNotes || []);
+    if (notes.some(rows => rows?.length)) model.originalNotes = structuredClone(notes);
+    const review = saved?.review || node.gradeTemplate?.review;
+    if (review) model.review = structuredClone(review);
+    function variant(values, rich) {
+        const index = model.fields.length;
+        model.fields.push({label: 'Variante ' + (index + 1), values, ...(rich && {rich: true})});
+        return '⟦' + index + '⟧';
+    }
+    function mergeChildren(parents) {
+        const count = Math.max(...parents.map(parent => parent.childNodes.length));
+        let html = '';
+        for (let i = 0; i < count; i++) {
+            const parts = parents.map(parent => parent.childNodes[i]);
+            const fragments = parts.map(part => part?.outerHTML ?? skillGradeText(part?.textContent));
+            const first = parts[0];
+            if (fragments.every(part => part === fragments[0])) {
+                html += fragments[0];
+            } else if (first?.nodeType === Node.ELEMENT_NODE && parts.every(part => part?.tagName === first.tagName)) {
+                const tag = first.localName;
+                html += '<' + tag + '>' + mergeChildren(parts) + '</' + tag + '>';
+            } else if (parts.every(part => part?.nodeType === Node.TEXT_NODE)) {
+                const words = parts.map(part => part.textContent.match(/\s+|\S+/g) || []);
+                let before = 0, after = 0;
+                const shortest = Math.min(...words.map(row => row.length));
+                while (before < shortest && words.every(row => row[before] === words[0][before])) before++;
+                while (after < shortest - before && words.every(row => row.at(-after - 1) === words[0].at(-after - 1))) after++;
+                html += skillGradeText(words[0].slice(0, before).join(''))
+                    + variant(words.map(row => row.slice(before, row.length - after).join('')), false)
+                    + skillGradeText(words[0].slice(words[0].length - after).join(''));
+            } else {
+                html += variant(fragments, true);
+            }
+        }
+        return html;
+    }
+    model.html = mergeChildren(texts.map(html => {
+        const template = document.createElement('template');
+        template.innerHTML = html;
+        return template.content;
+    }));
+    return model;
+}
+
+function extendSkillGradeModel(node, model, count) {
     const levels = syncSkillNodeBaseLevel(node);
+    if (count > levels.length) node.progressionMode = 'tiered';
+    while (levels.length < count) {
+        levels.push({label: 'Livello ' + (levels.length + 1), title: levels.at(-1)?.title || node.title || '', icon: ''});
+        for (const field of model.fields) field.values.push(field.values.at(-1) ?? '');
+        if (Array.isArray(model.originalNotes)) model.originalNotes.push(null);
+    }
+}
+
+function pruneSkillGradeFields(model, keep) {
+    const indices = new Map();
+    model.fields.forEach((field, i) => { if (keep(field, i)) indices.set(i, indices.size); });
+    if (indices.size === model.fields.length) return null;
+    model.fields = model.fields.filter((_, i) => indices.has(i));
+    model.html = model.html.replace(/⟦(\d+)⟧/g, (_, i) => indices.has(Number(i)) ? '⟦' + indices.get(Number(i)) + '⟧' : '');
+    return indices;
+}
+
+function applySkillGradeModel(node, model, preserveNotes = false) {
+    const levels = syncSkillNodeBaseLevel(node);
+    if (levels.length > 1 || model.fields.length || node.gradeTemplate) node.gradeTemplate = model;
     levels.forEach((level, index) => {
         level.desc = skillGradeHtml(model, index);
         if ('description' in level) level.description = level.desc;
-        if (!index) return;
+        if (!index || (preserveNotes && (level.changeNotes || Array.isArray(model.originalNotes?.[index])))) return;
         const previous = normalizeSkillLevelChangeNotes(level);
-        const changes = skillGradeChanges(model, index).map((change, i) => {
+        const changes = skillGradeStoredChanges(model, index).map((change, i) => {
             const prior = previous.find(n => n.label.toLowerCase() === change.label.toLowerCase());
-            return {...prior, ...change, id:prior?.id || 'grade-' + index + '-' + i};
+            return {...prior, ...change, id:change.id || prior?.id || 'grade-' + index + '-' + i};
         });
-        const reviewNote = originalGradeReviewNote(model, index);
-        if (reviewNote && !changes.some(change => change.label.toLowerCase() === reviewNote.label.toLowerCase())) {
-            changes.push({...reviewNote});
-        }
         if (changes.length) level.changeNotes = changes;
         else delete level.changeNotes;
     });
@@ -1716,6 +1827,68 @@ function skillGradeNumber(value) {
     return ['','I','II','III','IV','V','VI','VII','VIII','IX','X'][value] || String(value);
 }
 
+function skillUpgradeValues(text, gradeCount) {
+    const values = text.split('|').map(value => value.trim());
+    if (values.length < 2 || values.some(value => !value)) throw Error('Separa almeno due valori con | e compila ogni grado.');
+    if (values.length < gradeCount) throw Error('Il nodo ha ' + gradeCount + ' gradi. Indica un valore per ciascuno, anche quando si ripete.');
+    return values;
+}
+
+function editSkillUpgradeField({field, text, html, from, gradeCount, errorMessage}) {
+    const variants = field && !from && (field.rich || field.values.some(value => !value || value.includes('|')));
+    const dialog = document.createElement('dialog');
+    dialog.className = 'player-skill-choice-dialog skill-upgrade-dialog';
+    const title = from ? 'Dal grado…' : 'Potenziamento';
+    dialog.setAttribute('aria-label', title);
+    const textEditor = (value, label, index) => `<label>${escapeHtml(label)}</label><div class="player-skill-level-rich-editor" contenteditable="true" role="textbox"
+        aria-label="${escapeHtml(label)}" aria-multiline="true" data-upgrade-fragment="${index}">${skillGradeFragment(value)}</div>`;
+    const initial = field?.fromGrade || Math.max(2, gradeCount);
+    const controls = from ? `<label>Dal grado<input name="grade" type="number" min="1" max="${Math.max(1000, gradeCount)}" value="${initial}" required autofocus></label>
+        ${textEditor(field ? field.values[initial - 1] : html, 'Effetto', 0)}`
+        : variants ? field.values.map((value, i) => textEditor(field.rich ? value : skillGradeText(value), 'Grado ' + skillGradeNumber(i + 1), i)).join('')
+        : `<label>Valori per grado<input name="values" value="${escapeHtml(field ? field.values.join(' | ') : text)}" placeholder="+1|+3|+5" required autofocus></label>`;
+    dialog.innerHTML = `<form class="player-skill-choice-dialog-card"><h3>${title}</h3>${controls}
+        ${field ? `<label>Nome del potenziamento<input name="displayLabel" maxlength="60" value="${escapeHtml(field.displayLabel || field.label)}"></label>` : ''}
+        <p data-upgrade-error role="status">${escapeHtml(errorMessage)}</p><footer class="player-skill-choice-dialog-actions">
+        <button type="button" class="player-skill-action-button" data-cancel>Annulla</button>
+        <button type="submit" class="player-skill-action-button is-primary">Applica</button></footer></form>`;
+    return new Promise(resolve => {
+        let result = null;
+        const form = dialog.querySelector('form');
+        form.addEventListener('paste', event => {
+            const editor = event.target.closest('[data-upgrade-fragment]');
+            if (editor) {
+                rememberSkillRichTextSelection(editor);
+                insertSanitizedSkillRichTextFromClipboard(editor, event);
+            }
+        });
+        form.onsubmit = event => {
+            event.preventDefault();
+            try {
+                if (from) {
+                    const start = form.elements.grade.valueAsNumber;
+                    const fragment = skillGradeFragment(form.querySelector('[data-upgrade-fragment]').innerHTML);
+                    if (!skillLevelHtmlToEditorText(fragment).trim()) throw Error('Scrivi la frase da attivare.');
+                    result = {fromGrade: start, rich: true, values: Array.from({length: Math.max(start, gradeCount)}, (_, i) => i + 1 >= start ? fragment : '')};
+                } else if (variants) {
+                    const values = [...form.querySelectorAll('[data-upgrade-fragment]')].map(el => field.rich ? skillGradeFragment(el.innerHTML) : el.textContent);
+                    result = {...field, values};
+                } else {
+                    result = {values: skillUpgradeValues(form.elements.values.value, gradeCount)};
+                }
+                if (field) result.displayLabel = form.elements.displayLabel.value.trim() || field.label;
+                dialog.close();
+            } catch (error) {
+                form.querySelector('[data-upgrade-error]').textContent = error.message;
+            }
+        };
+        form.querySelector('[data-cancel]').onclick = () => dialog.close();
+        dialog.addEventListener('close', () => { dialog.remove(); resolve(result); }, {once: true});
+        document.body.append(dialog);
+        dialog.showModal();
+    });
+}
+
 function gradeImportNotes(model) {
     const review = model?.review;
     if (review) return `<aside class="skill-grade-review"><strong>${escapeHtml(review.label)} · Grado ${escapeHtml(skillGradeNumber(review.grade))}</strong>
@@ -1724,20 +1897,6 @@ function gradeImportNotes(model) {
     return '<details class="skill-grade-disclosure"><summary>Note originali del DM</summary>' + model.originalNotes.map((notes,i) =>
         Array.isArray(notes) && notes.length ? '<p><strong>Grado ' + skillGradeNumber(i+1) + '</strong><br>' + notes.map(n =>
             [n.label, [n.before,n.after].filter(Boolean).join(' → ')].filter(Boolean).map(escapeHtml).join(' · ')).join('<br>') + '</p>' : '').join('') + '</details>';
-}
-
-// Wide lists of parameters read better with the grades across the top. Long or rich
-// progressions keep their existing layout so each value has room for its own text.
-function useGradeMatrix(fields, gradeCount) {
-    return fields.length >= 3 && gradeCount <= 4 && fields.every(field => !field.rich);
-}
-
-function renderGradeMatrix(fields, levels, heading, cell, lastRow = '') {
-    const columns = levels.map((_, i) => '<th scope="col">' + heading(i) + '</th>').join('');
-    const rows = fields.map((field, column) => `<tr><th scope="row">${escapeHtml(field.displayLabel || field.label)}</th>
-        ${levels.map((_, i) => '<td data-grade-label="Grado ' + skillGradeNumber(i + 1) + '">' + cell(field, column, i) + '</td>').join('')}</tr>`).join('');
-    return `<div class="skill-grade-table-scroll"><table class="skill-grade-table skill-grade-matrix" aria-label="Valori per grado">
-        <thead><tr><th scope="col">Effetto</th>${columns}</tr></thead><tbody>${rows}${lastRow}</tbody></table></div>`;
 }
 
 function getEffectiveSkillLevelDescription(node, index) {
@@ -1814,60 +1973,6 @@ function applySkillTreeReview(tree, entries, changes, formatText) {
         }
     }
     tree.nodes = nodes;
-}
-
-function getNodeLevelComparisonDescription(node, index) {
-    if (!node) return '';
-    return getEffectiveSkillLevelDescription(node, Math.max(0, Math.round(Number(index) || 0) - 1));
-}
-
-function renderSkillLevelDiffHtml(previousValue, currentValue, index) {
-    const previousText = extractSkillLevelDiffText(previousValue);
-    const currentText = extractSkillLevelDiffText(currentValue);
-    if (!previousText && !currentText) {
-        return `<div class="player-skill-level-diff is-empty" data-skill-level-diff="${escapeHtml(index)}">Nessun testo da confrontare.</div>`;
-    }
-    if (previousText === currentText) {
-        return `<div class="player-skill-level-diff is-same" data-skill-level-diff="${escapeHtml(index)}">Nessuna variazione rispetto al livello precedente.</div>`;
-    }
-
-    const changes = buildSkillLevelScalingChanges([previousValue, currentValue]);
-    const insertions = buildSkillLevelFutureInsertions(previousValue, currentValue)
-        .map((entry) => String(entry.text || '').trim())
-        .filter(Boolean);
-    if (!changes.length && !insertions.length) {
-        return `<div class="player-skill-level-diff is-empty" data-skill-level-diff="${escapeHtml(index)}">Testo diverso, ma nessun valore scalabile rilevato.</div>`;
-    }
-
-    const changeRows = changes.length ? `
-            <div class="player-skill-level-diff-row is-before">
-                <span>Prima</span>
-                <strong>${escapeHtml(changes.map((change) => change.values[0]).join(' / '))}</strong>
-            </div>
-            <div class="player-skill-level-diff-row is-after">
-                <span>Dopo</span>
-                <strong>${escapeHtml(changes.map((change) => change.values[1]).join(' / '))}</strong>
-            </div>` : '';
-    const insertionRows = insertions.length ? `
-            <div class="player-skill-level-diff-row is-added">
-                <span>Aggiunto</span>
-                <strong>${escapeHtml(insertions.join(' / '))}</strong>
-            </div>` : '';
-
-    return `
-        <div class="player-skill-level-diff" data-skill-level-diff="${escapeHtml(index)}">
-            ${changeRows}
-            ${insertionRows}
-        </div>
-    `;
-}
-
-function refreshSkillLevelDiffPreview(row, node, index) {
-    const diffElement = row?.querySelector?.('[data-skill-level-diff]');
-    if (!diffElement) return;
-    const current = getEffectiveSkillLevelDescription(node, index);
-    const previous = getNodeLevelComparisonDescription(node, index);
-    diffElement.outerHTML = renderSkillLevelDiffHtml(previous, current, index);
 }
 
 function buildSkillLevelTextNodeMap(text) {
@@ -2321,117 +2426,6 @@ function renderSkillNodeDescriptionForReading(node, requestedLevelIndex = null) 
         : currentDescription;
 }
 
-function trimSkillLevelComparisonText(value, maxLength = 180) {
-    const text = String(value || '').replace(/\s+/g, ' ').trim();
-    if (text.length <= maxLength) return text;
-    return `${text.slice(0, Math.max(1, maxLength - 1)).trimEnd()}…`;
-}
-
-function renderManualSkillLevelComparison(changeNotes, levelIndex) {
-    const rows = changeNotes.map((change) => {
-        const label = change.label || 'Modifica';
-        if (change.type === 'added' || change.type === 'removed') {
-            const isAdded = change.type === 'added';
-            const value = isAdded ? change.after : change.before;
-            return '<div class="player-skill-level-change-row is-manual ' + (isAdded ? 'is-added' : 'is-removed') + '">'
-                + '<span class="player-skill-level-change-kind"><i class="fas ' + (isAdded ? 'fa-plus' : 'fa-minus') + '" aria-hidden="true"></i> ' + (isAdded ? 'Nuovo' : 'Rimosso') + '</span>'
-                + '<span><strong class="player-skill-level-change-manual-label">' + escapeHtml(label) + '</strong>'
-                + (value ? '<span class="player-skill-level-change-manual-copy">' + escapeHtml(value) + '</span>' : '')
-                + '</span></div>';
-        }
-        return '<div class="player-skill-level-change-row is-manual is-value">'
-            + '<span class="player-skill-level-change-context">' + escapeHtml(label) + '</span>'
-            + '<span class="player-skill-level-change-values">'
-            + '<del>' + escapeHtml(change.before || '—') + '</del>'
-            + '<i class="fas fa-arrow-right" aria-hidden="true"></i>'
-            + '<strong>' + escapeHtml(change.after || '—') + '</strong>'
-            + '</span></div>';
-    }).join('');
-
-    return '<section class="player-skill-level-comparison is-manual" aria-label="Confronto curato manualmente">'
-        + '<header class="player-skill-level-comparison-head">'
-        + '<span>Cosa cambia</span>'
-        + '<strong>Livello ' + levelIndex + ' <i class="fas fa-arrow-right" aria-hidden="true"></i> Livello ' + (levelIndex + 1) + '</strong>'
-        + '</header><div class="player-skill-level-change-list">' + rows + '</div></section>';
-}
-function renderSkillNodeLevelComparisonForReading(node, requestedLevelIndex) {
-    const descriptions = getSkillLevelScalingDescriptions(node);
-    const levelIndex = Math.max(0, Math.min(descriptions.length - 1, Math.round(Number(requestedLevelIndex) || 0)));
-    if (levelIndex <= 0 || !descriptions[levelIndex - 1] || !descriptions[levelIndex]) return '';
-
-    const previousDescription = descriptions[levelIndex - 1];
-    const currentDescription = descriptions[levelIndex];
-    const levelDefinitions = getSkillNodeLevels(node);
-    const manualChanges = normalizeSkillLevelChangeNotes(levelDefinitions[levelIndex]);
-    if (manualChanges.length) return renderManualSkillLevelComparison(manualChanges, levelIndex);
-    const previousText = extractSkillLevelDiffText(previousDescription);
-    const currentText = extractSkillLevelDiffText(currentDescription);
-    const changes = buildSkillLevelScalingChanges([previousDescription, currentDescription]);
-    const previousTokens = tokenizeSkillLevelText(skillLevelHtmlToEditorText(previousDescription));
-    const changeRows = changes.slice(0, 8).map((change) => {
-        const tokenEnd = Math.max(change.tokenIndex + 1, Number(change.tokenEnd) || 0);
-        const start = Math.max(0, change.tokenIndex - 4);
-        const end = Math.min(previousTokens.length, tokenEnd + 4);
-        const before = previousTokens.slice(start, change.tokenIndex).map((token) => token.value).join(' ');
-        const after = previousTokens.slice(tokenEnd, end).map((token) => token.value).join(' ');
-        return `
-            <div class="player-skill-level-change-row is-value">
-                <span class="player-skill-level-change-context">${start > 0 ? '…' : ''}${escapeHtml(before)}</span>
-                <span class="player-skill-level-change-values">
-                    <del>${escapeHtml(change.rawValues?.[0] || change.values[0])}</del>
-                    <i class="fas fa-arrow-right" aria-hidden="true"></i>
-                    <strong>${escapeHtml(change.rawValues?.[1] || change.values[1])}</strong>
-                </span>
-                <span class="player-skill-level-change-context">${escapeHtml(after)}${end < previousTokens.length ? '…' : ''}</span>
-            </div>
-        `;
-    }).join('');
-    const hiddenChangeCount = Math.max(0, changes.length - 8);
-
-    const additions = buildSkillLevelFutureInsertions(previousDescription, currentDescription)
-        .map((entry) => trimSkillLevelComparisonText(entry.text))
-        .filter(Boolean);
-    const removals = buildSkillLevelFutureInsertions(currentDescription, previousDescription)
-        .map((entry) => trimSkillLevelComparisonText(entry.text))
-        .filter(Boolean);
-    const additionRows = additions.slice(0, 4).map((text) => `
-        <div class="player-skill-level-change-row is-added">
-            <span class="player-skill-level-change-kind"><i class="fas fa-plus" aria-hidden="true"></i> Nuovo</span>
-            <span>${escapeHtml(text)}</span>
-        </div>
-    `).join('');
-    const removalRows = removals.slice(0, 4).map((text) => `
-        <div class="player-skill-level-change-row is-removed">
-            <span class="player-skill-level-change-kind"><i class="fas fa-minus" aria-hidden="true"></i> Rimosso</span>
-            <span>${escapeHtml(text)}</span>
-        </div>
-    `).join('');
-    const hiddenTextChangeCount = Math.max(0, additions.length - 4) + Math.max(0, removals.length - 4);
-    const hasDetectedChanges = Boolean(changeRows || additionRows || removalRows);
-    const fallbackRow = hasDetectedChanges
-        ? ''
-        : previousText === currentText
-            ? '<div class="player-skill-level-change-empty"><i class="fas fa-equals" aria-hidden="true"></i> Nessuna variazione rispetto al livello precedente.</div>'
-            : `<div class="player-skill-level-change-row is-updated"><span class="player-skill-level-change-kind"><i class="fas fa-pen" aria-hidden="true"></i> Testo aggiornato</span><span>${escapeHtml(trimSkillLevelComparisonText(currentText))}</span></div>`;
-    const hiddenRows = hiddenChangeCount + hiddenTextChangeCount;
-
-    return `
-        <section class="player-skill-level-comparison" aria-label="Confronto con il livello precedente">
-            <header class="player-skill-level-comparison-head">
-                <span>Cosa cambia</span>
-                <strong>Livello ${levelIndex} <i class="fas fa-arrow-right" aria-hidden="true"></i> Livello ${levelIndex + 1}</strong>
-            </header>
-            <div class="player-skill-level-change-list">
-                ${changeRows}
-                ${additionRows}
-                ${removalRows}
-                ${fallbackRow}
-                ${hiddenRows ? `<div class="player-skill-level-change-more">+ ${hiddenRows} altre modifiche nella descrizione completa</div>` : ''}
-            </div>
-        </section>
-    `;
-}
-
 function renderSkillLevelChangeNotesEditor(level, levelIndex) {
     const changes = normalizeSkillLevelChangeNotes(level);
     const rows = changes.map((change, changeIndex) => {
@@ -2450,9 +2444,9 @@ function renderSkillLevelChangeNotesEditor(level, levelIndex) {
     }).join('');
 
     return '<details class="player-skill-level-change-editor" data-skill-editor-detail="manual-level-' + escapeHtml(levelIndex) + '">'
-        + '<summary><span>Riepilogo manuale</span><small>Opzionale · sostituisce il confronto automatico nella scheda</small><strong>' + changes.length + '</strong></summary>'
+        + '<summary><span>Note del DM · Grado ' + skillGradeNumber(levelIndex + 1) + '</span><strong>' + changes.length + '</strong></summary>'
         + '<div class="player-skill-level-change-edit-list">'
-        + (rows || '<p class="player-skill-editor-help">Nessuna modifica manuale: il confronto resta automatico.</p>')
+        + (rows || '<p class="player-skill-editor-help">Nessuna nota per questo grado.</p>')
         + '</div>'
         + '<button type="button" class="player-skill-action-button is-compact" data-skill-action="add-level-change" data-node-level-index="' + escapeHtml(levelIndex) + '"><i class="fas fa-plus" aria-hidden="true"></i> Aggiungi modifica</button>'
         + '</details>';
@@ -2705,9 +2699,9 @@ function saveCharacterSkillTreeState(character, treeKey, unlockedIds, levelMap =
 }
 
 // Presentation only: use the same predicates as unlocks, without changing saved data.
-function getSkillTreeRequirementView(tree, node, unlocked, progressMap, requestedLevel) {
+function getSkillTreeRequirementView(tree, node, unlocked, progressMap, requestedLevel, requirementsByLevel) {
     const group = isSkillTreeGroupNode(node);
-    const maxLevel = group ? 1 : Math.max(1, getSkillNodeLevels(node).length);
+    const maxLevel = group ? 1 : node.maxLevel || getSkillNodeLevels(node).length;
     const completedLevel = node.state === 'unlocked' ? (group ? 1 : Math.max(1, Number(node.level) || 1)) : 0;
     const nextLevel = Math.min(maxLevel, completedLevel + 1);
     const level = Math.max(1, Math.min(maxLevel, Number(requestedLevel) || nextLevel));
@@ -2718,12 +2712,13 @@ function getSkillTreeRequirementView(tree, node, unlocked, progressMap, requeste
         complete: isSkillTreeRequirementSatisfied(id, unlocked, tree)
     })) : [];
     const dependencyReady = !dependencies.length || (mode === 'any' ? dependencies.some(row => row.complete) : dependencies.every(row => row.complete));
-    const external = getSkillTreeExternalRequirementsForLevel(node, level).map(requirement => {
+    const requirements = requirementsByLevel ? requirementsByLevel.get(level) || [] : getSkillTreeExternalRequirementsForLevel(node, level);
+    const external = requirements.map(requirement => {
         const progress = completed ? requirement.target : getSkillTreeExternalProgress(progressMap, node.id, requirement);
         return {...requirement, progress, complete: progress >= requirement.target, ratio: Math.min(1, progress / requirement.target)};
     });
     const blockers = [];
-    if (!completed && level > completedLevel + 1) blockers.push(`Completa prima il livello ${level - 1}.`);
+    if (!completed && level > completedLevel + 1) blockers.push(`Completa prima il grado ${skillGradeNumber(level - 1)}.`);
     if (!completed && level === 1 && !group) {
         const siblings = getExclusiveSkillTreeSiblingIds(tree, node.id).filter(id => unlocked.has(String(id)));
         if (siblings.length) blockers.push(`Scelta alternativa già attiva: ${siblings.map(id => getSkillTreeNodeLabel(tree, id)).join(', ')}.`);
@@ -2750,18 +2745,54 @@ function getSkillTreeRequirementView(tree, node, unlocked, progressMap, requeste
     return {level, maxLevel, completedLevel, completed, nextLevel, dependencies, dependencyReady, external, mode, total, done, ready, percent, blockers, summary};
 }
 
-function renderSkillTreeRequirementChecklist(view, nodeId, canEditProgress, canUpdateProgress = canEditProgress) {
-    const stages = Array.from({length: view.maxLevel}, (_, index) => index + 1).map(level => `<option value="${level}" ${level === view.level ? 'selected' : ''}>${level === 1 ? 'Sblocco' : `Livello ${level}`}${level <= view.completedLevel ? ' · completato' : ''}</option>`).join('');
-    const dependencies = view.dependencies.map(row => `<button type="button" class="skill-requirement-row is-dependency ${row.complete ? 'is-complete' : ''}" data-skill-requirement-focus="${escapeHtml(row.id)}"><i class="fas ${row.complete ? 'fa-circle-check' : 'fa-circle'}" aria-hidden="true"></i><span><strong>${escapeHtml(row.label)}</strong><small>${row.complete ? 'Abilità sbloccata' : view.mode === 'any' && view.dependencyReady ? 'Alternativa facoltativa' : 'Abilità da sbloccare'}</small></span><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></button>`).join('');
-    const external = view.external.map(row => {
-        const editable = canEditProgress && !view.completed && view.level === view.completedLevel + 1;
-        const attributes = `data-skill-external-progress data-skill-node-id="${escapeHtml(nodeId)}" data-skill-external-id="${escapeHtml(row.id)}"`;
-        const control = row.target === 1
-            ? `<label class="skill-requirement-check"><input type="checkbox" ${attributes} ${row.complete ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="Completa ${escapeHtml(row.label)}"><span>${row.complete ? 'Completato' : 'Da completare'}</span></label>`
-            : `<div class="player-skill-external-controls"><button type="button" data-skill-external-action="decrement" data-skill-node-id="${escapeHtml(nodeId)}" data-skill-external-id="${escapeHtml(row.id)}" ${editable && row.progress > 0 ? '' : 'disabled'} aria-label="Diminuisci ${escapeHtml(row.label)}"><i class="fas fa-minus" aria-hidden="true"></i></button><input type="number" min="0" max="${row.target}" step="1" value="${row.progress}" ${attributes} ${editable ? '' : 'disabled'} aria-label="Progresso ${escapeHtml(row.label)}"><button type="button" data-skill-external-action="increment" data-skill-node-id="${escapeHtml(nodeId)}" data-skill-external-id="${escapeHtml(row.id)}" ${editable && !row.complete ? '' : 'disabled'} aria-label="Aumenta ${escapeHtml(row.label)}"><i class="fas fa-plus" aria-hidden="true"></i></button></div>`;
-        return `<div class="skill-requirement-row ${row.complete ? 'is-complete' : ''}"><i class="fas ${row.complete ? 'fa-circle-check' : row.progress ? 'fa-circle-half-stroke' : 'fa-circle'}" aria-hidden="true"></i><span><strong>${escapeHtml(row.label)}</strong><small>${row.target === 1 ? 'Obiettivo' : `${row.progress} / ${row.target} · quantità per questa tappa`}</small></span>${control}${row.target > 1 ? `<div class="skill-requirement-track" style="--requirement-progress:${Math.round(row.ratio * 100)}%"><i></i></div>` : ''}</div>`;
+function renderSkillTreeRequirementChecklist(view, nodeId, canEditProgress, canUpdateProgress = canEditProgress, cost = 0, balance = 0) {
+    const next = view.level === view.completedLevel + 1;
+    const editable = canEditProgress && next;
+    const counterDigits = view.external.reduce((width, row) => Math.max(width, String(row.target).length), 2);
+    const ready = view.ready && cost <= balance;
+    const status = view.completed ? 'Acquisito' : next ? (ready ? 'Pronto' : 'Da sbloccare') : '';
+    const grade = view.maxLevel > 1 ? 'Grado ' + skillGradeNumber(view.level) : 'Sblocco';
+    const dependencies = view.dependencies.map(row => {
+        const state = row.complete ? 'Sbloccata' : view.mode === 'any' && view.dependencyReady ? 'Alternativa facoltativa' : 'Da sbloccare';
+        return `<button type="button" class="skill-requirement-row is-dependency${row.complete ? ' is-complete' : ''}" data-skill-requirement-focus="${escapeHtml(row.id)}">
+            <i class="fas ${row.complete ? 'fa-circle-check' : 'fa-link'}" aria-hidden="true"></i>
+            <span><strong>${escapeHtml(row.label)}</strong><small>${state}</small></span><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`;
     }).join('');
-    return `<section class="skill-requirement-checklist ${view.ready ? 'is-ready' : ''}"><header><div><span class="skill-requirement-eyebrow">${view.completed ? 'Requisiti completati' : 'Cosa manca per sbloccare'}</span><strong>${escapeHtml(view.summary)}</strong></div>${view.maxLevel > 1 ? `<label class="skill-requirement-stage"><span>Tappa</span><select data-skill-requirement-stage data-skill-node-id="${escapeHtml(nodeId)}">${stages}</select></label>` : ''}</header>${view.dependencies.length ? `<p class="skill-requirement-rule">${view.mode === 'any' ? 'Basta una delle seguenti abilità' : 'Servono tutte le seguenti abilità'}</p>` : ''}<div class="skill-requirement-list">${dependencies}${external || (!dependencies ? '<p class="skill-requirement-empty">Nessun requisito da completare per questa tappa.</p>' : '')}</div>${view.blockers.map(reason => `<p class="skill-requirement-blocker"><i class="fas fa-lock" aria-hidden="true"></i>${escapeHtml(reason)}</p>`).join('')}<footer>${view.total ? `${view.done} / ${view.total} requisiti completati` : 'Nessun requisito aggiuntivo'}${canUpdateProgress && !canEditProgress && !view.completed && view.external.length ? ' · Seleziona il nodo per aggiornare i progressi' : ''}</footer></section>`;
+    const objectives = view.external.map(row => {
+        const fullLabel = escapeHtml(row.label);
+        const unit = /(?:\s+ORE|\s*\([Oo][Rr][Ee]\))$/.exec(row.label);
+        const name = unit ? row.label.slice(0, unit.index) : row.label;
+        const qualifier = /^(.*?)\s+\(([^()]+)\)$/.exec(name);
+        const label = `<span><strong>${escapeHtml(qualifier ? qualifier[1] : name)}</strong>${qualifier ? `<small>${escapeHtml(qualifier[2])}</small>` : ''}</span>`;
+        const attrs = `data-skill-node-id="${escapeHtml(nodeId)}" data-skill-external-id="${escapeHtml(row.id)}"`;
+        const amount = `${row.target}${unit ? (row.target === 1 ? ' ora' : ' ore') : ''}`;
+        let control;
+        if (row.target === 1 && !unit) {
+            const state = row.complete ? 'Completato' : 'Da completare';
+            control = editable ? `<label class="skill-requirement-check"><input type="checkbox" data-skill-external-progress ${attrs} ${row.complete ? 'checked' : ''} aria-label="Completa ${fullLabel}">${state}</label>`
+                : `<span class="skill-requirement-amount">${state}</span>`;
+        } else if (editable) {
+            control = `<div class="skill-requirement-counter" role="group" aria-label="${fullLabel}, obiettivo ${amount}">
+                <button type="button" data-skill-external-action="decrement" ${attrs} ${row.progress ? '' : 'disabled'} aria-label="Diminuisci ${fullLabel}">−</button>
+                <label><input type="number" inputmode="numeric" min="0" max="${row.target}" step="1" value="${row.progress}" data-skill-external-progress ${attrs} aria-label="Progresso ${fullLabel}">
+                    <span>/ ${amount}</span></label>
+                <button type="button" data-skill-external-action="increment" ${attrs} ${row.complete ? 'disabled' : ''} aria-label="Aumenta ${fullLabel}">+</button></div>`;
+        } else {
+            control = `<span class="skill-requirement-amount">${next || view.completed || row.progress ? `${row.progress} / ` : ''}${amount}</span>`;
+        }
+        return `<div class="skill-requirement-row${row.complete ? ' is-complete' : ''}"><i class="fas ${row.complete ? 'fa-circle-check' : unit ? 'fa-clock' : 'fa-circle'}" aria-hidden="true"></i>${label}${control}</div>`;
+    }).join('');
+    const dependencyRule = view.dependencies.length > 1
+        ? (view.mode === 'any' ? 'Una di queste abilità' : 'Tutte queste abilità') : 'Abilità richiesta';
+    const pointCost = cost ? `<div class="skill-requirement-row"><i class="fas fa-coins" aria-hidden="true"></i><span><strong>Costo di sblocco</strong></span><span class="skill-requirement-amount">${cost} ${cost === 1 ? 'punto' : 'punti'}</span></div>` : '';
+    const hint = canUpdateProgress && !canEditProgress && next && view.external.length
+        ? '<p class="skill-requirement-hint">Seleziona il nodo per aggiornare i progressi.</p>' : '';
+    const blockers = next && cost > balance ? [...view.blockers, `Hai ${balance} punti su ${cost} richiesti.`] : view.blockers;
+    return `<section class="skill-requirement-checklist${next ? ' is-next' : ''}"${editable ? ` style="--counter-digits: ${counterDigits}ch"` : ''}>
+        <header><h5>${grade}</h5>${status ? `<span class="skill-requirement-status${view.completed || ready ? ' is-complete' : ''}">${status}</span>` : ''}</header>
+        ${dependencies ? `<p class="skill-requirement-rule">${dependencyRule}</p>${dependencies}` : ''}${objectives}${pointCost}
+        ${!dependencies && !objectives && !pointCost ? '<p class="skill-requirement-empty">Nessun requisito aggiuntivo.</p>' : ''}
+        ${blockers.map(reason => `<p class="skill-requirement-blocker">${escapeHtml(reason)}</p>`).join('')}${hint}</section>`;
 }
 
 function renderSkillTreeNodeProgress(view, level, maxLevel) {
@@ -3129,14 +3160,9 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
     let treePointWallet = normalizeSkillTreePointWallet(stateRecord?.treePointWallet);
     let selectedNodeId = currentNodes[0]?.id || '';
     let lockedInfoNodeId = '';
-    const previewLevelByNodeId = new Map();
-    const requirementStageByNodeId = new Map();
     const expandedRequirements = new Set();
-    const gradeComparisonOpen = new Map();
-    const individualGradeEditors = new Set();
     let editingGradeModel = null;
     const editorLevelByNodeId = new Map();
-    const skillLevelDiffTimers = new Map();
     let editMode = false;
     let snapToGrid = false;
     let snapToNodes = true;
@@ -3290,6 +3316,21 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
         const insufficient = (state === 'unlockable' && !canAfford(1)) || (state === 'unlocked' && maxLevel > level && !canAfford(level + 1));
         return `<div class="player-skill-info-actions" aria-label="Azioni nodo">${buttons.join('')}${insufficient ? '<small class="skill-point-insufficient" role="status">Punti insufficienti</small>' : ''}</div>`;
     };
+    const renderRequirements = (node) => {
+        const byLevel = new Map();
+        for (const requirement of getSkillTreeExternalRequirements(node)) {
+            if (!byLevel.has(requirement.level)) byLevel.set(requirement.level, []);
+            byLevel.get(requirement.level).push(requirement);
+        }
+        const canEdit = canEditUnlocks && lockedInfoNodeId === String(node.id);
+        const stages = Array.from({length:node.maxLevel || 1}, (_, index) => {
+            const level = index + 1;
+            const view = getSkillTreeRequirementView(workingTree, node, unlockedIds, nodeExternalProgress, level, byLevel);
+            return renderSkillTreeRequirementChecklist(view, node.id, canEdit, canEditUnlocks,
+                getSkillTreePointCost(workingTree, node, level), treePointWallet.balance);
+        });
+        return '<div class="skill-requirement-stages">' + stages.join('') + '</div>';
+    };
     const updateInfo = (node) => {
         if (!node) {
             setDefaultInfo();
@@ -3297,8 +3338,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
         }
 
         const isGroupNode = isSkillTreeGroupNode(node);
-        const editable = false;
-        const isInfoLocked = !editable && lockedInfoNodeId && String(node.id) === String(lockedInfoNodeId);
+        const isInfoLocked = String(node.id) === lockedInfoNodeId;
         const nodeId = String(node.id || '');
         const definitionNode = workingTree.nodes.find((entry) => String(entry.id) === nodeId) || node;
         const levelDefinitions = isGroupNode ? [] : getSkillNodeLevels(definitionNode);
@@ -3308,120 +3348,25 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
         const actualLevel = !isGroupNode && node.state === 'unlocked'
             ? Math.max(1, Math.min(maxLevel, Math.round(Number(node.level) || 1)))
             : 0;
-        const defaultPreviewLevel = actualLevel || 1;
-        const requestedPreviewLevel = Math.round(Number(previewLevelByNodeId.get(nodeId)) || defaultPreviewLevel);
-        const previewLevel = Math.max(1, Math.min(maxLevel, editable ? defaultPreviewLevel : requestedPreviewLevel));
-        const previewLevelData = levelDefinitions[previewLevel - 1] || levelDefinitions[0] || {};
-        const previewTitle = previewLevelData.title || definitionNode.title || node.title || 'Abilita';
-        const previewFlavor = getSkillNodeSharedFlavor(definitionNode) || getSkillNodeSharedFlavor(node);
-        const icon = isGroupNode ? '' : resolveSkillAssetPath(previewLevelData.icon || definitionNode.icon || node.icon);
-        const requirementView = getSkillTreeRequirementView(workingTree, node, unlockedIds, nodeExternalProgress, requirementStageByNodeId.get(nodeId));
-        const requirementsLabel = `<details class="skill-requirement-disclosure" data-skill-requirements-disclosure="${escapeHtml(nodeId)}" ${expandedRequirements.has(nodeId) ? 'open' : ''}><summary aria-label="Requisiti per lo sblocco"><i class="fas fa-lock" aria-hidden="true"></i><span>Requisiti</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>${renderSkillTreeRequirementChecklist(requirementView, nodeId, Boolean(isInfoLocked && canEditUnlocks), canEditUnlocks)}</details>`;
-        const gradeModel = !editable && maxLevel > 1 ? getSkillGradeModel(definitionNode) : null;
-        const individualGrades = !gradeModel && !editable && maxLevel > 1 && definitionNode.gradeTemplate?.mode === 'individual';
-        const useGrades = gradeModel || individualGrades;
-        const descriptionHtml = gradeModel ? skillGradeHtml(gradeModel, previewLevel - 1, 'highlight', actualLevel - 1) : editable
-            ? (normalizeSkillLevelStoredHtml(node.desc || '') || '<p>Nessun dettaglio disponibile.</p>')
-            : isGroupNode
-                ? (normalizeSkillLevelStoredHtml(node.desc || '') || '<p>Gruppo di scelte dell albero.</p>')
-                : renderSkillNodeDescriptionForReading(definitionNode, previewLevel - 1);
-        const nextProgressLevel = actualLevel < maxLevel ? actualLevel + 1 : 0;
-        const levelNavigationHtml = !editable && !isGroupNode && maxLevel > 1 ? `
-            <div class="player-skill-level-browser" aria-label="Anteprima livelli">
-                <div class="player-skill-level-browser-label">
-                    <span>Progressione del nodo</span>
-                    <small>Scegli un livello per confrontarlo</small>
-                </div>
-                <div class="player-skill-level-browser-steps">
-                    ${Array.from({ length: maxLevel }, (_, index) => {
-                        const level = index + 1;
-                        const isCurrent = actualLevel > 0 && level === actualLevel;
-                        const isObtained = actualLevel > 0 && level < actualLevel;
-                        const isNext = nextProgressLevel > 0 && level === nextProgressLevel;
-                        const stageLabel = isCurrent
-                            ? 'Attuale'
-                            : isObtained
-                                ? 'Ottenuto'
-                                : isNext
-                                    ? (actualLevel > 0 ? 'Prossimo' : 'Da sbloccare')
-                                    : 'Futuro';
-                        const classes = [
-                            isCurrent ? 'is-current' : '',
-                            isObtained ? 'is-obtained' : '',
-                            isNext ? 'is-next' : '',
-                            level === previewLevel ? 'is-previewing' : '',
-                            !isCurrent && !isObtained && !isNext ? 'is-future' : ''
-                        ].filter(Boolean).join(' ');
-                        return `
-                            <button type="button" class="player-skill-level-step ${classes}" data-skill-level-preview="${level}" data-skill-node-id="${escapeHtml(nodeId)}" aria-pressed="${level === previewLevel ? 'true' : 'false'}" aria-label="Mostra livello ${level}: ${stageLabel}">
-                                <strong>${level}</strong>
-                                <span>${stageLabel}</span>
-                            </button>
-                        `;
-                    }).join('')}
-                </div>
-            </div>
-        ` : '';
-        const previewContextLabel = previewLevel === actualLevel && actualLevel > 0
-            ? 'Descrizione attuale'
-            : previewLevel === nextProgressLevel
-                ? (actualLevel > 0 ? 'Anteprima prossimo livello' : 'Livello da sbloccare')
-                : previewLevel < actualLevel
-                    ? 'Livello ottenuto'
-                    : 'Anteprima livello futuro';
-        const previewLevelLabel = previewLevelData.label || `Livello ${previewLevel}`;
-        const levelReadingHeaderHtml = !editable && !isGroupNode && maxLevel > 1 ? `
-            <div class="player-skill-level-reading-head">
-                <span>${escapeHtml(previewContextLabel)}</span>
-                <strong>${escapeHtml(previewLevelLabel)}</strong>
-            </div>
-        ` : '';
-        const levelComparisonHtml = !gradeModel && !editable && !isGroupNode && maxLevel > 1
-            ? renderSkillNodeLevelComparisonForReading(definitionNode, previewLevel - 1)
-            : '';
-
-        let gradeReading = '';
-        if (useGrades) {
-            const fields = gradeModel?.fields || [];
-            const requirements = getSkillTreeExternalRequirements(definitionNode);
-            const formatRequirement = r => /studio.*ore/i.test(r.label) ? r.target + ' ore di studio'
-                : r.label + (r.target > 1 ? ' × ' + r.target : '');
-            const needs = level => {
-                const items = requirements.filter(r => r.level === level).map(formatRequirement);
-                const cost = getSkillTreePointCost(workingTree, definitionNode, level);
-                if (skillTreePointsEnabled(workingTree) && cost) items.push(cost + (cost === 1 ? ' punto' : ' punti'));
-                return items.join(' · ');
-            };
-            const next = nextProgressLevel;
-            const changes = next > 1 ? (gradeModel
-                ? skillGradeChanges({fields: fields.filter(field => !hasInlineGradeScale(field))}, next - 1)
-                : normalizeSkillLevelChangeNotes(levelDefinitions[next - 1]).filter(note => note.id !== definitionNode.gradeTemplate?.review?.noteId)) : [];
-            const nextNeeds = next ? needs(next) : '';
-            const gradeButton = i => `<button type="button" class="player-skill-action-button is-compact" aria-pressed="${previewLevel === i + 1}" aria-label="Mostra grado ${skillGradeNumber(i + 1)}" data-skill-level-preview="${i + 1}" data-skill-node-id="${escapeHtml(nodeId)}">${skillGradeNumber(i + 1)}</button>`;
-            const comparison = useGradeMatrix(fields, levelDefinitions.length)
-                ? renderGradeMatrix(fields, levelDefinitions, gradeButton, (field, _, i) => escapeHtml(skillGradeValue(field, i) || '–'),
-                    '<tr><th scope="row">Requisiti</th>' + levelDefinitions.map((_, i) => '<td>' + escapeHtml(needs(i + 1) || '–') + '</td>').join('') + '</tr>')
-                : `<div class="skill-grade-table-scroll"><table class="skill-grade-table"><thead><tr><th>Grado</th>${fields.map(f => '<th>' + escapeHtml(f.displayLabel || f.label) + '</th>').join('')}<th>Requisiti del grado</th></tr></thead>
-                    <tbody>${levelDefinitions.map((_, i) => `<tr><th>${gradeButton(i)}</th>${fields.map(f => '<td>' + escapeHtml(skillGradeValue(f, i) || '-') + '</td>').join('')}<td>${escapeHtml(needs(i + 1) || '-')}</td></tr>`).join('')}</tbody></table></div>`;
-            // Keep every paragraph containing a grade value visible, even after a short introduction.
-            const content = document.createElement('template');
-            content.innerHTML = descriptionHtml;
-            const blocks = [...content.content.children];
-            const lastVisible = Math.max(0, blocks.findLastIndex(block => block.querySelector('.skill-grade-value')));
-            if (gradeModel && blocks.length > lastVisible + 1) {
-                const details = document.createElement('details');
-                details.className = 'skill-grade-disclosure';
-                details.innerHTML = '<summary>Leggi l’abilità completa</summary>';
-                blocks[lastVisible].after(details);
-                while (details.nextSibling) details.append(details.nextSibling);
-            }
-            gradeReading = `<div class="player-skill-info-desc">${content.innerHTML}</div>
-                ${next && (changes.length || nextNeeds) ? `<div class="skill-grade-next"><strong>${actualLevel ? 'Prossimo grado' : 'Grado da sbloccare'} · ${skillGradeNumber(next)}</strong>
-                    ${changes.map(c => `<span>${escapeHtml(fields.find(f => f.label === c.label)?.displayLabel || c.label)} · ${escapeHtml(c.after || '-')}</span>`).join('')}
-                    ${nextNeeds ? `<small>Richiede ${escapeHtml(nextNeeds)}</small>` : ''}</div>` : ''}
-                <details class="skill-grade-disclosure" data-compare-grades="${escapeHtml(nodeId)}" ${(gradeComparisonOpen.get(nodeId) ?? (fields.length > 0 && !fields.some(hasInlineGradeScale))) ? 'open' : ''}><summary>Confronta i gradi</summary>
-                    ${comparison}${individualGrades && previewLevel > 1 ? levelComparisonHtml : ''}</details>${gradeImportNotes(gradeModel || definitionNode.gradeTemplate)}`;
-        }
+        const currentGrade = levelDefinitions[Math.max(0, actualLevel - 1)];
+        const title = currentGrade?.title || definitionNode.title || node.title || 'Abilità';
+        const flavor = getSkillNodeSharedFlavor(definitionNode) || getSkillNodeSharedFlavor(node);
+        const icon = isGroupNode ? '' : resolveSkillAssetPath(currentGrade?.icon || definitionNode.icon || node.icon);
+        const multipleGrades = !isGroupNode && maxLevel > 1;
+        const gradeModel = multipleGrades ? getSkillGradeModel(definitionNode) : null;
+        const descriptionHtml = multipleGrades
+            ? renderSkillGradeOverview(definitionNode, levelDefinitions, gradeModel, actualLevel)
+            : isGroupNode ? normalizeSkillLevelStoredHtml(node.desc || '') || '<p>Gruppo di scelte dell’albero.</p>'
+                : renderSkillNodeDescriptionForReading(definitionNode, 0);
+        const notes = multipleGrades ? gradeImportNotes(gradeModel || {
+            ...definitionNode.gradeTemplate, originalNotes: definitionNode.gradeTemplate?.originalNotes || levelDefinitions.map(level => level.changeNotes)
+        }) : '';
+        const levelStatusHtml = multipleGrades
+            ? `<span class="player-skill-info-level">${actualLevel ? 'Grado ' + skillGradeNumber(actualLevel) + ' / ' + skillGradeNumber(maxLevel) : maxLevel + ' gradi'}</span>` : '';
+        const open = expandedRequirements.has(nodeId);
+        const requirementsLabel = `<details class="skill-requirement-disclosure" data-skill-requirements-disclosure="${escapeHtml(nodeId)}"${open ? ' open' : ''}>
+            <summary><i class="fas fa-list-check" aria-hidden="true"></i>Requisiti<i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+            ${open ? renderRequirements(node) : ''}</details>`;
         const groupDetails = isGroupNode ? (() => {
             const childIds = getSkillTreeGroupChildren(node);
             const limits = getSkillTreeGroupChoiceLimits(node, childIds.length);
@@ -3447,33 +3392,21 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
             ? (node.state === 'unlocked' ? 'Completato' : node.state === 'unlockable' ? 'Disponibile' : 'Bloccato')
             : (node.state === 'unlocked' ? 'Sbloccata' : node.state === 'unlockable' ? 'Disponibile' : 'Bloccata');
         const actionButtons = isInfoLocked ? renderNodeProgressActions(node) : '';
-        const richTextToolbar = editable ? `
-                    <div class="player-skill-rich-toolbar" role="toolbar" aria-label="Formato descrizione abilita">
-                        <button type="button" data-skill-rich-command="bold" title="Grassetto"><i class="fas fa-bold" aria-hidden="true"></i></button>
-                        <button type="button" data-skill-rich-command="italic" title="Corsivo"><i class="fas fa-italic" aria-hidden="true"></i></button>
-                        <button type="button" data-skill-rich-command="underline" title="Sottolineato"><i class="fas fa-underline" aria-hidden="true"></i></button>
-                        <button type="button" data-skill-rich-command="insertUnorderedList" title="Elenco puntato"><i class="fas fa-list-ul" aria-hidden="true"></i></button>
-                        <button type="button" data-skill-rich-command="insertOrderedList" title="Elenco numerato"><i class="fas fa-list-ol" aria-hidden="true"></i></button>
-                    </div>
-        ` : '';
         infoPanel.innerHTML = `
                     <header class="player-skill-info-header">
-                        ${icon ? `<button type="button" class="player-skill-info-icon-button" data-skill-node-icon-preview data-image-src="${escapeHtml(icon)}" aria-label="Ingrandisci icona: ${escapeHtml(previewTitle)}" title="Ingrandisci immagine"><img src="${icon}" alt="${escapeHtml(previewTitle)}" class="player-skill-info-icon doc-image-popup" data-image-src="${escapeHtml(icon)}"></button>` : ''}
-                        <h4 class="player-skill-info-title" ${editable ? 'contenteditable="true" data-skill-preview-field="title" spellcheck="false"' : ''}>${escapeHtml(previewTitle)}</h4>
+                        ${icon ? `<button type="button" class="player-skill-info-icon-button" data-skill-node-icon-preview data-image-src="${escapeHtml(icon)}" aria-label="Ingrandisci icona di ${escapeHtml(title)}" title="Ingrandisci immagine"><img src="${escapeHtml(icon)}" alt="${escapeHtml(title)}" class="player-skill-info-icon doc-image-popup" data-image-src="${escapeHtml(icon)}"></button>` : ''}
+                        <h4 class="player-skill-info-title">${escapeHtml(title)}</h4>
                     </header>
                     <div class="player-skill-info-state-row">
                         <div class="player-skill-info-state is-${escapeHtml(node.state || 'locked')}">${escapeHtml(stateText)}</div>
-                        ${!isGroupNode && maxLevel > 1 ? `<div class="player-skill-info-level">${useGrades ? (actualLevel ? 'Grado ' + skillGradeNumber(actualLevel) + ' di ' + skillGradeNumber(maxLevel) : 'Da sbloccare') : 'Livello ' + actualLevel + ' / ' + maxLevel}</div>` : ''}
+                        ${levelStatusHtml}
                         ${actionButtons}
                     </div>
-                    ${editable || previewFlavor ? `<p class="player-skill-info-flavor" ${editable ? 'contenteditable="true" data-skill-preview-field="flavor" spellcheck="true"' : ''}>${escapeHtml(previewFlavor)}</p>` : ''}
-                    ${richTextToolbar}
+                    ${flavor ? `<p class="player-skill-info-flavor">${escapeHtml(flavor)}</p>` : ''}
                     ${groupDetails}
                     ${requirementsLabel}
-                    ${useGrades ? `${previewLevel !== defaultPreviewLevel ? '<strong class="skill-grade-preview-label">Anteprima · Grado ' + skillGradeNumber(previewLevel) + '</strong>' : ''}${gradeReading}` : `${levelNavigationHtml}
-                    ${levelReadingHeaderHtml}
-                    ${levelComparisonHtml}
-                    <div class="player-skill-info-desc ${editable ? 'is-editable' : ''}" ${editable ? 'contenteditable="true" data-skill-preview-field="desc" spellcheck="true"' : ''}>${descriptionHtml}</div>`}
+                    <div class="player-skill-info-desc">${descriptionHtml}</div>
+                    ${notes}
                 `;
         formatSkillNodeReadingPanel(infoPanel);
     };
@@ -4304,16 +4237,6 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
         return { x: 50, y: 50 };
     };
 
-    const scheduleSkillLevelDiffPreview = (row, node, index) => {
-        const key = String(node?.id || '') + ':' + String(index);
-        window.clearTimeout(skillLevelDiffTimers.get(key));
-        skillLevelDiffTimers.set(key, window.setTimeout(() => {
-            skillLevelDiffTimers.delete(key);
-            if (!row?.isConnected) return;
-            refreshSkillLevelDiffPreview(row, node, index);
-        }, 200));
-    };
-
     const captureEditorViewState = () => {
         if (!editorPanel) return null;
         const scroller = editorPanel.querySelector('.player-skill-workspace-scroll');
@@ -4735,7 +4658,39 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
         if (!node || isSkillTreeGroupNode(node) || !skillTreePointsEnabled(workingTree)) return '';
         return '<label class="skill-point-cost-control">Costo in punti · Livello '+(index + 1)+'<input type="number" min="0" max="1000000000000" step="1" data-skill-node-point-cost data-skill-node-point-level="'+index+'" value="'+getSkillTreePointCost(workingTree, node, index + 1)+'"><small>0 rende questo livello gratuito. I livelli senza un costo proprio usano quello base.</small></label>';
     };
-    const buildSimpleEditorToolbar = () => renderSkillRichTextToolbar();
+    function renderNodeTextEditor(node) {
+        const group = isSkillTreeGroupNode(node);
+        const model = group ? null : editableSkillGradeModel(node);
+        editingGradeModel = model ? {node, model} : null;
+        const text = model ? skillGradeHtml(model, 0, 'edit') : normalizeSkillLevelStoredHtml(node.desc);
+        return `<div class="player-skill-simple-field player-skill-simple-description player-skill-level-row skill-upgrade-editor" data-skill-level-row="0">
+            <span>Descrizione</span>${renderSkillRichTextToolbar('Formato descrizione', 'data-skill-level-rich-command', !group)}
+            <div class="player-skill-level-rich-editor" contenteditable="true" data-node-base-field="desc" ${model ? 'data-grade-text' : ''}
+                role="textbox" aria-label="Descrizione del nodo" aria-multiline="true" spellcheck="true">${text || '<p><br></p>'}</div>
+            <p class="skill-grade-error" data-grade-error role="status"></p></div>`;
+    }
+
+    function renderNodeGradeSettings(node, levels, index) {
+        if (!levels.length) return '';
+        const grade = levels[index];
+        const requirements = getSkillTreeExternalRequirements(node);
+        const rows = levels.map((level, i) => {
+            const needs = requirements.filter(r => r.level === i + 1).map(r => r.label + (r.target > 1 ? ' × ' + r.target : ''));
+            return `<div class="skill-upgrade-row"><strong>Grado ${skillGradeNumber(i + 1)}</strong>
+                <span>${escapeHtml(needs.join(' · ') || 'Nessun requisito esterno')}</span>${buildNodePointCostControl(node, i)}
+                <button type="button" class="player-skill-action-button is-compact" data-skill-action="grade-requirements" data-grade-index="${i}">Requisiti</button>
+                ${i ? `<button type="button" class="player-skill-action-button is-compact is-danger" data-skill-action="delete-node-level" data-node-level-index="${i}" aria-label="Elimina grado ${i + 1}"><i class="fas fa-trash" aria-hidden="true"></i></button>` : ''}</div>`;
+        }).join('');
+        return `<details class="player-skill-guided-options" data-skill-editor-detail="node-grades"><summary>Gradi e requisiti · ${levels.length}</summary>
+            ${rows}<button type="button" class="player-skill-action-button is-compact" data-skill-action="add-node-level">Aggiungi grado</button></details>
+            ${levels.length > 1 ? `<label class="player-skill-simple-field">Grado da modificare<select data-skill-grade-context>${levels.map((_, i) =>
+                `<option value="${i}" ${i === index ? 'selected' : ''}>Grado ${skillGradeNumber(i + 1)}</option>`).join('')}</select></label>` : ''}
+            ${index ? `<details class="player-skill-guided-options" data-skill-editor-detail="grade-name"><summary>Nomi del grado</summary>
+                <label>Nome del grado<input maxlength="80" data-node-level-index="${index}" data-node-level-field="label" value="${escapeHtml(grade.label || '')}"></label>
+                <label>Titolo alternativo<input maxlength="120" data-node-level-index="${index}" data-node-level-field="title" value="${escapeHtml(grade.title || '')}"></label></details>` : ''}
+            ${index && !skillTreeSimpleEditorEnabled ? renderSkillLevelChangeNotesEditor(grade, index) : ''}
+            ${renderNodeAiActions(node, index)}`;
+    }
 
     const updateSimpleEditorPreview = (node) => {
         if (!editorPanel || !node) return;
@@ -4880,51 +4835,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
         const selectedFlavor = getSkillNodeSharedFlavor(node);
         const icon = !isGroup && levelIcon(node, levelIndex);
         const selectedIcon = icon ? resolveSkillAssetPath(icon) : '';
-        const simpleTab = editorTab === 'unlock' ? 'unlock' : 'content';
-        const model = !isGroup && simpleTab === 'content' ? getSkillGradeModel(node) : null;
-        const sharedEditor = model && !individualGradeEditors.has(String(node.id));
-        editingGradeModel = sharedEditor ? {node, model} : null;
-        const editorContextKey = ['simple', String(node?.id || ''), simpleTab, levelIndex].join('|');
-        const addLevelButton = '<button type="button" class="player-skill-action-button is-compact" data-skill-action="add-node-level"><i class="fas fa-plus" aria-hidden="true"></i> Aggiungi grado</button>';
-        const gradeModeButton = model ? `<button type="button" class="player-skill-action-button is-compact" data-skill-action="toggle-grade-editor">${sharedEditor ? 'Dettagli per grado' : 'Modifica testo condiviso'}</button>` : '';
-        const renderGradeEditor = () => {
-            const requirements = getSkillTreeExternalRequirements(node);
-            const inputAttrs = (field, column, index) => `aria-label="${escapeHtml(field.displayLabel || field.label)} · Grado ${skillGradeNumber(index + 1)}" data-grade-column="${column}" data-grade-index="${index}"`;
-            const valueInput = (field, column, index) => `<input ${inputAttrs(field, column, index)} value="${escapeHtml(field.values[index])}">`;
-            const fields = useGradeMatrix(model.fields, levels.length)
-                ? renderGradeMatrix(model.fields, levels, i => 'Grado ' + skillGradeNumber(i + 1), valueInput)
-                : model.fields.map((field, column) => {
-                const values = field.values.map((value, index) => {
-                    const grade = 'Grado ' + skillGradeNumber(index + 1);
-                    if (field.rich) return `<details class="skill-grade-rich-value"><summary>${grade}</summary>
-                        <div class="player-skill-level-rich-editor" contenteditable="true" role="textbox" aria-multiline="true" ${inputAttrs(field, column, index)}>${skillGradeFragment(value)}</div></details>`;
-                    return `<label><span>${grade}</span>${valueInput(field, column, index)}</label>`;
-                }).join('');
-                return `<fieldset class="skill-grade-variable"><legend>${escapeHtml(field.displayLabel || field.label)}</legend><div class="skill-grade-values">${values}</div></fieldset>`;
-            }).join('');
-            const unlocks = levels.map((level, index) => {
-                const grade = 'Grado ' + skillGradeNumber(index + 1);
-                const controls = requirements.filter(r => r.level === index + 1).map(r => `<label><span>${escapeHtml(r.label)}</span>
-                    <input type="number" min="1" max="999999" data-node-external-id="${escapeHtml(r.id)}" data-node-external-field="target" aria-label="${escapeHtml(r.label)} · ${grade}" value="${r.target}"></label>`).join('');
-                return `<div><strong>${grade}</strong>${controls || `<button type="button" class="player-skill-action-button is-compact" data-skill-action="grade-requirements" data-grade-index="${index}">Configura</button>`}</div>`;
-            }).join('');
-            return `<section class="skill-grade-panel skill-grade-variables"><header class="skill-grade-heading"><h4>Variabili per grado</h4>
-                    <button type="button" class="player-skill-action-button is-compact" data-skill-action="start-grade-field"><i class="fas fa-plus" aria-hidden="true"></i> Nuova variabile</button></header>
-                ${fields || '<p class="skill-grade-hint">Crea la prima variabile per assegnare un valore diverso a ciascun grado.</p>'}
-                ${model.review ? gradeImportNotes(model) : ''}
-                <div class="skill-grade-actions">${addLevelButton}${gradeModeButton}</div></section>
-                <section class="skill-grade-panel skill-grade-text-editor" data-skill-level-row="0"><h4>Testo condiviso</h4>
-                    <details class="skill-grade-disclosure" data-skill-editor-detail="grade-format"><summary>Formatta testo</summary>${buildSimpleEditorToolbar()}</details>
-                    <div class="player-skill-level-rich-editor" contenteditable="true" data-grade-text role="textbox" aria-label="Testo base condiviso" aria-multiline="true">${skillGradeHtml(model, 0, 'edit')}</div>
-                    <div class="skill-grade-create"><label><span>Nome della nuova variabile</span><input type="text" maxlength="60" data-grade-new-label placeholder="Es. Distanza"></label>
-                        <button type="button" class="player-skill-action-button is-compact" data-skill-action="add-grade-field">Inserisci variabile</button></div>
-                    <p class="skill-grade-hint" data-grade-placement>Seleziona un valore nel testo per sostituirlo, oppure inserisci la variabile in fondo.</p>
-                    <p class="skill-grade-error" role="status" data-grade-error></p></section>
-                <details class="player-skill-guided-options" data-skill-editor-detail="grade-unlocks"><summary>Requisiti per grado</summary>
-                    <div class="skill-grade-values skill-grade-unlocks">${unlocks}</div></details>`;
-        };
-        const levelTabs = isGroup ? '' : levels.length < 2 ? addLevelButton : `<div class="player-skill-guided-levels"><div><strong>Livello da modificare</strong><small>Ogni livello ha un testo e requisiti propri.</small></div><div class="player-skill-guided-level-buttons" role="tablist" aria-label="Livelli dell’abilità">${levels.map((level, index) => `<button type="button" role="tab" aria-selected="${index === levelIndex}" class="${index === levelIndex ? 'is-active' : ''}" data-skill-level-editor-tab="${index}">${index + 1}${index === 0 ? ' · Base' : ''}</button>`).join('')}${addLevelButton}</div></div>`;
-        const advancedOptions = `<details class="player-skill-guided-options" data-skill-editor-detail="node-options"><summary>Altre opzioni dell’abilità</summary><div class="player-skill-editor-grid">${levelIndex > 0 ? `<label>Nome di questo livello<input type="text" maxlength="80" data-node-level-index="${levelIndex}" data-node-level-field="label" value="${escapeHtml(selectedLevel.label || '')}"></label><label>Titolo alternativo<input type="text" maxlength="120" data-node-level-index="${levelIndex}" data-node-level-field="title" value="${escapeHtml(selectedLevel.title || '')}" placeholder="Vuoto = nome dell’abilità"></label>` : ''}</div><button type="button" class="player-skill-action-button is-danger is-compact" data-skill-action="delete-node"><i class="fas fa-trash" aria-hidden="true"></i> Elimina ${isGroup ? 'gruppo' : 'abilità'}</button>${levelIndex > 0 ? `<button type="button" class="player-skill-action-button is-danger is-compact" data-skill-action="delete-node-level" data-node-level-index="${levelIndex}">Elimina livello ${levelIndex + 1}</button>` : ''}</details>`;
+        const editorContextKey = ['simple', String(node?.id || ''), editorTab].join('|');
         infoPanel.hidden = true;
         card.classList.add('has-editor-workspace', 'is-simple-skill-editor');
         editorPanel.innerHTML = `
@@ -4934,18 +4845,13 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                 <button type="button" class="player-skill-action-button is-compact" data-skill-action="add-group-node"><i class="fas fa-circle-nodes" aria-hidden="true"></i> Gruppo</button>
                 ${generateNodeButton}</div>
             </header>
-            <nav class="player-skill-workspace-tabs" role="tablist" aria-label="Modifica del nodo">
-                ${[{ id: 'content', label: 'Abilità', hint: 'Testo e livelli' }, { id: 'unlock', label: 'Requisiti e legami', hint: 'Sblocco e collegamenti' }].map(tab => `<button type="button" class="${simpleTab === tab.id ? 'is-active' : ''}" data-skill-editor-tab="${tab.id}" role="tab" aria-selected="${simpleTab === tab.id}"><span>${tab.label}</span><small>${tab.hint}</small></button>`).join('')}
-            </nav>
             <div class="player-skill-workspace-scroll player-skill-simple-scroll">
-                ${simpleTab === 'unlock' ? `${buildSelectedConnectionPanel()}${buildNodeRelationshipPanel(node)}${buildGroupNodeEditorPanel(node)}` : node ? `<div class="player-skill-simple-shell">
+                ${node ? `<div class="player-skill-simple-shell">
                     <section class="player-skill-simple-form" aria-label="Contenuto del nodo">
-                        ${sharedEditor ? '<details class="player-skill-guided-options" data-skill-editor-detail="grade-identity"><summary>Nome e icona' + (skillTreePointsEnabled(workingTree) ? ' · Costo in punti' : '') + '</summary>' : `<div class="player-skill-guided-intro"><strong>${isGroup ? 'Gruppo di scelte' : 'Contenuto dell’abilità'}</strong><p>${isGroup ? 'Scegli le abilità incluse e quante se ne possono sbloccare.' : 'Modifica il testo qui; in Requisiti scegli cosa serve per sbloccarla.'}</p></div>`}
                         <label class="player-skill-simple-field">
                             <span>Nome ${isGroup ? 'del gruppo' : 'dell’abilità'}</span>
                             <input type="text" maxlength="120" data-node-base-field="title" value="${escapeHtml(node?.title || '')}" placeholder="Titolo del nodo">
                         </label>
-                        ${buildNodePointCostControl(node, levelIndex)}
                         ${!isGroup ? `<div class="player-skill-simple-field">
                             <span>${levels.length > 1 ? 'Icona base del nodo' : 'Icona nodo'}</span>
                             <div class="player-skill-node-icon-upload player-skill-simple-icon-upload ${node?.icon ? 'has-icon' : ''}" data-skill-node-icon-drop tabindex="0">
@@ -4958,18 +4864,13 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                             </div>
                         </div>` : ''}
 
-                        ${sharedEditor ? '</details>' + renderGradeEditor() : `${isGroup ? buildGroupNodeEditorPanel(node) : levelTabs + gradeModeButton}
-                        ${renderNodeAiActions(node, levelIndex)}
-                        <div class="player-skill-simple-field player-skill-simple-description player-skill-level-row" data-skill-level-row="${levelIndex}">
-                            <span>${levels.length > 1 ? `Descrizione · Livello ${levelIndex + 1}` : 'Descrizione'}</span>
-                            ${buildSimpleEditorToolbar()}
-                            <div class="player-skill-level-rich-editor" contenteditable="true" ${levelIndex === 0 ? 'data-node-base-field="desc"' : `data-node-level-index="${levelIndex}" data-node-level-field="desc"`}
-                                role="textbox" aria-multiline="true" aria-label="Descrizione del nodo" spellcheck="true">${selectedDescription}</div>
-                        </div>
-                        `}
+                        ${renderNodeTextEditor(node)}
+                        ${renderNodeGradeSettings(node, levels, levelIndex)}
+                        ${gradeImportNotes(editingGradeModel?.model || node.gradeTemplate)}
+                        <details class="player-skill-guided-options" data-skill-editor-detail="node-requirements" ${editorTab === 'unlock' ? 'open' : ''}><summary>Requisiti e legami</summary>
+                            ${buildSelectedConnectionPanel()}${buildNodeRelationshipPanel(node)}${buildGroupNodeEditorPanel(node)}</details>
                         <details class="player-skill-guided-options" data-skill-editor-detail="flavor"><summary>Sottotitolo facoltativo</summary><label class="player-skill-simple-field"><span>Unico per tutti i livelli</span><textarea maxlength="1000" rows="2" data-node-base-field="flavor" placeholder="Motto o spiegazione breve">${escapeHtml(selectedFlavor)}</textarea></label></details>
-                        ${sharedEditor && model.review ? '' : gradeImportNotes(model || node?.gradeTemplate)}
-                        ${advancedOptions}
+                        <button type="button" class="player-skill-action-button is-danger is-compact" data-skill-action="delete-node"><i class="fas fa-trash" aria-hidden="true"></i> Elimina ${isGroup ? 'gruppo' : 'abilità'}</button>
                     </section>
                     <details class="player-skill-simple-preview player-skill-guided-options" data-skill-editor-detail="preview"><summary><i class="fas fa-eye" aria-hidden="true"></i> Anteprima della scheda · Livello ${levelIndex + 1}</summary>
                         <article class="player-skill-simple-preview-card">
@@ -5021,95 +4922,14 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
         const requestedEditorLevelIndex = Number(editorLevelByNodeId.get(String(node?.id || '')) || 0);
         const selectedEditorLevelIndex = Math.max(0, Math.min(maxEditorLevelIndex, requestedEditorLevelIndex));
         editorLevelByNodeId.set(String(node?.id || ''), selectedEditorLevelIndex);
-        const selectedEditorLevel = allNodeLevels[selectedEditorLevelIndex] || allNodeLevels[0] || {};
-        const editorContextKey = [String(node?.id || ''), editorTab, selectedEditorLevelIndex].join('|');
-        const richToolbarHtml = (label) => renderSkillRichTextToolbar(label);
-        const levelTabsHtml = allNodeLevels.map((level, index) => `
-            <button type="button" class="player-skill-level-editor-tab ${index === selectedEditorLevelIndex ? 'is-active' : ''}"
-                data-skill-level-editor-tab="${index}" aria-selected="${index === selectedEditorLevelIndex ? 'true' : 'false'}" role="tab">
-                <strong>L${index + 1}</strong>
-                <span>${index === 0 ? 'Base' : escapeHtml(level.label || `Livello ${index + 1}`)}</span>
-            </button>
-        `).join('');
-        const selectedLevelDescription = selectedEditorLevelIndex === 0
-            ? normalizeSkillLevelStoredHtml(node?.desc || '') || '<p><br></p>'
-            : normalizeSkillLevelStoredHtml(getEffectiveSkillLevelDescription(node, selectedEditorLevelIndex)) || '<p><br></p>';
-        const selectedLevelContentHtml = selectedEditorLevelIndex === 0 ? `
-            <div class="player-skill-level-row is-base" data-skill-level-row="0" role="tabpanel">
-                <div class="player-skill-level-text">
-                    <span>Descrizione base</span>
-                    ${richToolbarHtml('Formato descrizione base')}
-                    <div class="player-skill-level-rich-editor" contenteditable="true" data-node-base-field="desc"
-                        role="textbox" aria-multiline="true" aria-label="Descrizione base del nodo" spellcheck="true">${selectedLevelDescription}</div>
-                </div>
-                <label class="player-skill-level-meta">Titolo
-                    <input type="text" maxlength="120" data-node-base-field="title" value="${escapeHtml(node?.title || '')}">
-                </label>
-            </div>
-        ` : (() => {
-            const previousDescription = getNodeLevelComparisonDescription(node, selectedEditorLevelIndex);
-            return `
-                <div class="player-skill-level-row" data-skill-level-row="${selectedEditorLevelIndex}" role="tabpanel">
-                    <div class="player-skill-level-heading">
-                        <span>Potenziamento</span>
-                        <strong>Livello ${selectedEditorLevelIndex + 1}</strong>
-                    <button type="button" class="player-skill-action-button is-danger is-compact player-skill-level-delete"
-                        data-skill-action="delete-node-level" data-node-level-index="${selectedEditorLevelIndex}">
-                        <i class="fas fa-trash" aria-hidden="true"></i> Elimina livello
-                    </button>
-                    </div>
-                    <div class="player-skill-level-text">
-                        <span>Testo livello</span>
-                        ${richToolbarHtml(`Formato testo livello ${selectedEditorLevelIndex + 1}`)}
-                        <div class="player-skill-level-rich-editor" contenteditable="true"
-                            data-node-level-index="${selectedEditorLevelIndex}" data-node-level-field="desc"
-                            role="textbox" aria-multiline="true" aria-label="Descrizione livello ${selectedEditorLevelIndex + 1}"
-                            spellcheck="true">${selectedLevelDescription}</div>
-                    </div>
-                    <label class="player-skill-level-meta">Etichetta
-                        <input type="text" maxlength="80" data-node-level-index="${selectedEditorLevelIndex}" data-node-level-field="label"
-                            value="${escapeHtml(selectedEditorLevel.label || `Livello ${selectedEditorLevelIndex + 1}`)}">
-                    </label>
-                    <label class="player-skill-level-meta">Titolo
-                        <input type="text" maxlength="120" data-node-level-index="${selectedEditorLevelIndex}" data-node-level-field="title"
-                            value="${escapeHtml(selectedEditorLevel.title || '')}" placeholder="Vuoto = titolo base">
-                    </label>
-
-                    <details class="player-skill-level-diff-editor">
-                        <summary><span>Confronto automatico</span><small>Rispetto al livello precedente</small></summary>
-                        ${renderSkillLevelDiffHtml(previousDescription, selectedLevelDescription, selectedEditorLevelIndex)}
-                    </details>
-                    ${renderSkillLevelChangeNotesEditor(selectedEditorLevel, selectedEditorLevelIndex)}
-                </div>
-            `;
-        })();
-        const upgradeLevelsHtml = isGroupNode ? '' : `
-            <section class="player-skill-editor-section player-skill-level-editor">
-                <div class="player-skill-level-editor-head">
-                    ${allNodeLevels.length > 1 ? `<div class="player-skill-level-editor-tabs" role="tablist" aria-label="Livelli del nodo">
-                        ${levelTabsHtml}
-                    </div>` : ''}
-                    <button type="button" class="player-skill-action-button is-compact" data-skill-action="add-node-level">
-                        <i class="fas fa-plus" aria-hidden="true"></i> Livello
-                    </button>
-                </div>
-                <div class="player-skill-level-list">
-                    ${renderNodeAiActions(node, selectedEditorLevelIndex)}
-                    ${selectedLevelContentHtml}
-                </div>
-                <label class="player-skill-shared-subtitle">
-                    <span>Sottotitolo del nodo <small>Unico per tutti i livelli</small></span>
-                    <textarea maxlength="1000" rows="3" data-node-base-field="flavor" placeholder="Sottotitolo, motto o spiegazione breve del nodo">${escapeHtml(getSkillNodeSharedFlavor(node))}</textarea>
-                </label>
-            </section>
-        `;
+        const editorContextKey = [String(node?.id || ''), editorTab].join('|');
+        const upgradeLevelsHtml = node ? `<section class="player-skill-editor-section">
+            <label class="player-skill-simple-field">Nome<input type="text" maxlength="120" data-node-base-field="title" value="${escapeHtml(node.title || '')}"></label>
+            ${renderNodeTextEditor(node)}${renderNodeGradeSettings(node, allNodeLevels, selectedEditorLevelIndex)}
+            ${gradeImportNotes(editingGradeModel?.model || node.gradeTemplate)}
+            <label class="player-skill-simple-field">Sottotitolo<textarea maxlength="1000" data-node-base-field="flavor">${escapeHtml(getSkillNodeSharedFlavor(node))}</textarea></label>
+            </section>` : '';
         const selectedNodeLabel = node?.title || node?.id || 'Nodo';
-        const editorTabs = [
-            { id: 'content', label: 'Contenuto', icon: 'fa-pen-ruler' },
-            { id: 'unlock', label: 'Requisiti e legami', icon: 'fa-list-check' },
-            { id: 'appearance', label: 'Aspetto', icon: 'fa-palette' }
-        ];
-
         infoPanel.hidden = true;
         card.classList.add('has-editor-workspace');
         editorPanel.innerHTML = `
@@ -5127,15 +4947,8 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                     </label>
                 </div>
             </header>
-            <nav class="player-skill-workspace-tabs" role="tablist" aria-label="Modifica del nodo">
-                ${editorTabs.map((tab) => `
-                    <button type="button" class="${editorTab === tab.id ? 'is-active' : ''}" data-skill-editor-tab="${tab.id}" role="tab" aria-selected="${editorTab === tab.id ? 'true' : 'false'}">
-                        <i class="fas ${tab.icon}" aria-hidden="true"></i><span>${tab.label}</span>
-                    </button>
-                `).join('')}
-            </nav>
             <div class="player-skill-workspace-scroll">
-                <section class="player-skill-workspace-panel ${editorTab === 'content' ? 'is-active' : ''}" data-skill-editor-panel="content">
+                <section class="player-skill-workspace-panel is-active" data-skill-editor-panel="content">
                     ${upgradeLevelsHtml}
                     <div class="player-skill-node-identity">
                         <label>Tipo
@@ -5157,11 +4970,9 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                     </div>
                     ${buildGroupNodeEditorPanel(node)}
                 </section>
-                <section class="player-skill-workspace-panel ${editorTab === 'unlock' ? 'is-active' : ''}" data-skill-editor-panel="unlock">
-                    ${selectedLinkHtml}
-                    ${buildNodeRelationshipPanel(node)}${buildNodePointCostControl(node, selectedEditorLevelIndex)}
-                </section>
-                <section class="player-skill-workspace-panel ${editorTab === 'appearance' ? 'is-active' : ''}" data-skill-editor-panel="appearance">
+                <details class="player-skill-guided-options" data-skill-editor-detail="node-requirements" ${editorTab === 'unlock' ? 'open' : ''}><summary>Requisiti e legami</summary>
+                    ${selectedLinkHtml}${buildNodeRelationshipPanel(node)}</details>
+                <details class="player-skill-guided-options" data-skill-editor-detail="appearance"><summary>Aspetto e impostazioni avanzate</summary>
                     <section class="player-skill-editor-section">
                         <div class="player-skill-section-heading">
                             <span><i class="fas fa-arrows-up-down-left-right" aria-hidden="true"></i></span>
@@ -5198,7 +5009,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                             </label>
                         </div>
                     </details>
-                </section>
+                </details>
             </div>
             ${buildEditorFooter(`<button type="button" class="player-skill-action-button" data-skill-action="add-node"><i class="fas fa-plus"></i> Nodo</button>
                     ${generateNodeButton}
@@ -5234,6 +5045,13 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
             selectedConnection = null;
             renderTree();
             renderEditor();
+            return;
+        }
+        if (target.matches('[data-skill-grade-context]')) {
+            const node = readEditorNode();
+            editorLevelByNodeId.set(String(node.id), Number(target.value));
+            renderEditor();
+            editorPanel.querySelector('[data-skill-grade-context]')?.focus({preventScroll: true});
             return;
         }
         if (target.matches('[data-workbench-filter]')) {
@@ -5349,52 +5167,104 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
     function storeGradeEditorText(editor, model) {
         const copy = editor.cloneNode(true);
         copy.querySelectorAll('[data-grade-chip]').forEach(chip => chip.replaceWith('⟦' + chip.dataset.gradeChip + '⟧'));
-        model.html = normalizeSkillLevelStoredHtml(copy.innerHTML);
+        model.html = model.fields.some(field => field.rich) ? skillGradeFragment(copy.innerHTML) : normalizeSkillLevelStoredHtml(copy.innerHTML);
     }
 
-    function focusGradeValues(column) {
-        const first = editorPanel.querySelector(`[data-grade-column="${column}"][data-grade-index="0"]`);
-        if (!first) return;
-        const disclosure = first.closest('details');
-        if (disclosure) disclosure.open = true;
-        first.focus();
-        if (first instanceof HTMLInputElement) first.select();
+    function storeManualGradeNotes(node, index) {
+        if (editingGradeModel?.node !== node) return;
+        const model = editingGradeModel.model;
+        if (!Array.isArray(model.originalNotes)) model.originalNotes = node.levels.map(() => null);
+        model.originalNotes[index] = structuredClone(node.levels[index].changeNotes || []);
+        node.gradeTemplate = model;
     }
 
-    function rememberGradePlacement(editor) {
-        const range = rememberSkillRichTextSelection(editor);
-        if (!editor.hasAttribute('data-grade-text') || !range) return;
-        const hint = editorPanel.querySelector('[data-grade-placement]');
-        const selected = range.toString();
-        hint.textContent = range.collapsed ? 'La variabile verrà inserita al cursore.'
-            : 'Testo da sostituire: «' + (selected.length > 72 ? selected.slice(0, 72) + '…' : selected) + '»';
-        editorPanel.querySelector('[data-grade-error]').textContent = '';
+    async function editNodeUpgrade(editor, from, column = null) {
+        const editing = editingGradeModel;
+        if (!editing || !editor?.isConnected) return;
+        const {node, model} = editing;
+        const field = column === null ? null : model.fields[column];
+        const status = editorPanel.querySelector('[data-grade-error]');
+        const range = rememberSkillRichTextSelection(editor)?.cloneRange();
+        if (!field && !isSkillRichTextRangeInsideEditor(editor, range)) {
+            status.textContent = 'Seleziona il testo del potenziamento o posiziona il cursore nella descrizione.';
+            editor.focus();
+            return;
+        }
+        let text = '', html = '';
+        if (!field) {
+            if ([...editor.querySelectorAll('[data-grade-chip]')].some(chip => range.intersectsNode(chip))) {
+                status.textContent = 'Per cambiare un potenziamento esistente, selezionalo con un clic.';
+                return;
+            }
+            const blockOf = container => getSkillRichTextAncestor(container, 'p, h4, li, blockquote', editor);
+            const first = blockOf(range.startContainer), last = blockOf(range.endContainer);
+            if (first && last && (first !== last || (from && !range.collapsed))) {
+                const before = document.createRange(), after = document.createRange();
+                before.selectNodeContents(first); before.setEnd(range.startContainer, range.startOffset);
+                after.selectNodeContents(last); after.setStart(range.endContainer, range.endOffset);
+                if (!before.toString().trim() && !after.toString().trim() && first.parentNode === last.parentNode) {
+                    range.setStartBefore(first); range.setEndAfter(last);
+                } else if (first !== last) {
+                    status.textContent = 'Seleziona una frase nello stesso paragrafo oppure più paragrafi interi.';
+                    return;
+                }
+            }
+            const selected = range.toString();
+            if (selected.trim()) {
+                if (range.startContainer.nodeType === Node.TEXT_NODE) range.setStart(range.startContainer,
+                    Math.min(range.startContainer.length, range.startOffset + selected.length - selected.trimStart().length));
+                if (range.endContainer.nodeType === Node.TEXT_NODE) range.setEnd(range.endContainer,
+                    Math.max(0, range.endOffset - (selected.length - selected.trimEnd().length)));
+            }
+            text = range.toString();
+            const fragment = document.createElement('template');
+            fragment.content.append(range.cloneContents());
+            html = fragment.innerHTML;
+        }
+        const gradeCount = node.levels.length;
+        let change, errorMessage = '';
+        if (!field && !from && text.includes('|')) {
+            try { change = {values: skillUpgradeValues(text, gradeCount)}; }
+            catch (error) { errorMessage = error.message; }
+        }
+        if (!change) change = await editSkillUpgradeField({field, text, html, from, gradeCount, errorMessage});
+        if (!change || editingGradeModel !== editing || !editor.isConnected) return;
+        if (field && field.fromGrade === change.fromGrade && (field.displayLabel || field.label) === change.displayLabel
+            && JSON.stringify(field.values) === JSON.stringify(change.values)) return;
+        extendSkillGradeModel(node, model, change.values.length);
+        const index = column ?? model.fields.length;
+        let label = field?.label;
+        if (!label) {
+            let number = index + 1;
+            do { label = 'Potenziamento ' + number++; } while (model.fields.some(f => f.label === label));
+        }
+        model.fields[index] = {...field, ...change, label};
+        if (!field) {
+            const chip = document.createElement('span');
+            chip.dataset.gradeChip = String(index);
+            range.deleteContents();
+            range.insertNode(chip);
+            storeGradeEditorText(editor, model);
+        }
+        applySkillGradeModel(node, model);
+        renderTree();
+        renderEditor();
+        editorPanel.querySelector('[data-grade-chip="' + index + '"]')?.focus({preventScroll: true});
     }
 
     editorPanel?.addEventListener('input', (event) => {
         const target = event.target;
         if (!(target instanceof HTMLElement)) return;
-        if (editingGradeModel && (target.matches('[data-grade-text]') || target.hasAttribute('data-grade-column'))) {
+        if (editingGradeModel && target.matches('[data-grade-text]')) {
             const {node, model} = editingGradeModel;
-            let removedField = false;
-            if (target.hasAttribute('data-grade-column')) {
-                const field = model.fields[Number(target.dataset.gradeColumn)];
-                field.values[Number(target.dataset.gradeIndex)] = field.rich ? skillGradeFragment(target.innerHTML) : target.value;
-            } else {
-                storeGradeEditorText(target, model);
-                const used = model.fields.map((field, i) => model.html.includes('⟦' + i + '⟧'));
-                if (used.includes(false)) {
-                    const indices = new Map();
-                    model.fields.forEach((_, i) => { if (used[i]) indices.set(i, indices.size); });
-                    model.fields = model.fields.filter((_, i) => used[i]);
-                    model.html = model.html.replace(/⟦(\d+)⟧/g, (_, i) => '⟦' + indices.get(Number(i)) + '⟧');
-                    removedField = true;
-                }
-            }
-            applySkillGradeModel(node, model);
+            storeGradeEditorText(target, model);
+            const indices = pruneSkillGradeFields(model, (_, i) => model.html.includes('⟦' + i + '⟧'));
+            if (indices) target.querySelectorAll('[data-grade-chip]').forEach(chip => {
+                chip.dataset.gradeChip = String(indices.get(Number(chip.dataset.gradeChip)));
+            });
+            applySkillGradeModel(node, model, !indices);
             updateSimpleEditorPreview(node);
             updateEditorDirtyState();
-            if (removedField) renderEditor();
             return;
         }
         if (target.matches('[data-skill-node-point-cost]')) {
@@ -5523,6 +5393,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
             change[changeField] = changeField === 'type' && !['added', 'removed'].includes(target.value)
                 ? 'changed'
                 : target.value;
+            storeManualGradeNotes(node, levelIndex);
             return;
         }
 
@@ -5533,7 +5404,6 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
             if (baseField === 'desc') {
                 node.desc = readSkillLevelEditorHtml(target);
                 if ('baseDesc' in node) node.baseDesc = node.desc;
-                scheduleSkillLevelDiffPreview(target.closest('.player-skill-level-row'), node, 0);
             } else if (isFormControl && baseField === 'title') {
                 node.title = String(target.value || '').replace(/[\r\n]+/g, ' ').trimStart();
             } else if (isFormControl && baseField === 'flavor') {
@@ -5555,12 +5425,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
             const levels = ensureEditableNodeLevels(node);
             const index = Math.max(1, Math.round(Number(levelIndex) || 1));
             if (!levels[index]) levels[index] = { label: `Livello ${index + 1}`, title: '', flavor: '', desc: '', icon: '' };
-            if (levelField === 'desc' || levelField === 'description') {
-                levels[index][levelField] = readSkillLevelEditorHtml(target);
-                scheduleSkillLevelDiffPreview(target.closest('.player-skill-level-row'), node, index);
-            } else if (isFormControl) {
-                levels[index][levelField] = target.value;
-            }
+            if (isFormControl) levels[index][levelField] = target.value;
             if (skillTreeSimpleEditorEnabled) updateSimpleEditorPreview(node);
             return;
         }
@@ -5692,24 +5557,20 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
 
     infoPanel.addEventListener('toggle', event => {
         const details = event.target;
-        if (details.isConnected && details.matches?.('[data-compare-grades]')) {
-            const id = details.dataset.compareGrades;
-            gradeComparisonOpen.set(id, details.open);
-            return;
-        }
         if (!details.isConnected || !details.matches?.('[data-skill-requirements-disclosure]')) return;
         const id = details.dataset.skillRequirementsDisclosure;
-        if (details.open) expandedRequirements.add(id);
-        else expandedRequirements.delete(id);
+        if (!details.open) {
+            expandedRequirements.delete(id);
+            return;
+        }
+        expandedRequirements.add(id);
+        if (!details.querySelector('.skill-requirement-stages')) {
+            const node = currentNodes.find(entry => String(entry.id) === id);
+            if (node) details.insertAdjacentHTML('beforeend', renderRequirements(node));
+        }
     }, true);
 
     infoPanel.addEventListener('change', async (event) => {
-        const stage = event.target.closest?.('[data-skill-requirement-stage]');
-        if (stage) {
-            const node = currentNodes.find(entry => String(entry.id) === stage.dataset.skillNodeId);
-            if (node) { requirementStageByNodeId.set(String(node.id), Number(stage.value)); updateInfo(node); }
-            return;
-        }
         const input = event.target.closest?.('[data-skill-external-progress]');
         if (!input) return;
         try {
@@ -5737,18 +5598,6 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
             }
             return;
         }
-        const levelPreviewButton = event.target.closest('[data-skill-level-preview]');
-        if (levelPreviewButton) {
-            event.preventDefault();
-            const id = String(levelPreviewButton.dataset.skillNodeId || '');
-            const previewNode = currentNodes.find((entry) => String(entry.id) === id);
-            const level = Math.max(1, Math.round(Number(levelPreviewButton.dataset.skillLevelPreview) || 1));
-            if (!previewNode) return;
-            previewLevelByNodeId.set(id, level);
-            updateInfo(previewNode);
-            return;
-        }
-
         const externalAction = event.target.closest('[data-skill-external-action]');
         if (externalAction) {
             event.preventDefault();
@@ -5808,36 +5657,22 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
     editorPanel?.addEventListener('click', async (event) => {
         const chip = event.target.closest('[data-grade-chip]');
         if (chip) {
-            focusGradeValues(Number(chip.dataset.gradeChip));
+            const index = Number(chip.dataset.gradeChip);
+            await editNodeUpgrade(chip.closest('[data-grade-text]'), Boolean(editingGradeModel?.model.fields[index]?.fromGrade), index);
             return;
         }
-        const workspaceTab = event.target.closest('[data-skill-editor-tab]');
-        if (workspaceTab) {
-            editorTab = String(workspaceTab.dataset.skillEditorTab || 'content');
-            renderEditor();
-            return;
-        }
-
-        const levelTab = event.target.closest('[data-skill-level-editor-tab]');
-        if (levelTab) {
-            const node = readEditorNode();
-            if (!node) return;
-            editorLevelByNodeId.set(
-                String(node.id || ''),
-                Math.max(0, Math.round(Number(levelTab.dataset.skillLevelEditorTab) || 0))
-            );
-            if (skillTreeSimpleEditorEnabled) externalPresetLevelByNodeId.set(String(node.id), editorLevelByNodeId.get(String(node.id)) + 1);
-            renderEditor();
-            return;
-        }
-
         const richButton = event.target.closest('[data-skill-level-rich-command]');
         if (richButton) {
             event.preventDefault();
             const row = richButton.closest('[data-skill-level-row]');
             const descEditor = row?.querySelector('[data-node-base-field="desc"], [data-node-level-field="desc"], [data-grade-text]');
             if (!(descEditor instanceof HTMLElement)) return;
-            applySkillRichTextCommand(descEditor, richButton.dataset.skillLevelRichCommand);
+            const command = richButton.dataset.skillLevelRichCommand;
+            if (command === 'upgrade' || command === 'fromGrade') {
+                await editNodeUpgrade(descEditor, command === 'fromGrade');
+                return;
+            }
+            applySkillRichTextCommand(descEditor, command);
             queueMicrotask(updateEditorDirtyState);
             return;
         }
@@ -5883,68 +5718,16 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
             } finally { card.inert = false; }
             return;
         }
-        if (action === 'toggle-grade-editor' || action === 'grade-requirements') {
+        if (action === 'grade-requirements') {
             const id = String(readEditorNode().id);
-            if (action === 'grade-requirements') {
-                const index = Number(button.dataset.gradeIndex);
-                editorLevelByNodeId.set(id, index);
-                externalPresetLevelByNodeId.set(id, index + 1);
-                editorTab = 'unlock';
-            } else if (individualGradeEditors.has(id)) individualGradeEditors.delete(id);
-            else individualGradeEditors.add(id);
+            const index = Number(button.dataset.gradeIndex);
+            externalPresetLevelByNodeId.set(id, index + 1);
+            editorLevelByNodeId.set(id, index);
+            editorTab = 'unlock';
             renderEditor();
-            return;
-        }
-        if (action === 'start-grade-field') {
-            editorPanel.querySelector('[data-grade-new-label]')?.focus();
-            return;
-        }
-        if (action === 'add-grade-field' && editingGradeModel) {
-            const editor = editorPanel.querySelector('[data-grade-text]');
-            const status = editorPanel.querySelector('[data-grade-error]');
-            const {node, model} = editingGradeModel;
-            const nameInput = editorPanel.querySelector('[data-grade-new-label]');
-            const label = nameInput.value.trim();
-            if (!label || model.fields.some(f => [f.label, f.displayLabel].some(name => name?.toLowerCase() === label.toLowerCase()))) {
-                status.textContent = 'Scegli un nome univoco per il campo.';
-                nameInput.focus();
-                return;
-            }
-            let range = skillRichTextSelectionByEditor.get(editor);
-            if (!isSkillRichTextRangeInsideEditor(editor, range)) {
-                const paragraph = document.createElement('p');
-                editor.append(paragraph);
-                range = document.createRange();
-                range.selectNodeContents(paragraph);
-                range.collapse(false);
-            }
-            const start = range.startContainer;
-            const element = start.nodeType === Node.TEXT_NODE ? start.parentElement : start;
-            if (element.closest('[data-grade-chip]') || (!range.collapsed &&
-                (start !== range.endContainer || start.nodeType !== Node.TEXT_NODE || !range.toString().trim()))) {
-                status.textContent = 'Seleziona un valore continuo con la stessa formattazione, oppure posiziona il cursore nel testo.';
-                return;
-            }
-            // Browsers include the space after a word in keyboard and double-click selections.
-            // Leave surrounding whitespace in the sentence when grade values are edited.
-            const selectionText = range.toString();
-            if (selectionText) {
-                const leading = selectionText.length - selectionText.trimStart().length;
-                const trailing = selectionText.length - selectionText.trimEnd().length;
-                range.setStart(start, range.startOffset + leading);
-                range.setEnd(start, range.endOffset - trailing);
-            }
-            const value = range.toString();
-            const chip = document.createElement('span');
-            chip.dataset.gradeChip = String(model.fields.length);
-            chip.textContent = label;
-            range.deleteContents();
-            range.insertNode(chip);
-            model.fields.push({label, values: node.levels.map(() => value)});
-            storeGradeEditorText(editor, model);
-            applySkillGradeModel(node, model);
-            renderEditor();
-            focusGradeValues(model.fields.length - 1);
+            const section = editorPanel.querySelector('[data-skill-editor-detail="node-requirements"]');
+            section.open = true;
+            section.querySelector('summary').focus();
             return;
         }
         if (action === 'delete-tree') {
@@ -6015,15 +5798,12 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
             };
             targets.forEach((target) => {
                 const levels = ensureEditableNodeLevels(target);
-                while (levels.length < sourceLevels.length) {
-                    const sourceLevel = sourceLevels[levels.length] || {};
-                    levels.push({
-                        label: sourceLevel.label || ('Livello ' + (levels.length + 1)),
-                        title: '',
-                        flavor: '',
-                        desc: '',
-                        icon: ''
-                    });
+                if (levels.length < sourceLevels.length) {
+                    const count = levels.length;
+                    const model = editableSkillGradeModel(target);
+                    extendSkillGradeModel(target, model, sourceLevels.length);
+                    for (let i = count; i < levels.length; i++) levels[i].label = sourceLevels[i].label || levels[i].label;
+                    applySkillGradeModel(target, model, true);
                 }
                 if (sourceLevels.length > 1) target.progressionMode = 'tiered';
                 applyRequirementProfileToNode(target, sourceTemplate);
@@ -6314,6 +6094,9 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                             if (alias in selected) selected[alias] = value;
                             syncSkillNodeBaseLevel(selected);
                         }
+                        if (field === 'desc' && selected.gradeTemplate?.html) {
+                            applySkillGradeModel(selected, editableSkillGradeModel(selected), true);
+                        }
                         renderTree();
                         renderEditor();
                     }});
@@ -6356,6 +6139,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                 before: '',
                 after: ''
             });
+            storeManualGradeNotes(node, levelIndex);
             renderEditor();
             return;
         }
@@ -6367,6 +6151,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
             if (!node || !levels[levelIndex] || !Array.isArray(levels[levelIndex].changeNotes)) return;
             levels[levelIndex].changeNotes.splice(changeIndex, 1);
             if (!levels[levelIndex].changeNotes.length) delete levels[levelIndex].changeNotes;
+            storeManualGradeNotes(node, levelIndex);
             renderEditor();
             return;
         }
@@ -6374,21 +6159,9 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
             const node = readEditorNode();
             if (!node) return;
             const levels = ensureEditableNodeLevels(node);
-            const previousIndex = Math.max(0, levels.length - 1);
-            const previousLevel = levels[previousIndex] || null;
-            const previousDescription = getEffectiveSkillLevelDescription(node, previousIndex);
-            const gradeModel = getSkillGradeModel(node) || (levels.length === 1 && !/[⟦⟧]/.test(previousDescription) ? {html: previousDescription, fields: []} : null);
-            levels.push({
-                label: 'Livello ' + (levels.length + 1),
-                title: previousLevel?.title || node.title || '',
-                desc: normalizeSkillLevelStoredHtml(previousDescription || node.desc || '<p>Descrizione potenziamento.</p>'),
-                icon: ''
-            });
-            if (gradeModel) {
-                gradeModel.fields.forEach(field => field.values.push(field.values[previousIndex]));
-                if (Array.isArray(gradeModel.originalNotes)) gradeModel.originalNotes.push(null);
-                applySkillGradeModel(node, gradeModel);
-            }
+            const model = editableSkillGradeModel(node);
+            extendSkillGradeModel(node, model, levels.length + 1);
+            applySkillGradeModel(node, model);
             editorLevelByNodeId.set(String(node.id || ''), levels.length - 1);
             if (skillTreeSimpleEditorEnabled) externalPresetLevelByNodeId.set(String(node.id), levels.length);
             renderTree();
@@ -6429,14 +6202,17 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
             });
             if (!decision) return;
 
-            const gradeModel = getSkillGradeModel(node);
+            const gradeModel = editableSkillGradeModel(node);
             node.levels.splice(index, 1);
-            if (gradeModel) {
-                gradeModel.fields.forEach(field => field.values.splice(index, 1));
-                if (Array.isArray(gradeModel.originalNotes)) gradeModel.originalNotes.splice(index, 1);
-                if (node.levels.length > 1) applySkillGradeModel(node, gradeModel);
-                else delete node.gradeTemplate;
-            }
+            gradeModel.fields.forEach(field => {
+                field.values.splice(index, 1);
+                if (field.fromGrade > removedLevel) field.fromGrade--;
+            });
+            pruneSkillGradeFields(gradeModel, field => !field.fromGrade || field.fromGrade <= node.levels.length);
+            if (Array.isArray(gradeModel.originalNotes)) gradeModel.originalNotes.splice(index, 1);
+            if (gradeModel.review?.grade === removedLevel) delete gradeModel.review;
+            else if (gradeModel.review?.grade > removedLevel) gradeModel.review.grade--;
+            applySkillGradeModel(node, gradeModel);
             const nextMaxLevel = Math.max(1, getSkillNodeLevels(node).length);
             node.externalRequirements = decision === 'remove'
                 ? externalRequirements
@@ -6602,26 +6378,21 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
     editorPanel?.addEventListener('mouseup', (event) => {
         const editor = event.target.closest?.('[data-node-base-field="desc"], [data-node-level-field="desc"], [data-grade-text]');
         if (!(editor instanceof HTMLElement)) return;
-        rememberGradePlacement(editor);
+        rememberSkillRichTextSelection(editor);
         updateSkillRichTextToolbarState(editor);
     });
 
     editorPanel?.addEventListener('keyup', (event) => {
         const editor = event.target.closest?.('[data-node-base-field="desc"], [data-node-level-field="desc"], [data-grade-text]');
         if (!(editor instanceof HTMLElement)) return;
-        rememberGradePlacement(editor);
+        rememberSkillRichTextSelection(editor);
         updateSkillRichTextToolbarState(editor);
     });
 
     editorPanel?.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && !event.isComposing && event.target.matches('[data-grade-new-label]')) {
-            event.preventDefault();
-            editorPanel.querySelector('[data-skill-action="add-grade-field"]').click();
-            return;
-        }
         if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-grade-chip]')) {
             event.preventDefault();
-            focusGradeValues(Number(event.target.dataset.gradeChip));
+            event.target.click();
             return;
         }
         const editor = event.target.closest?.('[data-node-base-field="desc"], [data-node-level-field="desc"], [data-grade-text]');

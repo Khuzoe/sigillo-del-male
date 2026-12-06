@@ -99,14 +99,13 @@ test('one grade edit updates complete descriptions and adjacent comparisons acro
   saved.levels[1].desc = '<p>Regola modificata separatamente.</p>';
   assert.equal(ui.getSkillGradeModel(saved), null);
 });
-test('the player sees compact grade values with separate acquired and preview states', () => {
+test('the reading card shows every compact grade value and marks only the acquired one', () => {
   const model = {html:'<p>Bonus ⟦0⟧.</p>', fields:[{label:'Bonus', values:['+1','+3','+5']}]};
-  const render = (preview, current) => ui.skillGradeHtml(model, preview, 'highlight', current);
-  const preview = render(2, 1);
-  assert.equal(preview.replace(/<[^>]*>/g, ''), 'Bonus +1/+3/+5.');
-  assert.match(preview, /class="skill-grade-step is-current"[^>]*>\+3</);
-  assert.match(preview, /class="skill-grade-step is-preview"[^>]*>\+5</);
-  assert.match(preview, /aria-label="Bonus\. Grado I, \+1\. Grado II, \+3, attuale\. Grado III, \+5, in anteprima"/);
+  const render = (grade, current) => ui.skillGradeHtml(model, grade, 'overview', current);
+  const html = render(1, 1);
+  assert.equal(html.replace(/<[^>]*>/g, ''), 'Bonus +1/+3/+5.');
+  assert.match(html, /class="skill-grade-step is-current"[^>]*>\+3</);
+  assert.match(html, /aria-label="Bonus\. Grado I, \+1\. Grado II, \+3, attuale\. Grado III, \+5"/);
   assert.doesNotMatch(render(1, 1), /is-preview/);
   assert.doesNotMatch(render(0, -1), /is-current/);
   assert.equal(ui.skillGradeHtml(model, 1), '<p>Bonus +3.</p>');
@@ -231,15 +230,19 @@ test('next stage uses only its own goals', () => {
 });
 test('future stage cannot show ready while its previous stage is missing', () => {
   const v = view({unlocked:['a','b'],externalProgress:{next:{quest:1}}},3);
-  assert.equal(v.ready,false); assert.ok(v.percent < 100); assert.match(v.summary,/livello 2/);
-  assert.match(ui.renderSkillTreeRequirementChecklist(v,'next',true),/disabled/);
+  assert.equal(v.ready,false); assert.ok(v.percent < 100); assert.match(v.summary,/grado II/);
+  const html = ui.renderSkillTreeRequirementChecklist(v,'next',true);
+  assert.match(html,/Grado III/);
+  assert.doesNotMatch(html,/data-skill-external-progress/);
 });
 test('completed stage displays completed goals without rewriting progress', () => {
   const state = {unlocked:['a','b','next'],levels:{next:2},externalProgress:{next:{count:2}}};
   const before = JSON.stringify(state);
   const v = view(state,1);
   assert.equal(v.completed,true); assert.equal(v.external[1].progress,10);
-  assert.match(ui.renderSkillTreeRequirementChecklist(v,'next',true),/disabled/);
+  const html = ui.renderSkillTreeRequirementChecklist(v,'next',true);
+  assert.match(html,/10 \/ 10/);
+  assert.doesNotMatch(html,/data-skill-external-progress/);
   assert.equal(JSON.stringify(state),before);
 });
 test('target one renders a checkbox and quantity renders a counter', () => {
@@ -249,7 +252,7 @@ test('target one renders a checkbox and quantity renders a counter', () => {
 });
 test('read only viewer is not invited to edit', () => {
   const html = ui.renderSkillTreeRequirementChecklist(view(),'next',false,false);
-  assert.match(html,/disabled/); assert.doesNotMatch(html,/Seleziona il nodo per aggiornare/);
+  assert.match(html,/0 \/ 10/); assert.doesNotMatch(html,/data-skill-external-progress|Seleziona il nodo per aggiornare/);
 });
 test('authorized hover explains how to edit', () => {
   assert.match(ui.renderSkillTreeRequirementChecklist(view(),'next',false,true),/Seleziona il nodo per aggiornare/);
