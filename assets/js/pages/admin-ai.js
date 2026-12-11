@@ -15,7 +15,7 @@ window.CriptaApp.onPageReady('admin-ai', async () => {
     let editor, localModelIds, imageQualityLevels, resolveImageQuality;
     try {
         const [{mountPromptEditor}, catalog] = await Promise.all([
-            import('../shared/admin-prompt-editor.mjs?v=20261201-istruzioni'),
+            import('../shared/admin-prompt-editor.mjs?v=20261211-dossier-art-references'),
             import('../shared/ai-model-catalog.mjs?v=20261202-qualita')
         ]);
         ({localModelIds, imageQualityLevels, resolveImageQuality} = catalog);

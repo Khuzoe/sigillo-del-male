@@ -41,19 +41,26 @@ function writeFileFields(view, offset, size, checksum, nameLength, date) {
     view.setUint16(offset + 22, nameLength, true);
 }
 
+async function fetchIconBlob(url, signal) {
+    const timeout = AbortSignal.timeout(30000);
+    const response = await fetch(url, {signal: signal ? AbortSignal.any([signal, timeout]) : timeout});
+    if (!response.ok) throw new Error('Icona non disponibile.');
+    return response.blob();
+}
+
 export async function buildSkillTreeIconPack(files, signal, onFile) {
     const contents = [], directory = [], skipped = [];
     const encoder = new TextEncoder(), date = new Date();
     let offset = 0, directorySize = 0, count = 0;
     for (const file of files) {
-        signal.throwIfAborted();
+        signal?.throwIfAborted();
         onFile(file.label);
         let blob, bytes, extension;
         try {
-            blob = await file.load();
+            blob = file.load ? await file.load() : await fetchIconBlob(file.url, signal);
             bytes = new Uint8Array(await blob.arrayBuffer());
             extension = imageExtension(blob.type, bytes);
-        } catch { signal.throwIfAborted(); }
+        } catch { signal?.throwIfAborted(); }
         if (!extension) { skipped.push(file.label); continue; }
 
         const name = encoder.encode(file.path + '.' + extension);
@@ -72,7 +79,7 @@ export async function buildSkillTreeIconPack(files, signal, onFile) {
         contents.push(local, name, blob);
         directory.push(central, name);
     }
-    signal.throwIfAborted();
+    signal?.throwIfAborted();
     const end = new DataView(new ArrayBuffer(22));
     end.setUint32(0, 0x06054b50, true);
     end.setUint16(8, count, true);
@@ -80,4 +87,26 @@ export async function buildSkillTreeIconPack(files, signal, onFile) {
     end.setUint32(12, directorySize, true);
     end.setUint32(16, offset, true);
     return {blob:count ? new Blob([...contents, ...directory, end], {type:'application/zip'}) : null, count, skipped};
+}
+
+export async function downloadSkillTreeIconPack(files, treeName, status, signal) {
+    if (!files.length) {
+        status.textContent = 'Nessuna icona assegnata a questo albero.';
+        return;
+    }
+    const {blob, count, skipped} = await buildSkillTreeIconPack(files, signal, label => {
+        status.textContent = 'Preparazione dello ZIP · ' + label;
+    });
+    if (blob) {
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        link.href = url;
+        link.download = 'icone-' + iconFileStem(treeName) + '.zip';
+        status.after(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+    status.textContent = (count ? 'Download avviato · ' + count + (count === 1 ? ' icona.' : ' icone.') : 'Nessuna icona scaricabile.')
+        + (skipped.length ? ' Impossibile includere ' + skipped.join(', ') + '.' : '');
 }

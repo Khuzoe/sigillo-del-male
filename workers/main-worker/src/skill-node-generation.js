@@ -187,7 +187,7 @@ export async function handleSkillNodeGeneration(request, route, campaignId, acco
             const draft = dossierArt(body);
             const reference = body.useAvatar === true ? await resolveNodeAvatar({worldId:dossier.worldId,actorId:dossier.actorId},campaignId,env.MEDIA_BUCKET,readActor) : {};
             if (body.concept) [reference.concept] = await resolveOptionalIconReferences([{uploadId:body.concept,note:''}],env.MEDIA_BUCKET,conceptKey);
-            return call('create-skill-node',{id:body.requestId,kind:'skill-node-icon',withIcon:true,draft,...reference});
+            return call('create-skill-node',{id:body.requestId,kind:'skill-node-icon',withIcon:true,character:dossier.name,draft,...reference});
         }
         if (body.mode === 'item-mechanics') {
             return call('create-skill-node', {id:body.requestId, kind:'catalog-item-mechanics', review:readCatalogMechanicsSource(body.source)});

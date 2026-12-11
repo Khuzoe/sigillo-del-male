@@ -222,6 +222,13 @@
     gap: 0.38rem;
 }
 
+.player-skill-icon-download-status {
+    margin: 0 0 .7rem;
+    color: var(--text-muted);
+    font: .85rem/1.45 var(--font-ui);
+    overflow-wrap: anywhere;
+}
+
 .player-skill-tree-pager [data-skill-tree-nav-count] {
     min-width: 3.25rem;
     color: var(--text-muted);

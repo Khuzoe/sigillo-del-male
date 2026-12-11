@@ -15,7 +15,7 @@ assert.equal(formatSkillNodeDescription('## Effetto base\nSpendi 1 carica.\n\n> 
 const values = new Map(), media = new Map(), requests = [];
 const campaign = 'cripta-di-sangue', managed = {worldId: 'world-a', actorId: 'Actor01'};
 const avatarKey = 'campaigns/' + campaign + '/players/valdor-avatar.webp';
-const profile = {...managed, media: {avatar: {path: 'media/' + avatarKey}}};
+const profile = {...managed, name:'Ina Sbudellina', media: {avatar: {path: 'media/' + avatarKey}}};
 const avatarBytes = Uint8Array.of(17, 23, 41);
 const avatars = new Map([[avatarKey, {size: avatarBytes.length, etag: 'avatar-v1', arrayBuffer: async () => avatarBytes.buffer}]]);
 const actorRecords = new Map([['campaign:' + campaign + ':managed-actor:world-a:actor01', JSON.stringify(profile)]]);
@@ -652,12 +652,14 @@ try {
         notes:'Protegge il ponte. Segreto DM: ha aperto il cancello.',ideas:true,
         examples:[{audience:'dm',title:'Colpa',text:'Il patto segreto'},{audience:'public',title:'Il ponte',text:'Pietra %%maledetta%%.'}]};
     const calls = [];
+    const imageEndpoints = [];
     const origins = 'Crebbe nei vicoli del porto.';
     const recent = 'Molti anni dopo incontrò il capitano.';
     globalThis.fetch = async (url,init) => {
         const payload = JSON.parse(init.body);
         calls.push(payload);
         if (url.includes('/images/')) {
+            imageEndpoints.push(new URL(url).pathname);
             const wide = Buffer.from(bytes); wide.writeUIntLE(1535,24,3);
             return Response.json({data:[{b64_json:wide.toString('base64')}]});
         }
@@ -682,14 +684,49 @@ try {
     assert.match(calls[1].input,/ha aperto/);
     assert.equal((await dossier({path:'/'+chapter.requestId,account:'admin'})).status,404);
     assert.equal((await dossier({body:chapter})).status,200);
-    const art = {requestId:randomUUID(),mode:'illustration',title:'Custode',text:chapter.source.text,direction:'Stemmi sul ponte',useAvatar:true};
-    assert.equal((await dossier({body:art})).status,202);
+    const refUpload = await dossier({path:'/concepts',body:attachment});
+    assert.equal(refUpload.status,200);
+    const {uploadId:dossierRefId} = await refUpload.json();
+    const scene = {title:'Il patto', chapter:'Ina Sbudellina è ricoverata. Zara la trova e le propone un patto.', direction:'Il momento del patto.'};
+    const avatarUrl = 'data:image/webp;base64,' + Buffer.from(avatarBytes).toString('base64');
+    const uploadUrl = 'data:image/webp;base64,' + bytes.toString('base64');
+    const avatarIdentity = {source:'dossier avatar', subject:'Ina Sbudellina'};
+    const uploadIdentity = label => ({source:'uploaded reference', label});
+    const readIdentities = prompt => JSON.parse(prompt.split('\n').find(line => line.startsWith('[{"image":')) || '[]');
+    for (const [useAvatar, label] of [[true,'Zara'],[true,null],[false,'Zara'],[false,null],[false,'La forma della lanterna'],[true,'']]) {
+        const art = {requestId:randomUUID(),mode:'illustration',title:scene.title,text:scene.chapter+' %%Testo riservato%%',
+            direction:scene.direction+' Segreto DM: Indicazione riservata', useAvatar, character:'Nome spurio',
+            referenceNote:label === null ? 'Etichetta orfana' : label+' %%Nota riservata%%', ...(label !== null && {concept:dossierRefId})};
+        const before = calls.length;
+        assert.equal((await dossier({body:art})).status,202);
+        await coordinator.alarm();
+        assert.equal((await dossier({path:'/'+art.requestId+'/preview'})).status,200);
+        assert.equal(calls.length,before+1);
+        const {prompt,images,size} = calls.at(-1);
+        const expected = [];
+        if (useAvatar) expected.push({url:avatarUrl, identity:avatarIdentity});
+        if (label !== null) expected.push({url:uploadUrl, identity:uploadIdentity(label)});
+        assert.equal(imageEndpoints.at(-1),expected.length ? '/v1/images/edits' : '/v1/images/generations');
+        assert.equal(size,'1536x1024');
+        assert.deepEqual(images?.map(image => image.image_url) || [],expected.map(ref => ref.url));
+        assert.deepEqual(readIdentities(prompt),expected.map((ref,i) => ({image:i+1,...ref.identity})));
+        assert.deepEqual(JSON.parse(prompt.split('\n').at(-1)),{dossierCharacter:'Ina Sbudellina',...scene});
+        assert.doesNotMatch(prompt,/riservat[oa]|Nome spurio|Etichetta orfana/);
+        assert.match(prompt,/who performs each action and who receives it/);
+    }
+    // A saved template from before numbered references may explicitly address the upload as image 1.
+    const artSettingsKey = '_private/ai-settings/dossier-art.json';
+    avatars.set(artSettingsKey,{json:async()=>({prompt:'{{#concept}}Image 1 is the uploaded reference.{{/concept}}',instructions:'Use pastels.'})});
+    const legacyArt = {requestId:randomUUID(),mode:'illustration',title:scene.title,text:scene.chapter,direction:scene.direction,
+        useAvatar:true,concept:dossierRefId,referenceNote:'Zara'};
+    assert.equal((await dossier({body:legacyArt})).status,202);
     await coordinator.alarm();
-    assert.equal(calls.length,3);
-    assert.equal(calls[2].size,'1536x1024');
-    assert.equal(calls[2].images.length,1);
-    assert.doesNotMatch(calls[2].prompt,/furtivamente|ha aperto|patto segreto/);
-    assert.equal((await dossier({path:'/'+art.requestId+'/preview'})).status,200);
+    const legacyRequest = calls.at(-1);
+    assert.deepEqual(legacyRequest.images.map(image => image.image_url),[uploadUrl,avatarUrl]);
+    assert.deepEqual(readIdentities(legacyRequest.prompt),[{image:1,...uploadIdentity('Zara')},{image:2,...avatarIdentity}]);
+    assert.ok(legacyRequest.prompt.includes(scene.chapter));
+    assert.match(legacyRequest.prompt,/Use pastels\./);
+    avatars.delete(artSettingsKey);
     actorRecords.set('campaign:'+campaign+':managed-actor:world-a:actor01',JSON.stringify({...profile,ownerAccountIds:['player']}));
     const ownerRequest = {mode:'chapter',audience:'public',notes:'Una guardia del ponte.',examples:[],requestId:randomUUID()};
     assert.equal((await dossier({body:ownerRequest,account:'player'})).status,202);

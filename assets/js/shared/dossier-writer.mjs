@@ -3,6 +3,7 @@ import {dossierOrganizationSource, organizeDossierBlocks} from './dossier-organi
 const pending = new Set(['pending','running','icon-pending','icon-running']);
 const entireDossier = ':dossier';
 const reviseDossier = ':revision';
+const illustrateChapter = ':illustration';
 const element = (tag, text) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -23,9 +24,10 @@ function dossierExamples(blocks, original, audience, notes) {
     }).filter(Boolean).sort((a,b)=>b.score-a.score || a.distance-b.distance).slice(0,8).map(entry=>entry.example);
 }
 
-export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, campaign, token, renderChapter, apply, applyDossier}) {
+export function openDossierWriter({profile, pendingImages, hasAvatar, avatarName = profile.name, isEditor, campaign, token, renderChapter, apply, applyDossier, applyImage, illustrateId}) {
     if (!token) throw new Error('Accedi per modificare il dossier.');
     if (document.querySelector('dialog[data-dossier-writer]')) return;
+    if (illustrateId && !profile.blocks.some(block => block.id === illustrateId)) throw new Error('Il capitolo da illustrare non è più disponibile.');
     const opener = document.activeElement;
     const dialog = element('dialog');
     dialog.className = 'npc-avatar-generator dossier-writer';
@@ -34,6 +36,7 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, 
     dialog.innerHTML = `<header><div><small data-name></small><h2 id="dossier-writer-title">Da appunti a dossier</h2></div><button type="button" data-close aria-label="Chiudi">×</button></header>
         <div class="npc-avatar-generator__body"><fieldset data-inputs>
             <label>Operazione<select data-target><option value="">Organizza nuovi appunti in capitoli</option></select></label>
+            <label hidden>Capitolo da illustrare<select data-art-chapter></select></label>
             <label>Visibilità<select data-audience><option value="public">Tutti i lettori del dossier</option><option value="dm">Solo DM</option></select></label>
             <details data-original hidden><summary>Leggi il capitolo attuale</summary><div></div></details>
             <label><span data-notes-label>Appunti</span><textarea data-notes rows="5" maxlength="8000"></textarea></label>
@@ -44,14 +47,17 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, 
         <footer><span role="status" aria-live="polite"></span><button type="button" data-stop hidden>Interrompi attesa</button><button type="button" data-apply hidden>Applica alla bozza</button></footer>`;
     const el = selector => dialog.querySelector(selector);
     const target = el('[data-target]'), audience = el('[data-audience]'), results = el('[data-results]');
+    const artChapter = el('[data-art-chapter]');
     const status = message => { el('[role="status"]').textContent = message; };
     const rows = [];
     let proposedBlocks = null;
+    let proposedImage = null;
     let active = null;
     const urls = new Set();
     function clearResults() {
         rows.length = 0;
         proposedBlocks = null;
+        proposedImage = null;
         for (const url of urls) URL.revokeObjectURL(url);
         urls.clear(); results.replaceChildren();
         el('[data-apply]').hidden = true;
@@ -59,12 +65,20 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, 
     if (profile.blocks.length) {
         target.append(new Option('Revisiona il testo dell’intero dossier', reviseDossier));
         target.append(new Option('Riordina capitoli e paragrafi', entireDossier));
+        target.append(new Option('Illustra un capitolo esistente', illustrateChapter));
         const revisions = element('optgroup');
         revisions.label = 'Migliora un capitolo esistente';
-        for (const block of profile.blocks) revisions.append(new Option(block.title,block.id));
+        for (const block of profile.blocks) {
+            revisions.append(new Option(block.title,block.id));
+            artChapter.append(new Option(block.title,block.id));
+        }
         target.append(revisions);
+        if (illustrateId) { target.value = illustrateChapter; artChapter.value = illustrateId; }
     }
-    function source() { return profile.blocks.find(block => block.id === target.value); }
+    function source() {
+        const id = target.value === illustrateChapter ? artChapter.value : target.value;
+        return profile.blocks.find(block => block.id === id);
+    }
     const noteDrafts = new Map();
     let noteKey;
     function configure(resetAudience = true) {
@@ -72,11 +86,16 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, 
         const block = source();
         const organizing = target.value === entireDossier;
         const revising = target.value === reviseDossier;
-        audience.closest('label').hidden = organizing || revising;
-        el('[data-ideas]').closest('label').hidden = organizing || revising;
+        const illustrating = target.value === illustrateChapter;
+        artChapter.closest('label').hidden = !illustrating;
+        el('#dossier-writer-title').textContent = illustrating ? 'Illustra un capitolo' : 'Da appunti a dossier';
+        audience.closest('label').hidden = organizing || revising || illustrating;
+        el('[data-ideas]').closest('label').hidden = organizing || revising || illustrating;
+        el('[data-write]').hidden = illustrating;
         audience.disabled = Boolean(block) || !isEditor;
         if (resetAudience) audience.value = block?.visibility || (isEditor ? 'public' : profile.visibility?.state || 'dm');
         const notes = el('[data-notes]'), secret = el('[data-secret-notes]');
+        notes.closest('label').hidden = illustrating;
         if (noteKey) noteDrafts.set(noteKey,[notes.value,secret.value]);
         noteKey = JSON.stringify([target.value,audience.value]);
         [notes.value,secret.value] = noteDrafts.get(noteKey) || ['',''];
@@ -87,10 +106,19 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, 
         el('[data-notes-label]').textContent = organizing ? 'Indicazioni per il riordino (facoltative)'
             : revising && mixed ? 'Indicazioni comuni ai capitoli pubblici e Solo DM (facoltative)'
             : revising || block ? 'Indicazioni per la revisione (facoltative)' : 'Appunti';
-        el('[data-secret]').hidden = !isEditor || organizing || (revising ? !mixed : audience.value !== 'public');
+        el('[data-secret]').hidden = !isEditor || organizing || illustrating || (revising ? !mixed : audience.value !== 'public');
+        const applyButton = el('[data-apply]');
+        applyButton.textContent = 'Applica alla bozza';
+        if (illustrating) {
+            const replacing = block.image || block.banner || pendingImages?.has(block.id);
+            applyButton.textContent = replacing ? 'Sostituisci immagine nella bozza' : 'Applica immagine alla bozza';
+            addIllustrationControls(results, {title:block.title, readText:()=>block.text, standalone:true,
+                onImage(file) { proposedImage = {id:block.id,file}; applyButton.hidden = false; }});
+        }
         status('');
     }
     target.onchange = () => configure();
+    artChapter.onchange = () => configure();
     audience.onchange = () => configure(false);
     const path = 'api/managed-actors/' + encodeURIComponent(profile.worldId) + '/' + encodeURIComponent(profile.actorId) + '/dossier-ai';
     async function request(suffix, body, signal) {
@@ -109,10 +137,10 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, 
     }
     function controls() {
         el('[data-inputs]').disabled = Boolean(active);
-        results.querySelectorAll('[data-draw]').forEach(button => { button.disabled = Boolean(active); });
+        results.querySelectorAll('[data-art-settings]').forEach(settings => { settings.disabled = Boolean(active); });
         el('[data-stop]').hidden = !active;
         el('[data-close]').disabled = Boolean(active);
-        el('[data-apply]').disabled = Boolean(active) || (!proposedBlocks && !rows.some(row=>row.keep.checked));
+        el('[data-apply]').disabled = Boolean(active) || (!proposedImage && !proposedBlocks && !rows.some(row=>row.keep.checked));
     }
     async function generate(body, file, ready) {
         if (active) return;
@@ -147,12 +175,14 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, 
             if (body.mode === 'illustration') {
                 const blob = await (await request('/'+run.id+'/preview',undefined,signal)).blob();
                 signal.throwIfAborted();
+                if (run.stopping) return;
                 ready(new File([blob],'illustrazione.webp',{type:'image/webp'}));
             } else {
                 const field = {organize:'organization', revise:'revision', chapter:'chapters'}[body.mode];
                 ready(job.draft[field]);
             }
-            status(body.mode === 'chapter' && rows.length > 1 ? rows.length + ' capitoli proposti. Scegli quali includere.' : 'Proposta pronta.');
+            status(body.mode === 'illustration' ? 'Illustrazione pronta per l’anteprima.'
+                : body.mode === 'chapter' && rows.length > 1 ? rows.length + ' capitoli proposti. Scegli quali includere.' : 'Proposta pronta.');
         } catch (error) {
             if (!run.stopping) status(error.message);
         } finally {
@@ -172,19 +202,52 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, 
         } catch (error) { status(error.message); }
         finally { run.controller.abort(); active = null; controls(); }
     };
+    function addIllustrationControls(parent, {title, readText, direction = '', standalone = false, onImage}) {
+        const settings = element('fieldset');
+        settings.dataset.artSettings = '';
+        settings.setAttribute('aria-label', 'Illustrazione del capitolo');
+        settings.innerHTML = `<label>${standalone ? 'Indicazioni per l’immagine (facoltative)' : 'Soggetto e indicazioni'}<textarea data-direction rows="2" maxlength="1500"></textarea></label>
+            <label class="dossier-check"><input type="checkbox" data-avatar> <span data-avatar-label></span></label>
+            <label>Allega un’immagine di riferimento (facoltativa)<input type="file" data-reference accept="image/png,image/jpeg,image/webp"></label>
+            <label data-ref-note hidden>Chi o cosa rappresenta l’immagine allegata?<input maxlength="500" placeholder="Nome del personaggio, luogo o dettaglio da riprendere"></label>
+            <button type="button" data-draw>Genera illustrazione</button><img data-picture alt="Illustrazione proposta" hidden>
+            ${standalone ? '' : '<label class="dossier-check" data-include hidden><input type="checkbox"> Includi questa illustrazione</label>'}`;
+        parent.append(settings);
+        const get = selector => settings.querySelector(selector);
+        const directions = get('[data-direction]'), ref = get('[data-reference]'), picture = get('[data-picture]');
+        directions.value = direction;
+        if (standalone) directions.placeholder = 'Lascia vuoto per scegliere il soggetto dal capitolo.';
+        get('[data-avatar]').closest('label').hidden = !hasAvatar;
+        get('[data-avatar-label]').textContent = avatarName ? 'Usa l’avatar di ' + avatarName : 'Usa l’avatar del personaggio';
+        const note = get('[data-ref-note] input');
+        ref.onchange = () => {
+            note.value = '';
+            get('[data-ref-note]').hidden = !ref.files.length;
+        };
+        let previewUrl;
+        get('[data-draw]').onclick = () => {
+            const subject = directions.value.trim() || (standalone ? 'Scegli una scena, un luogo o un oggetto centrale del capitolo e illustralo.' : '');
+            if (!subject) { status('Descrivi il soggetto da illustrare.'); directions.focus(); return; }
+            const file = ref.files[0];
+            if (file && (file.size > 12*1024*1024 || !['image/png','image/jpeg','image/webp'].includes(file.type))) { status('Scegli un PNG, JPEG o WebP fino a 12 MB.'); return; }
+            generate({mode:'illustration',title,text:readText(),direction:subject,useAvatar:get('[data-avatar]').checked,
+                referenceNote:file ? note.value.trim() : ''},file,image=>{
+                if (previewUrl) { URL.revokeObjectURL(previewUrl); urls.delete(previewUrl); }
+                previewUrl = URL.createObjectURL(image); urls.add(previewUrl);
+                picture.src = previewUrl; picture.hidden = false;
+                if (!standalone) { get('[data-include]').hidden = false; get('[data-include] input').checked = true; }
+                get('[data-draw]').textContent = 'Rigenera illustrazione';
+                onImage(image);
+            });
+        };
+    }
+
     function appendChapter(chapter, original) {
         const card = element('fieldset');
         card.className = 'dossier-proposal';
         card.innerHTML = `<legend><label class="dossier-check"><input type="checkbox" data-keep checked> <span></span></label></legend>
             <div data-reading></div><div data-options></div>
-            <details data-art><summary>Illustrazione facoltativa</summary>
-                <label>Soggetto e indicazioni<textarea data-direction rows="2" maxlength="1500"></textarea></label>
-                <label class="dossier-check"><input type="checkbox" data-avatar> Usa l’avatar come riferimento</label>
-                <label>Immagine di riferimento (facoltativa)<input type="file" data-reference accept="image/png,image/jpeg,image/webp"></label>
-                <label data-ref-note hidden>Come usare il riferimento<input maxlength="500"></label>
-                <button type="button" data-draw>Genera illustrazione</button><img data-picture alt="Illustrazione proposta" hidden>
-                <label class="dossier-check" data-include hidden><input type="checkbox"> Includi questa illustrazione</label>
-            </details>`;
+            <details data-art><summary>Illustrazione facoltativa</summary></details>`;
         results.append(card);
         const get = selector => card.querySelector(selector);
         get('legend span').textContent = chapter.audience === 'dm' ? 'Includi capitolo · Solo DM' : 'Includi capitolo · Tutti i lettori';
@@ -204,26 +267,9 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, 
             label.append(input,idea); get('[data-options]').append(label); row.choices.push({input,text:idea});
         }
         showText();
-        get('[data-direction]').value = chapter.visual;
-        get('[data-art]').open = Boolean(chapter.visual);
-        get('[data-avatar]').closest('label').hidden = !hasAvatar;
-        const ref = get('[data-reference]');
-        ref.onchange = () => { get('[data-ref-note]').hidden = !ref.files.length; };
-        get('[data-draw]').onclick = () => {
-            const direction = get('[data-direction]').value.trim();
-            if (!direction) { status('Descrivi il soggetto da illustrare.'); get('[data-direction]').focus(); return; }
-            const file = ref.files[0];
-            if (file && (file.size > 12*1024*1024 || !['image/png','image/jpeg','image/webp'].includes(file.type))) { status('Scegli un PNG, JPEG o WebP fino a 12 MB.'); return; }
-            generate({mode:'illustration',title:chapter.title,text:row.text,direction,useAvatar:get('[data-avatar]').checked,
-                referenceNote:file ? get('[data-ref-note] input').value : ''},file,image=>{
-                row.file = image;
-                if (row.url) { URL.revokeObjectURL(row.url); urls.delete(row.url); }
-                row.url = URL.createObjectURL(image); urls.add(row.url);
-                get('[data-picture]').src = row.url; get('[data-picture]').hidden = false;
-                get('[data-include]').hidden = false; get('[data-include] input').checked = true;
-                get('[data-draw]').textContent = 'Rigenera illustrazione';
-            });
-        };
+        const art = get('[data-art]');
+        art.open = Boolean(chapter.visual);
+        addIllustrationControls(art, {title:chapter.title, readText:()=>row.text, direction:chapter.visual, onImage:file=>{ row.file = file; }});
     }
     function showOrganization(dossier, plan) {
         const proposed = organizeDossierBlocks(dossier.blocks, plan);
@@ -334,6 +380,11 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, 
     };
     el('[data-apply]').onclick = () => {
         try {
+            if (proposedImage) {
+                applyImage(proposedImage.id,proposedImage.file);
+                dialog.close();
+                return;
+            }
             if (proposedBlocks) {
                 applyDossier(proposedBlocks);
                 dialog.close();
@@ -349,5 +400,6 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, 
     dialog.addEventListener('cancel',event=>{ if (active) event.preventDefault(); });
     dialog.addEventListener('close',()=>{ clearResults(); dialog.remove(); if(opener?.isConnected) opener.focus(); },{once:true});
     el('[data-name]').textContent = profile.name;
-    configure(); document.body.append(dialog); dialog.showModal(); el('[data-notes]').focus();
+    configure(); document.body.append(dialog); dialog.showModal();
+    el(illustrateId ? '[data-direction]' : '[data-notes]').focus();
 }

@@ -5,42 +5,47 @@
 .is-npc .is-dossier-reader .managed-profile-header { display: none; }
 .is-npc .is-dossier-reader .managed-profile-legacy-link { display: inline-flex; }
 
-/* A quiet chapter index, expanded on wide screens and collapsible on phones. */
-.is-npc .managed-dossier-contents { margin: 0 0 28px; padding: 0 0 16px; border: 0; border-bottom: 1px solid var(--npc-line); border-radius: 0; background: none; }
-.is-npc .managed-dossier-contents > summary { display: flex; align-items: center; gap: 12px; width: fit-content; padding: 0; color: var(--npc-muted); font: 500 .7rem/1.5 var(--font-ui); cursor: pointer; list-style: none; }
-.is-npc .managed-dossier-contents > summary::-webkit-details-marker { display: none; }
-.is-npc .managed-dossier-contents > summary > small { font: inherit; opacity: .7; }
-.is-npc .managed-dossier-contents > summary > i { font-size: .6rem; transition: transform .15s; }
-.is-npc .managed-dossier-contents[open] > summary > i { transform: rotate(180deg); }
-.is-npc .managed-dossier-contents nav { display: flex; flex-wrap: wrap; gap: 6px 22px; padding-top: 12px; }
-.is-npc .managed-dossier-contents a { display: inline-flex; align-items: baseline; gap: 7px; padding: 4px 0; color: #d9d2c6; font: 500 .73rem/1.4 var(--font-ui); text-decoration: none; }
-.is-npc .managed-dossier-contents a > span:first-child { color: #92816a; font-size: .65rem; font-variant-numeric: tabular-nums; }
-.is-npc .managed-dossier-contents a:hover { color: #f1d494; }
-.is-npc .managed-dossier-contents :is(a, summary):focus-visible { outline: 2px solid #cfb377; outline-offset: 5px; border-radius: 2px; }
-
-/* A panorama above the portrait and identity, followed by the chapters. */
+/* Portrait, identity and chapter index share one cover. */
 .is-npc .managed-dossier-opening {
+    --dossier-inset: clamp(18px, 3.2vw, 44px);
+    position: relative;
+    isolation: isolate;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: clamp(16px, 3vw, 30px);
-    align-items: start;
+    gap: clamp(22px, 3.8vw, 56px);
+    align-items: center;
     margin-bottom: 28px;
+    padding: var(--dossier-inset);
+    overflow: hidden;
+    border: 1px solid #554436;
+    border-radius: 12px;
+    background: radial-gradient(ellipse at 4% 0, #452b35, transparent 66%), #19171c;
 }
 .is-npc .managed-dossier-opening:has(> .managed-npc-portrait) {
-    grid-template-columns: minmax(0, min(36%, 350px)) minmax(0, 1fr);
+    grid-template-columns: minmax(0, min(34%, 310px)) minmax(0, 1fr);
 }
-.is-npc .is-dossier-reader[data-avatar-format="landscape"] .managed-dossier-opening:has(> .managed-npc-portrait) {
+.is-npc .is-dossier-reader:not(.is-compact-dossier)[data-avatar-format="landscape"] .managed-dossier-opening:has(> .managed-npc-portrait) {
     grid-template-columns: minmax(0, min(44%, 480px)) minmax(0, 1fr);
 }
+.is-npc .managed-dossier-opening::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 7px;
+    border-inline-start: 1px dashed #ba8d7280;
+    pointer-events: none;
+}
 .is-npc .managed-dossier-cover {
-    display: block;
-    grid-column: 1 / -1;
+    position: absolute;
+    inset: 0;
+    z-index: -2;
     width: 100%;
-    height: clamp(100px, 15vw, 200px);
+    height: 100%;
     object-fit: cover;
-    object-position: center 45%;
-    border: 1px solid var(--npc-line);
-    border-radius: 12px;
+    object-position: center;
+    opacity: .24;
+    mask-image: linear-gradient(110deg, #000 8%, #0008 58%, #0003);
+    pointer-events: none;
 }
 .is-npc .managed-dossier-opening > .managed-npc-portrait {
     position: static;
@@ -48,13 +53,20 @@
     width: 100%;
     margin: 0;
 }
-.is-npc .managed-dossier-details { min-width: 0; }
+.is-npc .managed-dossier-details { display: grid; align-content: center; gap: 18px; min-width: 0; }
+.managed-character-dossier { min-width: 0; --npc-muted: #b2a99d; }
+.managed-character-dossier .managed-actor-art > .managed-actor-token { display: block; }
+.managed-dossier-opening .managed-actor-art > .managed-actor-token { right: 6px; bottom: 6px; padding: 3px; border-radius: 50%; }
+.managed-dossier-opening .managed-actor-token figcaption { display: none; }
+.managed-dossier-opening .managed-actor-token .managed-token-button img { width: clamp(30px, 4vw, 58px); height: auto; aspect-ratio: 1; }
+.managed-character-dossier .managed-dossier-game .managed-actor-chips .managed-chip { display: inline-flex; }
 .is-npc .managed-dossier-details > .managed-dossier-identity { display: flex; gap: 20px; min-width: 0; }
 .is-npc .managed-dossier-identity .managed-actor-title { flex: 1; min-width: 0; width: 100%; max-width: none; padding: 0; }
-.is-npc .managed-dossier-identity .managed-actor-title h1 { max-width: none; margin: 0 0 12px; font-size: clamp(2rem, 3.5vw, 3.5rem); line-height: 1.12; letter-spacing: -.04em; text-wrap: balance; overflow-wrap: anywhere; }
-.is-npc .managed-dossier-identity .managed-profile-role { margin: 0 0 14px; color: #cfb783; font: 500 .88rem/1.5 var(--font-ui); }
+.is-npc .managed-dossier-identity .managed-actor-title h1 { max-width: none; margin: 0; font-size: clamp(2.15rem, 4vw, 3.9rem); line-height: 1.12; letter-spacing: -.04em; text-wrap: balance; overflow-wrap: anywhere; }
+.is-npc .managed-dossier-identity .managed-profile-role { margin: 8px 0 0; color: #cfb783; font: 500 .88rem/1.5 var(--font-ui); }
 .is-npc .managed-dossier-identity .managed-profile-quote { padding: 0; margin: 0; border: 0; color: #a99e90; font: italic 1.12rem/1.5 var(--font-body); }
 .is-npc .managed-dossier-identity :is(.managed-hero-vitals, .managed-actor-chips) { display: none; }
+.managed-actor-hero .managed-dossier-excerpt { display: none; }
 .is-npc .managed-dossier-opening .managed-profile-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; margin: 18px 0 0; padding: 18px 0 0; border: 0; border-top: 1px solid var(--npc-line); }
 .is-npc .managed-dossier-opening .managed-profile-summary > div { flex: 0 1 auto; padding: 0; border: 0; background: none; }
 .is-npc .managed-dossier-opening .managed-profile-summary dt { font-size: .68rem; color: #9f998f; }
@@ -106,14 +118,13 @@
 .is-npc .is-dossier-reader:not(.is-compact-dossier) .managed-profile-block-grid .managed-profile-block-body > :is(.managed-dossier-chapter-title, .managed-profile-hidden, .managed-profile-markdown) { grid-column: 1; }
 .is-npc .is-dossier-reader:not(.is-compact-dossier) .managed-profile-block-grid .has-adaptive-image:not(.managed-profile-block--banner_box) .managed-profile-block-image { grid-column: 2; grid-row: 1 / span 3; max-width: 100%; margin: 0; align-self: start; }
 
-/* Stack the portrait and identity on a narrow dossier. */
-.is-npc .is-dossier-reader.is-compact-dossier .managed-dossier-contents { margin-bottom: 22px; padding-bottom: 14px; }
-.is-npc .is-dossier-reader.is-compact-dossier .managed-dossier-contents > summary { width: 100%; min-height: 32px; }
-.is-npc .is-dossier-reader.is-compact-dossier .managed-dossier-contents > summary > small { margin-left: auto; }
-.is-npc .is-dossier-reader.is-compact-dossier .managed-dossier-contents nav { display: grid; gap: 4px; padding-top: 12px; }
-.is-npc .is-dossier-reader.is-compact-dossier .managed-dossier-contents a { min-height: 34px; }
-.is-npc .is-dossier-reader.is-compact-dossier .managed-actor-avatar-layer.is-base { width: 100%; max-height: 340px; }
-.is-npc .is-dossier-reader.is-compact-dossier .managed-dossier-opening:has(> .managed-npc-portrait) { grid-template-columns: minmax(0, 1fr); }
+/* On phones, keep the name beside the portrait and give the index a full row. */
+.is-npc .is-compact-dossier .managed-dossier-opening { --dossier-inset: 18px; gap: 16px; }
+.is-npc .is-compact-dossier .managed-dossier-opening:has(> .managed-npc-portrait) { grid-template-columns: minmax(0, min(30%, 136px)) minmax(0, 1fr); }
+.is-npc .is-compact-dossier .managed-dossier-details { display: contents; }
+.is-npc .is-compact-dossier .managed-dossier-details > :not(.managed-dossier-identity) { grid-column: 1 / -1; }
+.is-npc .is-compact-dossier .managed-dossier-opening > .managed-npc-portrait { align-self: center; }
+.is-npc .is-compact-dossier .managed-dossier-opening .managed-actor-avatar-layer.is-base { max-height: 200px; }
 .is-npc .is-dossier-reader.is-compact-dossier .managed-dossier-identity { flex-direction: column; align-items: flex-start; gap: 12px; }
 .is-npc .is-dossier-reader.is-compact-dossier .managed-dossier-identity > .managed-actor-site-animation { align-self: flex-start; flex-basis: auto; margin: 0; }
 .is-npc .is-dossier-reader.is-compact-dossier .managed-actor-site-animation { --dossier-animation-size: 80px; }
@@ -291,36 +302,48 @@
     .is-npc .managed-profile-edit-chapters .managed-profile-editor-toolbar span { max-width: 32ch; }
 }
 
-/* Dossier title panel, also used when the NPC has no banner. */
-.is-npc .is-dossier-reader .managed-dossier-identity {
-    position: relative;
-    isolation: isolate;
-    align-items: center;
-    overflow: hidden;
-    padding: clamp(16px, 3vw, 32px);
-    border: 1px solid rgba(211, 184, 123, .26);
-    border-radius: 14px;
-    background: radial-gradient(ellipse at top right, #322725, transparent 74%), #18171d;
-}
-.is-npc .is-dossier-reader .managed-dossier-identity h1 { color: #f1dfba; }
-.is-npc .is-dossier-reader .managed-dossier-identity .managed-profile-quote { color: #d4c8b9; }
-.is-npc .is-dossier-reader .managed-dossier-identity .managed-hero-vitals {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px 22px;
-    margin-top: 16px;
-    padding-top: 12px;
+.managed-dossier-opening :is(.managed-dossier-contents, .managed-dossier-game) {
+    max-width: 46rem;
+    margin: 0;
+    padding: 8px 0 0;
+    border: 0;
     border-top: 1px solid var(--npc-line);
+    border-radius: 0;
+    background: transparent;
 }
-.is-npc .managed-dossier-identity .managed-hero-vital small,
-.is-npc .managed-dossier-identity .managed-hero-vital strong { white-space: normal; }
-.is-npc .managed-dossier-identity .managed-hero-vital strong { font-size: .95rem; }
-.is-npc .is-dossier-reader.is-compact-dossier .managed-dossier-identity {
-    align-self: stretch;
-    justify-content: center;
-    padding: 14px;
+.managed-dossier-opening summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    list-style: none;
+    cursor: pointer;
+    color: #e3cda4;
+    font: 500 .83rem/1.5 var(--font-ui, sans-serif);
 }
-.is-npc .is-dossier-reader.is-compact-dossier .managed-dossier-identity .managed-hero-vitals { gap: 8px 12px; }
+.managed-dossier-opening summary::-webkit-details-marker { display: none; }
+.managed-dossier-opening summary small { margin-inline-start: auto; font-size: .73rem; font-weight: 400; color: #beb1a5; }
+.managed-dossier-opening summary i { font-size: .65rem; }
+.managed-dossier-opening details[open] > summary i { transform: rotate(180deg); }
+.managed-dossier-contents nav { display: grid; padding-top: 4px; }
+.managed-dossier-contents a {
+    display: grid;
+    grid-template-columns: 2ch minmax(0, 1fr);
+    align-items: baseline;
+    gap: 12px;
+    padding: 6px 8px;
+    color: #eadfcf;
+    border-radius: 3px;
+    font: 400 1.08rem/1.4 "Crimson Text", Georgia, serif;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+}
+.managed-dossier-contents a > span:first-child { color: #c3a97b; font: 500 .68rem/1.5 var(--font-ui, sans-serif); font-variant-numeric: tabular-nums; }
+.managed-dossier-contents a:is(:hover, [aria-current="location"]) { background: #d8b67e15; color: #f5dfb2; }
+.managed-dossier-opening :is(a, summary):focus-visible { outline: 2px solid #dfbf88; outline-offset: 2px; }
+.is-npc .managed-dossier-game .managed-hero-vitals { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 8px 0; }
+.managed-dossier-game .managed-hero-vital :is(small, strong) { white-space: normal; }
+.managed-dossier-game .managed-hero-vital strong { font-size: 1rem; }
 
 /* Form navigation stays in the same position in the dossier and statblock. */
 .npc-forms-shell {

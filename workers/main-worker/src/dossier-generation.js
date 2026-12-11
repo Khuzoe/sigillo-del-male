@@ -191,7 +191,23 @@ export function dossierArt(body) {
     return {name:title, iconPrompt:direction, chapter:text,referenceNote};
 }
 
-export function dossierArtPrompt(job, hasConcept, config = aiCatalog['dossier-art']) {
-    const data = {title:job.draft.name, chapter:job.draft.chapter, direction:job.draft.iconPrompt, referenceNote:job.draft.referenceNote};
-    return renderConfiguredPrompt(config, {concept:hasConcept, portrait:job.referenceKey, data:JSON.stringify(data)});
+export function dossierArtInput(job, avatar, attachment, config = aiCatalog['dossier-art']) {
+    const character = splitNotes(job.character || '').visible;
+    const portrait = avatar && {input:avatar, source:'dossier avatar', subject:character || 'the dossier character'};
+    const upload = attachment && {input:attachment, source:'uploaded reference', label:job.draft.referenceNote || ''};
+    // Older customized templates can explicitly refer to the upload as image 1.
+    const hasReferenceList = config.prompt.includes('{{references}}');
+    const ordered = (hasReferenceList ? [portrait, upload] : [upload, portrait]).filter(Boolean);
+    const identities = ordered.map(({input, ...identity}, index) => ({image:index + 1, ...identity}));
+    const references = identities.length ? JSON.stringify(identities) : '';
+    const data = JSON.stringify({dossierCharacter:character, title:job.draft.name, chapter:job.draft.chapter,
+        direction:job.draft.iconPrompt, ...(!hasReferenceList && {referenceNote:upload?.label || ''})});
+    const prompt = renderConfiguredPrompt(config, {portrait:Boolean(avatar), concept:Boolean(attachment), references, data});
+    // The scene and its identity bindings also reach jobs using an older or abbreviated template.
+    const parts = [prompt];
+    if (references && !prompt.includes(references)) {
+        parts.push('Reference images in input order. A name in the upload label identifies the person depicted. Match each person’s appearance to their own actions in the chapter.\n' + references);
+    }
+    if (!prompt.includes(data)) parts.push(data);
+    return {images:ordered.map(ref => ref.input), prompt:parts.join('\n\n')};
 }

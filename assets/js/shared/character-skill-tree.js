@@ -3189,10 +3189,12 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                 <div class="player-skill-tree-card-head">
                     <h3><i class="fas ${isSharedTree ? 'fa-users' : 'fa-crown'}"></i> Albero Abilita <small data-skill-tree-label>${escapeHtml(treeLabel)}</small>${isSharedTree ? '<span class="player-skill-tree-shared-badge">Condiviso</span>' : ''}${isArchivedTree ? '<span class="player-skill-tree-archived-badge">Archiviato</span>' : ''}</h3>
                     <div class="player-skill-tree-card-actions">
+                        <button type="button" class="player-skill-action-button" data-skill-download-icons><i class="fas fa-download" aria-hidden="true"></i> Scarica icone</button>
                         ${canEditTree ? `<button type="button" class="player-skill-action-button" data-skill-edit-toggle aria-label="Modifica albero"><i class="fas fa-pen" aria-hidden="true"></i> Modifica</button>
                             <button type="button" class="player-skill-action-button" data-skill-simple-toggle hidden></button>` : ''}
                     </div>
                 </div>
+                <p class="player-skill-icon-download-status" role="status" hidden></p>
                 <div class="player-skill-editor-scope" data-skill-editor-scope role="group" aria-label="Area di modifica" hidden>
                     <button type="button" class="player-skill-action-button" data-editor-scope="elements" aria-pressed="true">Nodi e legami</button>
                     <button type="button" class="player-skill-action-button" data-editor-scope="settings" aria-pressed="false">Impostazioni albero</button>
@@ -6023,7 +6025,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                     if (!editorPanel.isConnected || !editMode || !skillTreeCurrentUserIsDm || campaignId !== getCurrentCampaignId() ||
                         accountId !== getCurrentAccountId() || snapshotTreeDefinition() !== snapshot) throw new Error('L’albero o la sessione sono cambiati. Riapri la revisione sulla bozza aggiornata.');
                 };
-                const {openSkillTreeReview} = await import('./skill-tree-review.mjs?v=20261125-icon-pack');
+                const {openSkillTreeReview} = await import('./skill-tree-review.mjs?v=20261211-tree-icons');
                 const {formatSkillNodeDescription, skillNodeAvatarReference} = await import('./skill-node-generator.mjs?v=20261206-node-reference');
                 check();
                 const source = skillTreeReviewSource(workingTree);
@@ -6515,6 +6517,46 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
         event.currentTarget.setAttribute('aria-expanded', String(expanded));
         event.currentTarget.textContent = expanded ? 'Nascondi il disegno dell’albero' : 'Mostra il disegno dell’albero';
         renderTree();
+    });
+
+    const downloadIcons = card.querySelector('[data-skill-download-icons]');
+    const downloadStatus = card.querySelector('.player-skill-icon-download-status');
+    downloadIcons.addEventListener('click', async () => {
+        if (downloadIcons.disabled) return;
+        downloadIcons.disabled = true;
+        downloadStatus.hidden = false;
+        downloadStatus.textContent = 'Preparazione dello ZIP…';
+        try {
+            const {downloadSkillTreeIconPack, iconFileStem} = await import('./skill-tree-icon-pack.mjs?v=20261211-tree-icons');
+            const files = [];
+            const seenUrls = new Set();
+            const iconLink = document.createElement('a');
+            workingTree.nodes.forEach((node, nodeIndex) => {
+                if (isSkillTreeGroupNode(node)) return;
+                const name = node.baseTitle || node.title || node.id;
+                const stem = String(nodeIndex + 1).padStart(2, '0') + '-' + iconFileStem(name);
+                const levels = getSkillNodeLevels(node);
+                levels.forEach((level, index) => {
+                    const source = resolveSkillAssetPath(level.icon || node.icon);
+                    if (!source) return;
+                    // The same image can be stored as either a relative or an absolute URL.
+                    iconLink.href = source;
+                    const url = iconLink.href;
+                    if (seenUrls.has(url)) return;
+                    seenUrls.add(url);
+                    files.push({
+                        url,
+                        path: levels.length > 1 ? `${stem}-grado-${index + 1}` : stem,
+                        label: levels.length > 1 ? `${name} · Grado ${index + 1}` : name
+                    });
+                });
+            });
+            await downloadSkillTreeIconPack(files, workingTree.name || workingTree.title || treeKey, downloadStatus);
+        } catch {
+            downloadStatus.textContent = 'Impossibile preparare lo ZIP. Riprova.';
+        } finally {
+            downloadIcons.disabled = false;
+        }
     });
 
     editToggle?.addEventListener('click', () => {

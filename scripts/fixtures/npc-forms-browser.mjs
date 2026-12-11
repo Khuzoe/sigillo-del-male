@@ -2,17 +2,25 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { extname } from "node:path";
+import { fileURLToPath } from "node:url";
 
-export async function verifyDossierForms(call, dm, writerOnly = false) {
+export async function verifyDossierForms(call, dm, player, writerOnly = false) {
     const puppeteer = createRequire(import.meta.url)("puppeteer");
     const browser = await puppeteer.launch({ headless: true });
     const page = await browser.newPage();
     const site = "https://wiki.test";
     const dossier = site + "/pages/characters/managed-actor.html?world=world&actor=human";
     let dossierUploads = 0;
+    const writerRequests = [];
+    const referenceUploadId = 'a'.repeat(64) + '.webp';
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const files = new URL("../../", import.meta.url);
+    const portraitFixtures = new Map([
+        ['/media/capitoli-di-prova/karla.webp','assets/img/creatures/karla.webp'],
+        ['/media/capitoli-di-prova/karla_dark.webp','assets/img/creatures/karla_dark.webp'],
+        ['/media/capitoli-di-prova/porto.webp','assets/img/ui/karla_banner.webp']
+    ]);
     const types = { ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".html": "text/html", ".json": "application/json", ".webp": "image/webp" };
     await page.evaluateOnNewDocument(token => {
         if (location.origin === "https://wiki.test" && !sessionStorage.getItem("forms-test")) {
@@ -25,8 +33,15 @@ export async function verifyDossierForms(call, dm, writerOnly = false) {
         const url = new URL(request.url());
         const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET,POST,OPTIONS" };
         if (request.method() === "OPTIONS") return request.respond({ status: 204, headers });
+        if (portraitFixtures.has(url.pathname)) return request.respond({status:200,contentType:'image/webp',headers,
+            body:await readFile(new URL(portraitFixtures.get(url.pathname),files))});
+        if (writerOnly && url.pathname.endsWith("/human/dossier-ai/concepts") && request.method() === 'POST') {
+            return request.respond({status:200,contentType:'application/json',headers,body:JSON.stringify({uploadId:referenceUploadId})});
+        }
         if (writerOnly && url.pathname.endsWith("/human/dossier-ai")) {
-            const {source, notes, mode, requestId, dossier: draft} = JSON.parse(request.postData());
+            const body = JSON.parse(request.postData());
+            writerRequests.push(body);
+            const {source, notes, mode, requestId, dossier: draft} = body;
             if (mode === "illustration") return request.respond({status:200,contentType:"application/json",headers,body:JSON.stringify({job:{id:requestId,status:"ready",iconId:requestId}})});
             if (mode === "revise") {
                 assert.deepEqual(draft.blocks.map(b=>b.title),['Infanzia al porto','Il ritorno','Al ponte']);
@@ -57,12 +72,14 @@ export async function verifyDossierForms(call, dm, writerOnly = false) {
                 {audience:'public',original:false,title:'Il ritorno',text:'È tornata al ponte.',visual:'',ideas:[]});
             return request.respond({status:200,contentType:"application/json",headers,body:JSON.stringify({job:{status:"ready",draft:{chapters}}})});
         }
-        if (writerOnly && url.pathname.includes("/dossier-ai/") && url.pathname.endsWith("/preview")) {
-            return request.respond({status:200,contentType:"image/webp",headers,body:await readFile(new URL("assets/img/ui/tab_icon.webp",files))});
+        if (writerOnly && ((url.pathname.includes("/dossier-ai/") && url.pathname.endsWith("/preview"))
+            || url.pathname.startsWith("/media/campaigns/cripta-di-sangue/managed-actors/world/human/lore/"))) {
+            return request.respond({status:200,contentType:"image/webp",headers,body:await readFile(new URL("assets/img/ui/karla_banner.webp",files))});
         }
         if (writerOnly && url.pathname === "/media/upload") {
             dossierUploads++;
-            return request.respond({status:200,contentType:"application/json",headers,body:JSON.stringify({ok:true,path:"media/campaigns/cripta-di-sangue/managed-actors/world/human/lore/ponte.webp"})});
+            const filename = dossierUploads === 1 ? 'ponte.webp' : 'illustrazione-' + dossierUploads + '.webp';
+            return request.respond({status:200,contentType:"application/json",headers,body:JSON.stringify({ok:true,path:"media/campaigns/cripta-di-sangue/managed-actors/world/human/lore/" + filename})});
         }
         if (url.pathname.startsWith("/api/")) {
             const payload = url.pathname.startsWith("/api/managed-actors") ? await call(url.pathname + url.search,
@@ -88,6 +105,16 @@ export async function verifyDossierForms(call, dm, writerOnly = false) {
         } catch { return request.respond({ status: 404, body: "" }); }
     });
     page.setDefaultTimeout(8000);
+    async function clickNavigatingFormAction(action) {
+        const selector = '[data-action="'+action+'"]';
+        await page.$eval(selector, button=>button.scrollIntoView({block:'center',behavior:'instant'}));
+        // A visible button can still be covered by the outgoing page transition.
+        await page.waitForFunction(s=>{
+            const button = document.querySelector(s), rect = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(rect.x+rect.width/2, rect.y+rect.height/2));
+        },{},selector);
+        await Promise.all([page.waitForNavigation(), page.click(selector)]);
+    }
     async function verifyRosterToken(expectedFile) {
         await page.goto(site + "/pages/npcs.html");
         const selector = '.npc-card[data-managed-actor-id="human"]';
@@ -225,10 +252,118 @@ export async function verifyDossierForms(call, dm, writerOnly = false) {
             assert.equal(edited[2].visibility,'public');
             assert.equal(edited[2].text,'A lei è affidata la custodia del passaggio.');
             assert.equal(dossierUploads,1);
+            await page.waitForFunction(()=>!document.querySelector('[data-managed-actor-root]').inert);
+            const blockSelector = block => '[data-managed-profile-block-id="' + block.id + '"]';
+            const draftText = edited[0].text + '\n\nAl molo brilla una *lanterna*.';
+            await page.$eval(blockSelector(edited[0]) + ' [data-managed-profile-block-field="text"]', (node,text) => {
+                node.value = text;
+                node.dispatchEvent(new Event('input',{bubbles:true}));
+            }, draftText);
+            const firstArtRequest = writerRequests.length;
+            async function previewImage() {
+                const old = await page.$eval('[data-picture]', node=>node.getAttribute('src'));
+                await page.click('[data-draw]');
+                await page.waitForFunction(previous=>{
+                    const image = document.querySelector('[data-picture]');
+                    return !image.hidden && image.src !== previous;
+                },{},old);
+            }
+            async function openChapterImage(block) {
+                const article = blockSelector(block);
+                if (await page.$(article + ' [data-managed-profile-toggle][aria-expanded="false"]')) {
+                    await page.click(article + ' [data-managed-profile-toggle]');
+                }
+                if (!await page.$(article + ' .managed-edit-chapter-image[open]')) await page.click(article + ' .managed-edit-chapter-image summary');
+                await page.click(article + ' [data-dossier-illustrate]');
+                await page.waitForSelector('[data-dossier-writer][open]');
+                assert.equal(await page.$eval('[data-art-chapter]',node=>node.value),block.id);
+            }
+            await page.$eval('[data-dossier-ai]', button=>button.click());
+            await page.select('[data-target]', ':illustration');
+            assert.equal(await page.$eval('[data-art-chapter]',node=>node.value),edited[0].id);
+            assert.equal(await page.$eval('[data-write]',node=>node.hidden),true);
+            assert.equal(await page.$eval('[data-notes]',node=>node.closest('label').hidden),true);
+            assert.equal(writerRequests.length,firstArtRequest);
+            await previewImage();
+            assert.equal(writerRequests.at(-1).title,edited[0].title);
+            assert.equal(writerRequests.at(-1).text,draftText);
+            assert.ok(writerRequests.at(-1).direction);
+            assert.equal(await page.$eval('[data-dossier-writer]',node=>node.scrollWidth<=node.clientWidth),true);
+            await page.select('[data-art-chapter]',edited[1].id);
+            assert.equal(await page.$eval('[data-picture]',node=>node.hidden),true);
+            assert.equal(await page.$eval('[data-apply]',node=>node.hidden),true);
+            await previewImage();
+            await page.click('[data-close]');
+            await page.waitForFunction(()=>!document.querySelector('[data-dossier-writer]'));
+            assert.match(await page.$eval(blockSelector(edited[1]) + ' [data-managed-profile-image-preview]',node=>node.src),/ponte\.webp$/);
+            assert.equal(await page.$('[data-managed-profile-image-preview][src^="blob:"]'),null);
+            await openChapterImage(edited[0]);
+            await previewImage();
+            const titleInput = blockSelector(edited[0]) + ' [data-managed-profile-block-field="title"]';
+            await page.$eval(titleInput,node=>{node.value += ' modificato';});
+            await page.click('[data-apply]');
+            assert.match(await page.$eval('[data-dossier-writer] [role="status"]',node=>node.textContent),/capitolo è cambiato/);
+            await page.$eval(titleInput,(node,value)=>{node.value=value;},edited[0].title);
+            await page.click('[data-apply]');
+            await page.waitForSelector(blockSelector(edited[0]) + ' [data-managed-profile-image-preview][src^="blob:"]');
+            await openChapterImage(edited[1]);
+            await page.type('[data-direction]','Lo stemma sul ponte');
+            assert.equal(await page.$eval('[data-avatar]',node=>node.labels[0].textContent.trim()),'Usa l’avatar di Arianna');
+            await page.click('[data-avatar]');
+            const referenceInput = await page.$('[data-reference]');
+            await referenceInput.uploadFile(fileURLToPath(new URL('assets/img/creatures/karla.webp',files)));
+            await page.type('[data-ref-note]:not([hidden]) input','Zara');
+            await previewImage();
+            assert.equal(writerRequests.at(-1).direction,'Lo stemma sul ponte');
+            assert.equal(writerRequests.at(-1).useAvatar,true);
+            assert.equal(writerRequests.at(-1).concept,referenceUploadId);
+            assert.equal(writerRequests.at(-1).referenceNote,'Zara');
+            assert.equal(writerRequests.at(-1).text,edited[1].text);
+            assert.match(await page.$eval('[data-apply]',node=>node.textContent),/Sostituisci immagine/);
+            await referenceInput.uploadFile(fileURLToPath(new URL('assets/img/ui/karla_banner.webp',files)));
+            assert.equal(await page.$eval('[data-ref-note] input',node=>node.value),'');
+            await referenceInput.uploadFile();
+            assert.equal(await page.$eval('[data-ref-note]',node=>node.hidden),true);
+            await previewImage();
+            assert.equal(writerRequests.at(-1).referenceNote,'');
+            assert.ok(!writerRequests.at(-1).concept);
+            await page.click('[data-apply]');
+            await page.waitForFunction(()=>!document.querySelector('[data-dossier-writer]'));
+            assert.deepEqual(writerRequests.slice(firstArtRequest).map(body=>body.mode),Array(5).fill('illustration'));
+            assert.equal(dossierUploads,1);
+            assert.deepEqual((await call("/api/managed-actors/world/human/profile")).data.blocks,edited);
+            const savedArt = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/human/profile'));
+            await page.$eval('[data-managed-save]',node=>node.click());
+            assert.equal((await savedArt).status(),200);
+            const illustrated = (await call("/api/managed-actors/world/human/profile")).data.blocks;
+            assert.equal(dossierUploads,3);
+            assert.match(illustrated[0].image,/illustrazione-2\.webp$/);
+            assert.match(illustrated[1].image,/illustrazione-3\.webp$/);
+            assert.deepEqual(illustrated,[{...edited[0],text:draftText,image:illustrated[0].image},{...edited[1],image:illustrated[1].image},edited[2]]);
+            await page.setViewport({width:1600,height:950});
+            await page.goto(dossier + '&profile=1');
+            const chapter = '#managed-dossier-chapter-1.has-landscape-image';
+            await page.waitForSelector(chapter);
+            function measureChapter(block) {
+                const image = block.querySelector('.managed-profile-block-image img');
+                const bounds = node=>node.getBoundingClientRect().toJSON();
+                return {width:block.clientWidth, image:bounds(image), ratio:image.naturalWidth/image.naturalHeight,
+                    heading:bounds(block.querySelector('h2')), text:bounds(block.querySelector('.managed-profile-markdown'))};
+            }
+            const desktop = await page.$eval(chapter,measureChapter);
+            assert.ok(desktop.image.width > desktop.width * .45 && desktop.image.left >= desktop.text.right - 1);
+            await page.setViewport({width:390,height:844});
+            await page.waitForSelector('.is-compact-dossier ' + chapter);
+            const mobile = await page.$eval(chapter,measureChapter);
+            assert.ok(Math.abs(mobile.width-mobile.image.width) < 2);
+            assert.ok(mobile.heading.bottom <= mobile.image.top + 1 && mobile.image.bottom <= mobile.text.top + 1);
+            for (const view of [desktop,mobile]) assert.ok(Math.abs(view.image.width/view.image.height - view.ratio) < .02);
+            await verifyDossierPortraits(page, call, site);
             assert.deepEqual(errors,[]);
-            console.log('Dossier AI: revisione editoriale globale, fusione e divisione, confronto mobile, conflitti, immagini e salvataggio esplicito verificati.');
+            console.log('Dossier: revisione, illustrazioni, anteprime, salvataggio e confronto dei ritratti su desktop e mobile verificati.');
             return;
         }
+        await verifyDossierFrontispiece(page, site, player, dm);
         await verifyRosterToken("human-token.webp");
         await page.setViewport({ width: 1280, height: 900 });
         await page.goto(dossier + "&profile=1");
@@ -246,13 +381,13 @@ export async function verifyDossierForms(call, dm, writerOnly = false) {
         assert.match(await page.$eval("#managed-npc-profile", node => node.textContent), /Storia condivisa/);
         assert.match(await page.$eval(".managed-actor-art .managed-actor-token img", node => node.src), /angel-token/);
         assert.equal(await page.$eval(".nf-slide", node => node.dataset.formKey), "world:angel");
-        await Promise.all([page.waitForNavigation(), page.click('[data-action="current"]')]);
+        await clickNavigatingFormAction('current');
         await page.waitForSelector('.nf-slide[data-form-key="world:angel"]', { visible: true });
         await page.focus('.npc-form-switch [data-step="-1"]');
         await page.keyboard.press("ArrowLeft");
         await page.waitForSelector('.nf-slide[data-form-key="world:human"]');
         await page.waitForSelector('[data-action="past"]', { visible: true });
-        await Promise.all([page.waitForNavigation(), page.click('[data-action="past"]')]);
+        await clickNavigatingFormAction('past');
         await page.waitForSelector(".nf-state");
         assert.equal(await page.$eval(".nf-state", node => node.textContent), "Forma passata");
         await verifyRosterToken("angel-token.webp");
@@ -289,6 +424,8 @@ export async function verifyDossierForms(call, dm, writerOnly = false) {
         await page.setViewport({ width: 390, height: 844 });
         await page.goto(dossier);
         await page.waitForSelector(".is-profile-only .npc-form-switch");
+        assert.ok(await page.$(".managed-dossier-opening .managed-dossier-contents"), "the public NPC profile uses the cover index");
+        assert.equal(await page.$(".managed-dossier-game"), null);
         assert.equal(await page.$(".npc-forms-manager"), null);
         assert.equal(await page.$("#managed-stats"), null);
         assert.match(await page.$eval(".managed-actor-avatar img", node => node.src), /angel-avatar/);
@@ -338,4 +475,103 @@ export async function verifyDossierForms(call, dm, writerOnly = false) {
         console.error("Stato del dossier:", page.url(), await page.$eval("[data-managed-actor-root]", node => node.innerText.slice(0, 350)).catch(() => ""), errors);
         throw error;
     } finally { await browser.close(); }
+}
+
+async function verifyDossierFrontispiece(page, site, player, dm) {
+    const url = site + "/pages/characters/managed-actor.html?world=world&actor=hero";
+    const opening = ".managed-dossier-opening";
+    const contents = opening + " .managed-dossier-contents";
+    await page.setViewport({ width: 1440, height: 900 });
+    await page.goto(url);
+    await page.waitForSelector(contents + "[open]");
+    assert.equal(await page.$$eval(contents + " a", links => links.length), 3);
+    assert.equal(await page.$eval(opening + " blockquote", quote => quote.textContent), "«Si salpa»");
+    assert.match(await page.$eval(opening + " .managed-dossier-cover", img => img.src), /porto\.webp$/);
+
+    await page.evaluate(token => localStorage.setItem("discord_jwt", token), player);
+    await page.reload();
+    await page.waitForSelector(contents + "[open]");
+    const titles = await page.$$eval(contents + " a", links => links.map(a => a.lastChild.textContent));
+    assert.deepEqual(titles, ["Il viaggio", "Il porto"]);
+    assert.equal(await page.$eval(opening + " blockquote", quote => quote.textContent), "«Si salpa»");
+    assert.match(await page.$eval(opening + " .managed-dossier-cover", img => img.src), /porto\.webp$/);
+    await page.click(opening + " .managed-dossier-game summary");
+    await page.waitForSelector(".managed-dossier-game[open] .managed-hero-vital", { visible: true });
+    assert.ok(await page.$("#managed-stats"), "a player retains access to shared statistics on the character sheet");
+
+    await page.setViewport({ width: 390, height: 844 });
+    await page.goto(url + "&profile=1");
+    await page.waitForSelector(".is-compact-dossier .managed-dossier-contents:not([open])");
+    assert.equal(await page.$(".managed-dossier-game, #managed-stats"), null);
+    const bounds = await page.$eval(opening, node => {
+        const rect = selector => node.querySelector(selector).getBoundingClientRect().toJSON();
+        return { portrait: rect(".managed-npc-portrait"), title: rect("h1"), index: rect(".managed-dossier-contents") };
+    });
+    assert.ok(bounds.portrait.right <= bounds.title.left + 1 && bounds.title.top < bounds.portrait.bottom);
+    assert.ok(bounds.index.top >= bounds.portrait.bottom && bounds.index.right <= 390);
+    await page.click(contents + " summary");
+    await page.click(contents + ' a[href="#managed-dossier-chapter-2"]');
+    assert.equal(await page.evaluate(() => document.activeElement.id), "managed-dossier-chapter-2");
+    assert.equal(await page.$(contents + "[open]"), null);
+
+    await page.setViewport({ width: 1440, height: 900 });
+    await page.goto(site + "/pages/characters/managed-actor.html?world=world&actor=human");
+    await page.waitForSelector(contents + "[open]");
+    assert.equal(await page.$eval(contents + " small", small => small.textContent), "1 capitolo");
+    assert.equal(await page.$(opening + " .managed-dossier-cover"), null);
+    await page.click(".managed-dossier-game summary");
+    await page.waitForSelector(".managed-dossier-game .managed-hero-vital", { visible: true });
+    await page.click("#managed-npc-stats-tab");
+    await page.waitForSelector(".managed-actor-hero .managed-hero-vital", { visible: true });
+    await page.click("#managed-npc-profile-tab");
+    await page.waitForSelector(".managed-dossier-game .managed-hero-vital", { visible: true });
+    assert.equal(await page.$$eval(".managed-hero-vitals", nodes => nodes.length), 1);
+    await page.evaluate(token => localStorage.setItem("discord_jwt", token), dm);
+}
+
+async function verifyDossierPortraits(page, call, site) {
+    const endpoint = '/api/managed-actors/world/other/profile';
+    const {data:profile} = await call(endpoint);
+    const portrait = 'media/capitoli-di-prova/karla.webp', dark = 'media/capitoli-di-prova/karla_dark.webp';
+    const landscape = 'media/capitoli-di-prova/porto.webp';
+    const blocks = [
+        ['Biografia',portrait], ['Forma oscura',dark], ['Il ritorno',portrait],
+        ['Il porto',landscape], ['La guardiana',portrait], ['Il segreto',dark,'dm']
+    ].map(([title,image,visibility = 'public'],i)=>({id:'storia-'+i, type:'lore', title, image, visibility,
+        text:i===0 ? 'Ricorda il ritorno al porto. '.repeat(24) : 'Un incontro al porto.'}));
+    const saved = await call(endpoint,{expectedRevision:profile.revision,data:{blocks}});
+    assert.equal(saved.status,200);
+    assert.deepEqual(saved.data.blocks.map(b=>b.image),blocks.map(b=>b.image));
+    await page.setViewport({width:1600,height:950});
+    await page.goto(site + '/pages/characters/managed-actor.html?world=world&actor=other&profile=1');
+    const grid = '.is-dossier-reader .managed-profile-block-grid';
+    const pair = grid + ' .managed-dossier-portrait-pair';
+    await page.waitForSelector(grid+' img');
+    await page.$$eval(grid+' img', images=>Promise.all(images.map(async img=>{
+        img.loading = 'eager';
+        try { await img.decode(); } catch { throw new Error('Immagine di prova non caricata: '+img.src); }
+    })));
+    await page.waitForSelector(pair);
+    assert.deepEqual(await page.$$eval(pair+' figcaption', nodes=>nodes.map(n=>n.textContent)),['01Biografia','02Forma oscura']);
+    const buttons = await page.$$(pair+' figure button');
+    const bounds = await Promise.all(buttons.map(b=>b.evaluate(node=>node.getBoundingClientRect().toJSON())));
+    assert.ok(bounds[1].left > bounds[0].right && Math.abs(bounds[0].top-bounds[1].top)<1);
+    assert.ok(Math.abs(bounds[0].height-bounds[1].height)<2, 'portraits of different proportions share a baseline');
+    await buttons[1].click();
+    await page.waitForSelector('[data-managed-image-lightbox]:not([hidden])');
+    assert.equal(await page.$eval('[data-managed-image-lightbox-title]',n=>n.textContent),'Forma oscura');
+    await page.keyboard.press('Escape');
+    await page.setViewport({width:390,height:844});
+    await page.waitForSelector(pair,{hidden:true});
+    for (const [i,button] of buttons.entries()) {
+        assert.equal(await button.evaluate(b=>b.closest('article').id),'managed-dossier-chapter-'+(i+1));
+    }
+    await page.setViewport({width:1600,height:950});
+    await page.waitForSelector(pair);
+    // When the leading photo changes orientation, the next two portraits become neighbors.
+    const landscapeUrl = await page.$eval('#managed-dossier-chapter-4 img',img=>img.src);
+    await buttons[0].evaluate((b,src)=>{b.querySelector('img').src=src;},landscapeUrl);
+    await page.waitForSelector(pair+' #managed-dossier-chapter-3');
+    assert.deepEqual(await page.$$eval(pair+' figcaption',nodes=>nodes.map(n=>n.textContent)),['02Forma oscura','03Il ritorno']);
+    assert.equal(await buttons[0].evaluate(b=>b.closest('article').id),'managed-dossier-chapter-1');
 }

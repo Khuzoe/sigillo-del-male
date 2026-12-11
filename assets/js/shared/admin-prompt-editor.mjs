@@ -65,19 +65,20 @@ export function exampleValues(id, full) {
     const item = {item:'Lanterna del faro', description:'Ottone e vetro azzurro.'};
     const data = {
         'item-art':item, 'drop-art':{npc:name, ...item},
-        'dossier-art':{title:'Il faro', chapter:'Livia accende il faro al tramonto.', direction:'La luce sul mare.'}
+        'dossier-art':{dossierCharacter:name, title:'Il faro', chapter:'Livia accende il faro mentre Elio ormeggia la barca.', direction:'La luce sul mare.'}
     };
     const imageNumber = {'npc-idle':3, 'npc-hover':3, 'npc-token':2, tile:2}[id] || 1;
     const reference = {image:imageNumber, note:'Riprendi la forma della lanterna.'};
     if (id === 'npc-avatar') Object.assign(reference, {use:'character concept'});
     if (id === 'npc-token') Object.assign(reference, {use:'token frame', note:'Riprendi il bordo in ottone.'});
     if (id === 'tile') Object.assign(reference, {name:'Scala in pietra', use:'Riprendi la forma dei gradini.'});
+    const references = id === 'dossier-art' ? [{image:1,source:'dossier avatar',subject:name},{image:2,source:'uploaded reference',label:'Elio'}] : [reference];
     return {
         name:id === 'actor-card' ? name : JSON.stringify(name), description:JSON.stringify(description),
         direction:id === 'actor-avatar' || id === 'tile' ? direction : JSON.stringify(direction),
         ...(id.startsWith('npc-') && !full && {direction:''}),
         data:JSON.stringify(data[id] || {ability:{name:'Luce guida', description:'Illumina il sentiero.'}}),
-        references:id === 'tree' ? Number(full) : full ? JSON.stringify([reference]) : '', width:1024, height:768,
+        references:id === 'tree' ? Number(full) : full ? JSON.stringify(references) : '', width:1024, height:768,
         target:JSON.stringify({x:128,y:96,width:256,height:192}), count:full ? 2 : 1,
         token:full, portrait:full, landscape:full, concept:full, optional:Number(full), properties:full ? 'add' : '', add:full, single:full
     };

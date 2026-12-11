@@ -847,26 +847,8 @@
             <section class="managed-actor-hero managed-actor-hero--profile-only"><div class="managed-actor-art"><div class="managed-actor-aura" aria-hidden="true"></div><div class="managed-actor-avatar">${renderManagedAvatarArtwork(media, avatarPath, profile.name)}</div></div><div class="managed-actor-title"><h1>${escapeHtml(profile.name)}</h1>${profile.role ? `<p class="managed-profile-role">${escapeHtml(profile.role)}</p>` : ""}${profile.quote ? `<blockquote class="managed-profile-quote">${escapeHtml(profile.quote)}</blockquote>` : ""}${hasAnimation ? renderManagedSiteAnimation(media, profile.name) : ""}</div></section>
             ${hasPlayerSkillTrees ? '<div class="managed-command-bar"><nav class="managed-section-nav" aria-label="Sezioni della scheda"><div><a href="#managed-npc-profile"><i class="fas fa-book-open" aria-hidden="true"></i><span>Dossier</span></a><a href="#managed-player-skill-trees"><i class="fas fa-diagram-project" aria-hidden="true"></i><span>Alberi</span></a></div></nav></div>' : ""}
             <div class="managed-actor-panels">${renderManagedProfileSection(profile, false, false)}${profile.merchant?.enabled ? renderManagedMerchantShop(profile.merchant) : ""}${hasPlayerSkillTrees ? '<div id="managed-player-skill-trees" class="managed-player-extensions managed-player-extensions--skill-trees" data-managed-player-skill-trees></div>' : ""}</div>${renderManagedImageLightbox()}`;
-        const hero = root.querySelector(".managed-actor-hero");
-        const panel = root.querySelector(".managed-profile-panel");
-        const dossier = document.createElement("div");
-        dossier.className = "managed-npc-pane managed-npc-pane--profile";
-        dossier.id = "managed-npc-profile";
-        panel.before(dossier);
-        let portrait;
-        if (avatarPath) {
-            portrait = document.createElement("aside");
-            portrait.className = "managed-npc-portrait";
-            portrait.setAttribute("aria-label", "Ritratto del personaggio");
-            portrait.append(hero.querySelector(".managed-actor-art"));
-            const animation = hero.querySelector(".managed-actor-site-animation");
-            if (animation) portrait.append(animation);
-            dossier.append(portrait);
-            dossier.classList.add("has-portrait");
-        }
-        dossier.append(panel);
         root.classList.add("is-npc-dossier");
-        setupManagedNpcDossierLayout(root, dossier, portrait, false);
+        const portrait = mountStandaloneManagedDossier(root);
         if (viewedForm?.media?.token?.path && portrait) {
             portrait.querySelector(".managed-actor-art")?.insertAdjacentHTML("beforeend", renderManagedTokenArtwork(media.token.path, profile.name));
         }
@@ -896,7 +878,7 @@
         const html = window.CriptaMarkdown?.render?.(block.text || "", { context: type, preserveLineBreaks: true, preserveBlankLines: true, showInlineSecrets: currentProfilePermissions.isEditor === true }) || `<p>${escapeHtml(block.text || "").replace(/\n/g, "<br>")}</p>`;
         const hiddenBadge = block.visibility === "dm" && currentProfilePermissions.isEditor ? `<span class="managed-profile-hidden"><i class="fas fa-eye-slash"></i> Solo DM</span>` : "";
         const bannerHeight = type === "banner_box" ? normalizeManagedBannerHeight(block.bannerHeight) : null;
-        return `<article class="managed-profile-block managed-profile-block--${escapeAttr(type)}"${bannerHeight ? ` style="--managed-banner-height:${bannerHeight}px"` : ""}>${type === "banner_box" ? image : ""}<div class="managed-profile-block-body">${hiddenBadge}<h3><i class="fas ${escapeAttr(block.icon || "fa-scroll")}"></i>${escapeHtml(block.title)}</h3>${type !== "banner_box" ? image : ""}<div class="managed-profile-markdown">${html}</div></div></article>`;
+        return `<article class="managed-profile-block managed-profile-block--${escapeAttr(type)}"${block.visibility === "dm" ? " data-dossier-private" : ""}${bannerHeight ? ` style="--managed-banner-height:${bannerHeight}px"` : ""}>${type === "banner_box" ? image : ""}<div class="managed-profile-block-body">${hiddenBadge}<h3><i class="fas ${escapeAttr(block.icon || "fa-scroll")}"></i>${escapeHtml(block.title)}</h3>${type !== "banner_box" ? image : ""}<div class="managed-profile-markdown">${html}</div></div></article>`;
     }
 
     function renderManagedNpcCategoryField(profile) {
@@ -1034,8 +1016,9 @@
 
     function renderManagedProfileEditorBlock(block, index) {
         const imageValue = block.type === "banner_box" ? (block.banner || block.image || "") : (block.image || "");
-        const needsImage = Boolean(imageValue) || ["image_box", "banner_box", "secret_dossier"].includes(block.type);
         const preview = getManagedProfilePreview(block) || (imageValue ? resolveMedia(imageValue) : "");
+        const needsImage = Boolean(preview) || ["image_box", "banner_box", "secret_dossier"].includes(block.type);
+        const illustrateButton = `<button type="button" class="managed-command-secondary" data-dossier-illustrate="${escapeAttr(block.id)}"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Genera illustrazione con AI</button>`;
         const richTextHtml = window.CriptaRichTextEditor?.markdownToHtml?.(block.text || "", { context: block.type, preserveBlankLines: true, showInlineSecrets: true }) || window.CriptaMarkdown?.render?.(block.text || "", { context: block.type, preserveLineBreaks: true, preserveBlankLines: true, showInlineSecrets: true }) || `<p>${escapeHtml(block.text || "").replace(/\n/g, "<br>")}</p>`;
         const richTextToolbar = window.CriptaRichTextEditor?.toolbarHtml?.() || "";
         const expanded = managedProfileOpenBlockId === null ? index === 0 : managedProfileOpenBlockId === block.id;
@@ -1066,6 +1049,7 @@
                             <details class="managed-edit-chapter-image" ${preview ? "open" : ""}><summary><i class="fas fa-image" aria-hidden="true"></i>Immagine<i class="fas fa-chevron-down" aria-hidden="true"></i></summary><div class="managed-profile-image-editor">
                                 <label class="managed-profile-image-drop" data-managed-profile-image-drop="${escapeAttr(block.id)}" for="managed-chapter-image-${escapeAttr(block.id)}">${preview ? `<img data-managed-profile-image-preview src="${escapeAttr(preview)}" alt="Immagine di ${escapeAttr(block.title)}">` : '<i class="fas fa-cloud-arrow-up" aria-hidden="true"></i><span>Trascina qui un’immagine</span>'}</label>
                                 <div class="managed-edit-image-buttons"><label class="managed-profile-file-button"><span>${preview ? "Sostituisci" : "Scegli immagine"}</span><input id="managed-chapter-image-${escapeAttr(block.id)}" type="file" accept="image/*" data-managed-profile-image-file="${escapeAttr(block.id)}"></label>${preview ? '<button type="button" data-managed-profile-image-remove>Rimuovi</button>' : ""}</div>
+                                ${illustrateButton}
                                 <details class="managed-edit-image-url"><summary>Usa un indirizzo immagine</summary><label><span>URL o percorso</span><input type="text" data-managed-profile-block-field="image" value="${escapeAttr(imageValue)}" placeholder="https://…"></label></details>
                             </div></details>
                             <details class="managed-edit-chapter-format"><summary>Formato e icona<i class="fas fa-chevron-down" aria-hidden="true"></i></summary><div>
@@ -1089,6 +1073,7 @@
                 <label><span>Icona</span><input type="text" data-managed-profile-block-field="icon" value="${escapeAttr(block.icon)}" placeholder="fa-scroll"></label>
             </div>
             ${needsImage ? `<div class="managed-profile-image-editor"><div class="managed-profile-image-drop" data-managed-profile-image-drop="${escapeAttr(block.id)}">${preview ? `<img data-managed-profile-image-preview src="${escapeAttr(preview)}" alt="">` : `<i class="fas fa-image"></i><span>Trascina immagine</span>`}</div><div><label><span>Percorso immagine</span><input type="text" data-managed-profile-block-field="image" value="${escapeAttr(imageValue)}"></label><label class="managed-profile-file-button"><i class="fas fa-cloud-arrow-up"></i><span>Scegli immagine</span><input type="file" accept="image/*" data-managed-profile-image-file="${escapeAttr(block.id)}"></label></div></div>` : ""}
+            ${illustrateButton}
             <div class="managed-profile-text-editor"><span>Testo del blocco</span><div class="managed-profile-rich-text" data-managed-profile-rich-text>${richTextToolbar}<textarea hidden data-rich-text-source data-managed-profile-block-field="text">${escapeHtml(block.text)}</textarea><div class="managed-profile-markdown managed-profile-rich-text-editor" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-rich-text-editor>${richTextHtml || "<p><br></p>"}</div><div class="managed-rich-text-hint"><span><i class="fas fa-turn-down"></i> Invio crea un nuovo paragrafo; Maiusc + Invio va a capo.</span><span>Incolla testo senza trascinarti dietro stili estranei.</span></div></div></div>
             </div>
         </article>`;
@@ -1204,6 +1189,8 @@
             button.addEventListener('click', () => openManagedDossierAi(root).catch(error => window.alert(error.message)));
             toolbar.append(button);
         }
+        section.querySelectorAll('[data-dossier-illustrate]').forEach(button => button.addEventListener('click', () =>
+            openManagedDossierAi(root, button.dataset.dossierIllustrate).catch(error => window.alert(error.message))));
         const markDirty = () => { managedProfileDirty = true; root.dataset.managedDirty = "true"; };
         setupManagedBannerEditors(section, markDirty);
         const actorNameControl = root.querySelector('[data-managed-actor-path="name"]');
@@ -1377,13 +1364,17 @@
     function assignManagedProfileFile(root, id, file) {
         if (!id || !file) return;
         currentProfile = collectManagedProfileFromRoot(root);
+        stageManagedProfileFile(id, file);
+        managedProfileDirty = true;
+        root.dataset.managedDirty = "true";
+        rerenderManagedProfileSection(root);
+    }
+
+    function stageManagedProfileFile(id, file) {
         const previousUrl = managedProfilePreviewUrls.get(id);
         if (previousUrl) URL.revokeObjectURL(previousUrl);
         managedProfilePreviewUrls.delete(id);
         managedProfileFiles.set(id, file);
-        managedProfileDirty = true;
-        root.dataset.managedDirty = "true";
-        rerenderManagedProfileSection(root);
     }
 
     function moveManagedProfileBlock(root, id, direction) {
@@ -2065,7 +2056,7 @@
     function renderManagedCommandBar({ abilities, skills, traits, identityEntries, variants, effects, merchant, attackEntries, spellEntries, inventoryEntries, canEdit, editMode, actor, canManageActor }) {
         const primaryPlayer = getManagedActorRelationshipType(actor) === "player";
         const links = [
-            ["managed-profile", "fa-book-open", "Dossier", Boolean(currentProfile?.blocks?.length || currentProfile?.role || currentProfile?.quote || editMode)],
+            ["managed-profile", "fa-book-open", "Dossier", Boolean(currentProfile?.blocks?.length || hasManagedProfileContent(currentProfile) || editMode)],
             ["managed-shop", "fa-store", "Negozio", Boolean(merchant?.enabled)],
             ["managed-appearance", "fa-images", "Media", editMode && canManageActor],
             ["managed-stats", "fa-gauge-high", "Panoramica", true],
@@ -3946,11 +3937,81 @@
         return activate;
     }
 
-    function managedDossierImageWidth(available, gap = available >= 500 ? 28 : 16) {
-        // One shared illustration column, regardless of image format or paragraph length.
+    function managedDossierAsideWidth(available, gap = available >= 500 ? 28 : 16) {
         const textWidth = available >= 700 ? 360 : available >= 500 ? 240 : 180;
         const room = available - textWidth - gap;
         return Math.round(Math.min(340, Math.max(64, room), Math.max(0, available)));
+    }
+
+    function pairManagedDossierPortraits(first, second) {
+        const spread = document.createElement("div");
+        spread.className = "managed-dossier-portrait-pair";
+        const stories = document.createElement("div");
+        const gallery = document.createElement("div");
+        gallery.className = "managed-dossier-portraits";
+        gallery.setAttribute("role", "group");
+        gallery.setAttribute("aria-labelledby", [first, second].map(block => block.getAttribute("aria-labelledby")).join(" "));
+        const portraits = [first, second].map(block => {
+            const button = block.querySelector(".managed-profile-block-image");
+            const image = button.querySelector("img");
+            const place = document.createComment("Ritratto del capitolo");
+            button.replaceWith(place);
+            const figure = document.createElement("figure");
+            figure.style.setProperty("--portrait-ratio", image.naturalWidth / image.naturalHeight);
+            const caption = document.createElement("figcaption");
+            caption.append(block.querySelector(".managed-dossier-chapter-number").cloneNode(true), button.dataset.managedImageTitle);
+            figure.append(button, caption);
+            gallery.append(figure);
+            return {button, place};
+        });
+        first.before(spread);
+        stories.append(first, second);
+        spread.append(stories, gallery);
+        return () => {
+            for (const {button, place} of portraits) place.replaceWith(button);
+            spread.replaceWith(first, second);
+        };
+    }
+
+    function mountStandaloneManagedDossier(root) {
+        const panel = root.querySelector(".managed-profile-panel");
+        const hero = root.querySelector(".managed-actor-hero");
+        const dossier = document.createElement("div");
+        dossier.className = "managed-npc-pane managed-npc-pane--profile";
+        dossier.id = "managed-npc-profile";
+        panel.before(dossier);
+        dossier.append(panel);
+        if (!root.classList.contains("is-npc")) {
+            // Scope the shared reading styles to the dossier on continuous character sheets.
+            const wrapper = document.createElement("div");
+            wrapper.className = "managed-character-dossier managed-panel--wide is-npc is-viewing is-reading-dossier";
+            dossier.before(wrapper);
+            wrapper.append(dossier);
+        }
+        let portrait;
+        if (root.classList.contains("has-npc-art")) {
+            portrait = document.createElement("aside");
+            portrait.className = "managed-npc-portrait";
+            portrait.setAttribute("aria-label", "Ritratto del personaggio");
+            portrait.append(hero.querySelector(".managed-actor-art"));
+            dossier.prepend(portrait);
+            dossier.classList.add("has-portrait");
+        }
+        setupManagedNpcDossierLayout(root, dossier, portrait, false);
+        hero.remove();
+        return portrait;
+    }
+
+    function getManagedDossierExcerpt(blocks) {
+        for (const block of blocks) {
+            if (block.matches("[data-dossier-private], .managed-profile-block--secret_dossier")) continue;
+            for (const paragraph of block.querySelectorAll(".managed-profile-markdown p")) {
+                if (paragraph.querySelector(".inline-secret") || /%%|segreto\s+DM\s*:/i.test(paragraph.textContent)) continue;
+                const quote = paragraph.textContent.match(/«[^«»\n]{3,110}»/u);
+                if (quote) return quote[0];
+            }
+        }
+        return "";
     }
 
     function setupManagedNpcDossierLayout(root, dossier, portrait, editing) {
@@ -3959,6 +4020,7 @@
         dossier.classList.toggle("is-dossier-editing", editing);
         const avatar = root.querySelector(".managed-avatar-button [data-managed-avatar-layer]");
         const blocks = Array.from(dossier.querySelectorAll(".managed-profile-block"));
+        const chapters = dossier.querySelector(".managed-profile-block-grid");
         const illustrations = blocks.map((block) => ({ block, image: block.querySelector(".managed-profile-block-image img"), textLength: (block.querySelector(".managed-profile-markdown")?.textContent || "").trim().length })).filter(({ image }) => image);
         let identitySlot, contents;
         if (!editing) {
@@ -3971,16 +4033,23 @@
             identitySlot.className = "managed-dossier-identity";
             const title = root.querySelector(".managed-actor-title");
             if (title) identitySlot.append(title);
-            const banner = blocks.find(block => block.matches(".managed-profile-block--banner_box")
-                && !block.querySelector(".managed-profile-hidden") && block.querySelector(".managed-profile-block-image img"))
-                ?.querySelector(".managed-profile-block-image img");
+            if (title && !title.querySelector(".managed-profile-quote")) {
+                const excerpt = getManagedDossierExcerpt(blocks);
+                if (excerpt) {
+                    const quote = document.createElement("blockquote");
+                    quote.className = "managed-profile-quote managed-dossier-excerpt";
+                    quote.textContent = excerpt;
+                    title.append(quote);
+                }
+            }
+            const banner = dossier.querySelector(".managed-profile-block--banner_box:not([data-dossier-private]) .managed-profile-block-image img");
             if (banner) {
                 const cover = banner.cloneNode(false);
                 cover.className = "managed-dossier-cover";
                 cover.alt = "";
                 opening.append(cover);
             }
-            const animation = portrait?.querySelector(".managed-actor-site-animation") || title?.querySelector(".managed-actor-media-dock, .managed-actor-site-animation");
+            const animation = title?.querySelector(".managed-actor-media-dock, .managed-actor-site-animation");
             if (animation) identitySlot.append(animation);
             if (portrait) opening.append(portrait);
             const details = document.createElement("div");
@@ -3988,7 +4057,6 @@
             details.append(identitySlot);
             if (summary) details.append(summary);
             opening.append(details);
-            const chapters = dossier.querySelector(".managed-profile-block-grid");
             blocks.forEach((block, index) => {
                 const oldHeading = block.querySelector("h3");
                 const heading = document.createElement("h2");
@@ -4022,11 +4090,11 @@
             const legacyLink = panel?.querySelector(".managed-profile-legacy-link");
             if (legacyLink) panel.append(legacyLink);
             if (chapters && !chapters.children.length) chapters.remove();
-            if (blocks.length > 1) {
+            if (blocks.length) {
                 contents = document.createElement("details");
                 contents.className = "managed-dossier-contents";
                 contents.innerHTML = '<summary><span>In questo dossier</span><small></small><i class="fas fa-chevron-down" aria-hidden="true"></i></summary><nav aria-label="Capitoli del dossier"></nav>';
-                contents.querySelector("small").textContent = `${blocks.length} capitoli`;
+                contents.querySelector("small").textContent = blocks.length === 1 ? "1 capitolo" : `${blocks.length} capitoli`;
                 const nav = contents.querySelector("nav");
                 blocks.forEach((block, index) => {
                     const link = document.createElement("a");
@@ -4048,7 +4116,16 @@
                     });
                     nav.append(link);
                 });
-                dossier.prepend(contents);
+                details.append(contents);
+            }
+            const vitals = title?.querySelector(".managed-hero-vitals");
+            if (vitals) {
+                const game = document.createElement("details");
+                game.className = "managed-dossier-game";
+                game.innerHTML = '<summary>Dati di gioco <i class="fas fa-chevron-down" aria-hidden="true"></i></summary>';
+                game.append(vitals);
+                if (!root.classList.contains("is-npc")) game.append(title.querySelector(".managed-actor-chips"));
+                details.append(game);
             }
         }
         let frame = 0;
@@ -4075,6 +4152,28 @@
             ["wheel", "pointerdown", "keydown", "touchstart"].forEach((event) => window.removeEventListener(event, cancelInitialAnchor));
         };
         if (initialChapter) ["wheel", "pointerdown", "keydown", "touchstart"].forEach((event) => window.addEventListener(event, cancelInitialAnchor, { passive: true }));
+        const portraitPairs = new Map();
+        function updatePortraitPairs(eligible) {
+            const next = new Map();
+            for (let i = 0; i < blocks.length - 1; i++) {
+                const first = blocks[i], second = blocks[i + 1];
+                if (eligible.has(first) && eligible.has(second)
+                    && first.hasAttribute("data-dossier-private") === second.hasAttribute("data-dossier-private")) {
+                    next.set(first, second);
+                    i++;
+                }
+            }
+            const focused = document.activeElement;
+            for (const [first, restore] of portraitPairs) {
+                if (next.has(first)) continue;
+                restore();
+                portraitPairs.delete(first);
+            }
+            for (const [first, second] of next) {
+                if (!portraitPairs.has(first)) portraitPairs.set(first, pairManagedDossierPortraits(first, second));
+            }
+            if (focused && focused !== document.activeElement && dossier.contains(focused)) focused.focus({preventScroll:true});
+        }
         const setStyle = (node, key, value) => { if (node.style.getPropertyValue(key) !== value) node.style.setProperty(key, value); };
         const update = () => {
             frame = 0;
@@ -4087,14 +4186,22 @@
                 compact = width < 700;
                 if (contents) contents.open = !compact;
             }
-            for (const { block, textLength } of illustrations) {
+            const portraitChapters = new Set();
+            const roomForPortraits = !editing && chapters?.clientWidth >= 960;
+            for (const { block, image, textLength } of illustrations) {
                 const blockWidth = block.clientWidth;
                 if (!blockWidth) continue;
                 block.classList.add("has-adaptive-image");
                 block.classList.toggle("is-image-only", !textLength);
+                const landscape = image.naturalHeight > 0 && image.naturalWidth > image.naturalHeight
+                    && !block.classList.contains("managed-profile-block--banner_box");
+                block.classList.toggle("has-landscape-image", landscape);
+                if (roomForPortraits && image.naturalWidth > 0 && image.naturalHeight > image.naturalWidth
+                    && block.matches(".managed-profile-block--lore, .managed-profile-block--image_box")) portraitChapters.add(block);
                 const gap = compact ? 16 : 28;
-                setStyle(block, "--dossier-image-width", `${managedDossierImageWidth(blockWidth, gap)}px`);
+                setStyle(block, "--dossier-aside-width", `${managedDossierAsideWidth(blockWidth, gap)}px`);
             }
+            if (portraitChapters.size > 1 || portraitPairs.size) updatePortraitPairs(portraitChapters);
             // Keep a direct chapter link aligned while preceding images load; user input ends it.
             initialChapter?.scrollIntoView({ block: "start", behavior: "instant" });
             updateCurrentChapter();
@@ -4113,6 +4220,8 @@
             if (chapterFrame) window.cancelAnimationFrame(chapterFrame);
             window.removeEventListener("scroll",scheduleCurrentChapter);
             images.forEach((image) => image.removeEventListener("load", schedule));
+            for (const restore of portraitPairs.values()) restore();
+            portraitPairs.clear();
             root._managedDossierCleanup = null;
         };
         return identitySlot;
@@ -4252,7 +4361,10 @@
         root._managedNpcReveal = null;
         root._managedNpcOpenHash = null;
         root._managedNpcUpdateDraft = null;
-        if (!root.classList.contains("is-npc")) return;
+        if (!root.classList.contains("is-npc")) {
+            if (!editing && hasManagedProfileContent(currentProfile)) mountStandaloneManagedDossier(root);
+            return;
+        }
         const container = root.querySelector(".managed-actor-panels");
         const nav = root.querySelector(".managed-section-nav");
         if (!container || !nav) return;
@@ -4291,6 +4403,7 @@
         const artwork = hero?.querySelector(".managed-actor-art");
         const heroTitle = hero?.querySelector(".managed-actor-title");
         const heroMediaDock = heroTitle?.querySelector(".managed-actor-media-dock");
+        const heroVitals = heroTitle?.querySelector(".managed-hero-vitals");
         let portrait;
         if (dossier && artwork && root.classList.contains("has-npc-art")) {
             portrait = document.createElement("aside");
@@ -4319,6 +4432,7 @@
         }
         const toolbar = root.querySelector("[data-managed-profile-toolbar]");
         const dossierIdentity = dossier && setupManagedNpcDossierLayout(root, dossier, portrait, editing);
+        const dossierGame = dossier?.querySelector(".managed-dossier-game");
         if (toolbar && dossier) dossier.prepend(toolbar);
         if (dossier) {
             const settings = document.createElement("details");
@@ -4342,6 +4456,10 @@
             if (artwork && portrait) (showsPortrait ? portrait : hero).prepend(artwork);
             if (heroTitle && dossierIdentity) (pane.key === "profile" ? dossierIdentity : hero).append(heroTitle);
             if (heroMediaDock && dossierIdentity) (pane.key === "profile" ? dossierIdentity : heroTitle).append(heroMediaDock);
+            if (heroVitals && dossierGame) {
+                if (pane.key === "profile") dossierGame.append(heroVitals);
+                else heroTitle.insertBefore(heroVitals, heroTitle.querySelector(".managed-actor-chips"));
+            }
             if (interact) {
                 window.history.replaceState(null, "", `#${pane.id}`);
                 const bar = root.querySelector(".managed-command-bar");
@@ -5031,10 +5149,10 @@
         });
     }
 
-    async function openManagedDossierAi(root) {
+    async function openManagedDossierAi(root, illustrateId) {
         if (!currentCanEdit || !currentProfilePermissions.canEdit || !currentProfile || managedSaveInProgress) throw new Error('Il dossier non è disponibile per la modifica.');
         const actor = currentDocument;
-        const {openDossierWriter} = await import('../shared/dossier-writer.mjs?v=20261211-text-revision');
+        const {openDossierWriter} = await import('../shared/dossier-writer.mjs?v=20261211-dossier-art-references');
         if (currentDocument !== actor || !root.isConnected) throw new Error('La scheda è cambiata.');
         if (!managedEditMode) await toggleManagedEditMode(root,true);
         const profile = collectManagedProfileFromRoot(root);
@@ -5046,6 +5164,13 @@
             if (latest.worldId !== profile.worldId || latest.actorId !== profile.actorId || latest.revision !== profile.revision) throw new Error('Il dossier è cambiato. Riapri la proposta.');
             return latest;
         }
+        function verifyChapter(latest, id, withImage) {
+            const original = profile.blocks.find(block => block.id === id);
+            const current = latest.blocks.find(block => block.id === id);
+            if (!current || JSON.stringify(current) !== JSON.stringify(original) || (withImage && files.get(id) !== managedProfileFiles.get(id))) {
+                throw new Error('Il capitolo è cambiato. Riapri la proposta prima di applicarla.');
+            }
+        }
         function showDraft(first) {
             managedProfileOpenBlockId = first;
             managedProfileDirty = true;
@@ -5053,8 +5178,15 @@
             rerenderManagedProfileSection(root);
             root.querySelector('[data-managed-profile-block-id="' + CSS.escape(first) + '"]')?.scrollIntoView({block:'center'});
         }
-        openDossierWriter({profile, pendingImages:files, hasAvatar:Boolean(owner.media?.avatar?.path), isEditor:currentProfilePermissions.isEditor,
+        openDossierWriter({profile, pendingImages:files, illustrateId, hasAvatar:Boolean(owner.media?.avatar?.path), avatarName:owner.name, isEditor:currentProfilePermissions.isEditor,
             campaign:window.CriptaApp.campaigns.currentId(), token:getToken(), renderChapter:renderManagedProfileViewBlock,
+            applyImage(id, file) {
+                const latest = draftForApply();
+                verifyChapter(latest, id, true);
+                currentProfile = latest;
+                stageManagedProfileFile(id, file);
+                showDraft(id);
+            },
             applyDossier(blocks) {
                 const latest = draftForApply();
                 if (JSON.stringify(latest.blocks) !== JSON.stringify(profile.blocks) ||
@@ -5074,11 +5206,7 @@
             apply(rows) {
                 const latest = draftForApply();
                 if (latest.blocks.length + rows.filter(row => !row.id).length > 64) throw new Error('Il dossier può contenere al massimo 64 capitoli.');
-                for (const row of rows.filter(row => row.id)) {
-                    const original = profile.blocks.find(block => block.id === row.id);
-                    const current = latest.blocks.find(block => block.id === row.id);
-                    if (!current || JSON.stringify(current) !== JSON.stringify(original) || (row.image && files.get(row.id) !== managedProfileFiles.get(row.id))) throw new Error('Il capitolo è cambiato. Riapri la proposta prima di applicarla.');
-                }
+                for (const row of rows.filter(row => row.id)) verifyChapter(latest, row.id, Boolean(row.image));
                 currentProfile = latest;
                 let first;
                 for (const row of rows) {
@@ -5092,10 +5220,7 @@
                     block.text = row.text;
                     if (row.image) {
                         if (block.type === 'lore') block.type = 'image_box';
-                        const previousUrl = managedProfilePreviewUrls.get(block.id);
-                        if (previousUrl) URL.revokeObjectURL(previousUrl);
-                        managedProfilePreviewUrls.delete(block.id);
-                        managedProfileFiles.set(block.id,row.image);
+                        stageManagedProfileFile(block.id, row.image);
                     }
                     first ||= block.id;
                 }

@@ -102,6 +102,17 @@ assert.deepEqual(baseline(), before, "group changes preserve both Actor document
 console.log("Forme NPC verificate su D1 locale: collegamenti, concorrenza, privacy, immagini, dossier e ritorno alla forma precedente.");
 if (process.argv.includes("--browser") || process.argv.includes("--dossier-writer")) {
     db.database.exec("DELETE FROM managed_actor_documents WHERE kind = 'npc-forms'");
+    const hero = { worldId: "world", actorId: "hero", name: "La cartografa", actorType: "character", relationshipType: "player",
+        ownerCharacterId: "cartografa", ownerAccountIds: ["owner"], visibility: { state: "public" }, revision: 1,
+        media: { avatar: { path: "media/capitoli-di-prova/karla.webp" }, token: { path: "human-token.webp" } },
+        definition: { attributes: { hp: { max: 30 } }, items: [] } };
+    put("managed-actor:world:hero", "actor", hero);
+    put("managed-actor-profile:world:hero", "profile", { worldId: "world", actorId: "hero", name: hero.name, media: hero.media,
+        mediaSyncVersion: 1, revision: 1, visibility: hero.visibility, blocks: [
+            { id: "privato", type: "banner_box", visibility: "dm", title: "Luogo segreto", banner: "media/capitoli-di-prova/karla_dark.webp", text: "«Solo nella cripta»" },
+            { id: "viaggio", type: "lore", visibility: "public", title: "Il viaggio", text: "%%«Un altro segreto»%%\n\nAl molo disse «Si salpa»." },
+            { id: "porto", type: "banner_box", visibility: "public", title: "Il porto", banner: "media/capitoli-di-prova/porto.webp" }
+        ] });
     const { verifyDossierForms } = await import("./fixtures/npc-forms-browser.mjs");
-    await verifyDossierForms(call, dm, process.argv.includes("--dossier-writer"));
+    await verifyDossierForms(call, dm, player, process.argv.includes("--dossier-writer"));
 }

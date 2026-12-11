@@ -39,7 +39,7 @@ const exposed = `
         baseline(control, value, baseValue = value) { managedFieldBaselines.set(control, { value, baseValue }); },
         collectManagedEntityPatches, collectManagedActorPatches, acceptManagedFieldPatches,
         postManagedActorCommand, scheduleManagedCommandRefresh, renderManagedAbilityRules,
-        renderManagedActivitiesGuide, renderManagedActivityPreview, renderCoreStats, saveManagedActorPage, managedDossierImageWidth, resolveMedia,
+        renderManagedActivitiesGuide, renderManagedActivityPreview, renderCoreStats, saveManagedActorPage, managedDossierAsideWidth, resolveMedia,
         enqueueManagedItemUpdate, enqueueManagedEffectUpdate, saveManagedActorPresentation,
         hasManagedUnsavedChanges, refreshManagedCommandState,
         syncManagedGuidedList, syncManagedGuidedControl, syncManagedMidiRollControls, renderManagedItemJsonControl, renderManagedItemEditor, renderManagedNpcRule, renderManagedActorControl,
@@ -183,11 +183,11 @@ equal(posts.slice(beforeBatch).map(post => post.kind), ["item.update", "effect.u
 check(!editor.hasManagedUnsavedChanges(root), "saved batch has no unsent fields");
 check(!root.inert && !saveButton.disabled, "batch releases controls");
 
-check(editor.managedDossierImageWidth(970) === 340, "all chapter illustrations use the square image width as their standard");
-check(editor.managedDossierImageWidth(628, 20) === editor.managedDossierImageWidth(970), "opening and full-width chapters align their illustration columns");
-check(970 - editor.managedDossierImageWidth(970) - 28 >= 360, "wide illustrated chapters retain a readable text column");
-check(320 - editor.managedDossierImageWidth(320) - 16 >= 180, "mobile illustrations leave space for the text");
-check(editor.managedDossierImageWidth(40) <= 40, "illustrations cannot exceed even a very narrow container");
+check(editor.managedDossierAsideWidth(970) === 340, "portraits and square illustrations use the side column");
+check(editor.managedDossierAsideWidth(628, 20) === editor.managedDossierAsideWidth(970), "opening and full-width chapters align their side columns");
+check(970 - editor.managedDossierAsideWidth(970) - 28 >= 360, "side illustrations retain a readable text column");
+check(320 - editor.managedDossierAsideWidth(320) - 16 >= 180, "mobile side illustrations leave space for the text");
+check(editor.managedDossierAsideWidth(40) <= 40, "illustrations cannot exceed even a very narrow container");
 
 const midiPath = "flags.khuzoe-automations.midiRollConfig";
 const midiEntry = {definition: {activities: {attack: {name: "Morso", type: "attack"}, save: {name: "Soffio", type: "save"}}, flags: {"khuzoe-automations": {midiRollConfig: {version: 1, activities: {attack: {enabled: true, attackMaxChance: 20, damageMaxChance: 50}}}}}}};

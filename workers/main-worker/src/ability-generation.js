@@ -24,7 +24,7 @@ import {generateAbilityTranslation} from './ability-translations.js';
 import {reviewSkillTree, rewriteSkillNode} from './skill-node-generation.js';
 import {lastSkillNodePreview, listSkillNodePreviews, saveGenerationResult} from './skill-node-previews.js';
 import {catalogReviewGroups, proposeCatalogMechanics, reviewCatalogItem} from './catalog-item-review.js';
-import {writeDossier, dossierArtPrompt, organizeDossier} from './dossier-generation.js';
+import {writeDossier, dossierArtInput, organizeDossier} from './dossier-generation.js';
 import {reviseDossier} from './dossier-revision.js';
 import {validateAbilityTranslation} from '../../../assets/js/shared/ability-translation.mjs';
 
@@ -659,9 +659,8 @@ export class AbilityGenerationStore {
         const withoutAvatar = job.kind === 'skill-node-icon' && !job.referenceKey;
         const reference = withoutAvatar ? null : await abilityIconReference(job, this.env.MEDIA_BUCKET);
         const hasConcept = job.kind === 'skill-node-icon' && Boolean(job.concept);
-        const images = [];
-        if (hasConcept) images.push(await abilityIconReference(job, this.env.MEDIA_BUCKET, job.concept));
-        if (reference) images.push(reference);
+        const concept = hasConcept ? await abilityIconReference(job, this.env.MEDIA_BUCKET, job.concept) : null;
+        const images = [concept, reference].filter(Boolean);
         const optionalImages = [];
         for (const ref of job.optionalReferences || []) {
           images.push(await abilityIconReference(job, this.env.MEDIA_BUCKET, ref));
@@ -681,14 +680,22 @@ export class AbilityGenerationStore {
         const itemGenerator = job.iconSubject === 'effect' ? 'item-effect-icon' : 'item-art';
         const generator = dossier ? 'dossier-art' : catalogItem ? itemGenerator : job.context.purpose === 'skill-node' ? 'skill-icon' : 'ability-icon';
         const config = await readAiSettings(this.env, generator);
-        const response = await fetchGeneration(images.length ? "https://api.openai.com/v1/images/edits" : "https://api.openai.com/v1/images/generations", {
+        const artwork = dossier ? dossierArtInput(job, reference, concept, config) : {
+          images, prompt: catalogItem ? buildCatalogItemPrompt(job, hasConcept, config)
+            : buildAbilityIconPrompt({
+              hasReference:Boolean(reference), hasConcept, optionalImages,
+              name:job.draft.item?.name || job.draft.name, visualDirection:job.draft.iconPrompt,
+              context:job.iconContext || (job.format === NATIVE_ABILITY_EDIT_FORMAT ? nativeAbilityEditSummary(job.draft)
+                : job.format === NATIVE_ABILITY_FORMAT ? nativeAbilitySummary(job.draft)
+                : {mode:job.draft.mode, damage:job.draft.damage, extraDamage:job.draft.extraDamage})
+            }, config)
+        };
+        const response = await fetchGeneration(artwork.images.length ? "https://api.openai.com/v1/images/edits" : "https://api.openai.com/v1/images/generations", {
           method: "POST", headers: {Authorization: `Bearer ${this.env.OPENAI_API_KEY}`, "Content-Type": "application/json"}, signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(12 * 60 * 1000)]),
-          body: JSON.stringify({model: !config.quality && config.model === config.defaults.model ? job.imageModel || config.model : config.model, ...(images.length ? {images} : {}), n: 1, size: dossier ? "1536x1024" : "1024x1024",
+          body: JSON.stringify({model: !config.quality && config.model === config.defaults.model ? job.imageModel || config.model : config.model, ...(artwork.images.length ? {images:artwork.images} : {}), n: 1, size: dossier ? "1536x1024" : "1024x1024",
             quality: resolveImageQuality(config, generator === 'ability-icon' ? generationIconQuality(job) : config.baseQuality), output_format: "webp",
             ...(catalogItem ? {background: 'opaque'} : {}),
-            prompt: dossier ? dossierArtPrompt(job,hasConcept,config) : catalogItem
-              ? buildCatalogItemPrompt(job, hasConcept, config)
-              : buildAbilityIconPrompt({hasReference: Boolean(reference), hasConcept, optionalImages, name:job.draft.item?.name||job.draft.name,visualDirection:job.draft.iconPrompt,context:job.iconContext || (job.format===NATIVE_ABILITY_EDIT_FORMAT?nativeAbilityEditSummary(job.draft):job.format===NATIVE_ABILITY_FORMAT?nativeAbilitySummary(job.draft):{mode:job.draft.mode,damage:job.draft.damage,extraDamage:job.draft.extraDamage})}, config)})
+            prompt: artwork.prompt})
         });
         const data = await readGenerationResponse(response), encoded = data.data?.[0]?.b64_json;
         if (typeof encoded !== "string" || encoded.length > 17 * 1024 * 1024) throw new GenerationError("image_invalid", "Il servizio non ha restituito un’immagine utilizzabile.", responseMetadata(response));

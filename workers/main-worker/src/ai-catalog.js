@@ -336,11 +336,14 @@ In contents includi solo i capitoli di cui cambia il testo. Per ciascuno elenca 
     group: "Dossier", label: "Illustrazione capitolo", model: IMAGE_MODEL, baseQuality: "medium",
     prompt: `Paint one landscape fantasy illustration for a tabletop campaign dossier. Compose a narrative scene, location or object, with no lettering, captions, borders or game interface. Depict only what this chapter and its art direction establish.
 
-{{#concept}}Image 1 is the optional visual reference described in the note.
+Follow the chapter to determine who is present, who performs each action and who receives it. Keep each person's distinctive face, hair, clothing and props with that person as their pose and situation change.
 
-{{/concept}}{{#portrait}}Use the character avatar for visual identity only if the character appears.
+{{#portrait}}Use the dossier avatar for the named dossier character when they appear in the chosen scene.
+{{/portrait}}{{#concept}}A character name in the upload label identifies the person depicted in that image. For a place, object or visual detail, use the features specified by the label.
+{{/concept}}{{#references}}Each entry identifies the reference image at that position in the input.
+{{references}}{{/references}}
 
-{{/portrait}}{{data}}`
+{{data}}`
   },
   "tile": {
     group: "Mappe", label: "Modifica tile", model: IMAGE_MODEL, baseQuality: "medium",

@@ -185,29 +185,15 @@ export async function openSkillTreeReview({tree, entries, treeKey, accountId, ca
         const note = el('download-status'), signal = historyController.signal;
         note.hidden = false; note.textContent = 'Preparazione del pacchetto…';
         try {
-            const {buildSkillTreeIconPack, iconFileStem} = await import('./skill-tree-icon-pack.mjs?v=20261125-icon-pack');
+            const {downloadSkillTreeIconPack, iconFileStem} = await import('./skill-tree-icon-pack.mjs?v=20261211-tree-icons');
             const files = [];
             for (const entry of entries) {
                 const stem = entry.key + '-' + iconFileStem(entry.label);
-                if (entry.icon) files.push({path:'attuali/' + stem, label:entry.label + ' (attuale)', load:async () => {
-                    const response = await fetch(resolveIcon(entry.icon), {signal:AbortSignal.any([signal, AbortSignal.timeout(30000)])});
-                    if (!response.ok) throw new Error('Icona non disponibile.');
-                    return response.blob();
-                }});
+                if (entry.icon) files.push({path:'attuali/' + stem, label:entry.label + ' (attuale)', url:resolveIcon(entry.icon)});
                 const id = latestImageId(entry.key);
                 if (id) files.push({path:'proposte-ai/' + stem, label:entry.label + ' (proposta AI)', load:async () => (await preview(id)).blob});
             }
-            const {blob, count, skipped} = await buildSkillTreeIconPack(files, signal, label => {
-                note.textContent = 'Preparazione del pacchetto · ' + label;
-            });
-            if (blob) {
-                const link = document.createElement('a');
-                link.href = URL.createObjectURL(blob); link.download = 'icone-' + iconFileStem(tree.name || treeKey) + '.zip';
-                dialog.append(link); link.click(); link.remove();
-                setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-            }
-            note.textContent = (count ? 'Download avviato · ' + count + (count === 1 ? ' icona.' : ' icone.') : 'Nessuna icona scaricabile.')
-                + (skipped.length ? ' Impossibile includere ' + skipped.join(', ') + '.' : '');
+            await downloadSkillTreeIconPack(files, tree.name || treeKey, note, signal);
         } catch (error) { if (!closed) note.textContent = error.message || 'Impossibile preparare il pacchetto.'; }
         finally { downloading = false; if (!closed) controls(); }
     };

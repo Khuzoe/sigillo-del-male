@@ -519,9 +519,9 @@ try {
     assert.ok(await eco.getByText('Nessuna icona').isVisible());
     assert.equal(await eco.getByRole('checkbox', {name:'Applica icona'}).isChecked(), false);
     const downloadPack = review.getByRole('button', {name:'Scarica pacchetto icone'});
-    async function checkDownload(expected) {
-        const [download] = await Promise.all([page.waitForEvent('download'), downloadPack.click()]);
-        assert.equal(download.suggestedFilename(), 'icone-albero-di-lila.zip');
+    async function checkIconArchive(button, filename, expected) {
+        const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+        assert.equal(download.suggestedFilename(), filename);
         const path = await download.path();
         // Read the actual browser download with the platform's archive reader.
         const dir = await mkdtemp(join(dirname(path), 'icons-'));
@@ -529,11 +529,13 @@ try {
         else execFileSync('unzip', ['-q', path, '-d', dir]);
         const extracted = await readdir(dir, {recursive:true, withFileTypes:true});
         const names = extracted.filter(e => e.isFile()).map(e => relative(dir, join(e.parentPath, e.name)).split(sep).join('/'));
-        assert.deepEqual(names.sort(), [...expected].sort());
-        for (const name of expected) {
-            assert.deepEqual(await readFile(join(dir, name)), await readFile(name.startsWith('attuali/') ? iconFile : previewFile));
+        assert.deepEqual(names.sort(), Object.keys(expected).sort());
+        for (const [name, original] of Object.entries(expected)) {
+            assert.deepEqual(await readFile(join(dir, name)), await readFile(original));
         }
     }
+    const checkDownload = names => checkIconArchive(downloadPack, 'icone-albero-di-lila.zip',
+        Object.fromEntries(names.map(name => [name, name.startsWith('attuali/') ? iconFile : previewFile])));
     const currentFile = 'attuali/n1g1-duplicità-grado-1.webp', proposedFile = 'proposte-ai/n2g1-eco.webp';
     await checkDownload([currentFile, proposedFile]);
     missingAssignedIcon = true;
@@ -568,4 +570,60 @@ try {
     assert.equal(imageRequests, 3);
     assert.equal(reviewRequests, 1);
     console.log('OK whole-tree review shows assigned, inherited and archived icons before generation and shares new previews by node and grade');
+
+    await page.goto('https://wiki.test/tree');
+    await page.addStyleTag({content:css});
+    await page.addScriptTag({content:source});
+    await page.route('**/grado-tre.bin', route => route.fulfill({contentType:'application/octet-stream', path:previewFile}));
+    await page.route('**/altra-icona.webp', route => route.fulfill({contentType:'image/webp', path:iconFile}));
+    const exportRequests = [];
+    page.on('request', request => {
+        if (request.resourceType() === 'fetch') exportRequests.push([request.method(), new URL(request.url()).pathname]);
+    });
+    await page.evaluate(() => {
+        const trees = {
+            valdor:{name:'Scudo Guardiano', nodes:[
+                {id:'amplifica', title:'Amplificazione Cerebrale', icon:'/assigned.webp',
+                    upgrades:[{}, {}, {icon:'media/grado-tre.bin'}, {icon:'/assigned.webp'}]},
+                {id:'eco', title:'Eco', icon:'https://wiki.test/assigned.webp'},
+                {id:'scelta', title:'Scelta', type:'group', children:['eco'], icon:'/gruppo.webp'}
+            ]},
+            'campaign-vie':{name:'Vie Arcane', order:1, nodes:[{id:'via', title:'Via', icon:'/altra-icona.webp'}]},
+            'campaign-vuoto':{name:'Iniziazione', order:2, nodes:[{id:'inizio', title:'Inizio'}]}
+        };
+        const progress = [{treeKey:'valdor', characterId:'valdor', unlocked:['amplifica'], levels:{amplifica:1}}];
+        const snapshot = JSON.stringify([trees, progress]);
+        window.iconDataUnchanged = () => JSON.stringify([trees, progress]) === snapshot;
+        document.querySelector('main').append(window.CriptaCharacterSkillTree.buildCards({id:'valdor'}, trees, {
+            skillsMemoryCache:trees, skillTreeStatesMemoryCache:progress, skillTreeAuthState:{user:{id:'lettore'}},
+            resolveSkillAssetPath:path => path?.startsWith('media/') ? '/' + path.slice(6) : path
+        }));
+    });
+    const treeDownload = page.getByRole('button', {name:'Scarica icone', exact:true});
+    const exportStatus = page.locator('.player-skill-tree-card:visible .player-skill-icon-download-status');
+    const nextTree = page.getByRole('button', {name:'Albero successivo'});
+    assert.equal(await page.locator('[data-skill-edit-toggle]').count(), 0);
+    await page.setViewportSize({width:390, height:844});
+    assert.ok(await treeDownload.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+    const baseFile = '01-amplificazione-cerebrale-grado-1.webp';
+    const thirdGrade = '01-amplificazione-cerebrale-grado-3.webp';
+    await checkIconArchive(treeDownload, 'icone-scudo-guardiano.zip', {[baseFile]:iconFile, [thirdGrade]:previewFile});
+    assert.deepEqual(exportRequests.splice(0), [['GET','/assigned.webp'], ['GET','/grado-tre.bin']]);
+    missingAssignedIcon = true;
+    await checkIconArchive(treeDownload, 'icone-scudo-guardiano.zip', {[thirdGrade]:previewFile});
+    assert.match(await exportStatus.textContent(), /Impossibile includere Amplificazione Cerebrale · Grado 1/);
+    missingAssignedIcon = false;
+    exportRequests.length = 0;
+    await nextTree.click();
+    await checkIconArchive(treeDownload, 'icone-vie-arcane.zip', {'01-via.webp':iconFile});
+    assert.deepEqual(exportRequests.splice(0), [['GET','/altra-icona.webp']]);
+    await nextTree.click();
+    let emptyDownloads = 0;
+    page.on('download', () => emptyDownloads++);
+    await treeDownload.click();
+    await exportStatus.getByText('Nessuna icona assegnata a questo albero.').waitFor();
+    assert.equal(emptyDownloads, 0);
+    assert.deepEqual(exportRequests, []);
+    assert.ok(await page.evaluate(() => window.iconDataUnchanged()));
+    console.log('OK readers download only the active tree’s distinct icons, including locked grades, with original bytes and scoped error feedback');
 } finally { await browser.close(); }
