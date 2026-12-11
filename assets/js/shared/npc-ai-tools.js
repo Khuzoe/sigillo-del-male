@@ -2,7 +2,7 @@
     'use strict';
     const groups = [
         { id: 'dossier', name: 'Dossier', tools: [
-            { id: 'dossier', name: 'Da appunti a dossier', icon: 'fa-book-open', description: 'Crea capitoli dagli appunti, revisiona il dossier o illustra un capitolo già scritto.' }
+            { id: 'dossier', name: 'Da appunti a dossier', icon: 'fa-book-open', description: 'Scrivi e illustra i capitoli, rivedi il testo e crea la carta e il profilo inciso.' }
         ] },
         { id: 'images', name: 'Immagini', tools: [
             { id: 'avatar', name: 'Genera avatar', icon: 'fa-image-portrait', description: 'Crea una nuova immagine a partire dall’avatar attuale.', needsAvatar: true },

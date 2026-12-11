@@ -91,6 +91,65 @@
 .is-npc .managed-dossier-identity > .managed-actor-media-dock figcaption { display: block; width: 100%; margin-top: 6px; padding: 0; color: var(--npc-muted); font: 400 .55rem/1.4 var(--font-ui); text-align: center; text-transform: none; letter-spacing: 0; }
 .is-npc .managed-dossier-identity > .managed-actor-media-dock figcaption > i { display: none; }
 
+/* Artwork belongs to the dossier, including when a player can read only its lore. */
+body.page-managed-actor .main-content:has(> .has-dossier-paper:is(.is-reading-dossier, .is-profile-only)) {
+    background: #1b181a var(--dossier-paper) center top / 100% auto repeat-y;
+    padding-inline: 0;
+}
+.main-content > .managed-actor-page.has-dossier-paper:is(.is-reading-dossier, .is-profile-only) {
+    width: auto;
+    max-width: 100rem;
+    margin-inline: max(13%, calc((100% - 100rem) / 2)) max(6%, calc((100% - 100rem) / 2));
+}
+.has-dossier-paper .managed-character-dossier {
+    background: #1b181a var(--dossier-paper) center top / 100% auto repeat-y;
+    padding: clamp(16px, 4%, 56px);
+}
+.is-npc .managed-dossier-opening.has-dossier-engraving {
+    overflow: visible;
+    margin-block-end: 10px;
+    padding: 8px 0 28px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+.is-npc .has-dossier-engraving::before { content: none; }
+.is-npc .has-dossier-engraving::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -10px 0 0;
+    opacity: .8;
+    background: linear-gradient(155deg, #ab6874 35%, #dba77d 72%, #9b5665);
+    mask-image: var(--dossier-engraving), linear-gradient(to bottom, transparent, #000 8%, #000 84%, transparent);
+    mask-mode: luminance, alpha;
+    mask-size: auto 100%, 100% 100%;
+    mask-position: right center;
+    mask-repeat: no-repeat;
+    mask-composite: intersect;
+    pointer-events: none;
+}
+.is-npc .has-dossier-engraving.is-transparent-engraving::after {
+    background: var(--dossier-engraving) right center / auto 100% no-repeat;
+    mask-image: linear-gradient(to bottom, transparent, #000 6%, #000 88%, transparent);
+    mask-mode: alpha;
+    mask-size: 100% 100%;
+}
+.is-npc .is-dossier-reader:not(.is-compact-dossier) .has-dossier-engraving:has(> .managed-npc-portrait) {
+    grid-template-columns: minmax(0, min(26%, 248px)) minmax(0, 1fr);
+}
+.is-npc .has-dossier-engraving .managed-dossier-details { isolation: isolate; }
+.is-npc .has-dossier-engraving :is(.managed-dossier-contents, .managed-dossier-game) { max-width: min(27rem, 76%); }
+.is-npc .is-compact-dossier .has-dossier-engraving {
+    margin-block-end: 4px;
+    padding-block: 4px 18px;
+}
+.is-npc .is-compact-dossier .has-dossier-engraving::after {
+    inset: 0 0 auto 20%;
+    height: min(45vw, 190px);
+    opacity: .48;
+}
+.is-npc .is-compact-dossier .has-dossier-engraving :is(.managed-dossier-contents, .managed-dossier-game) { max-width: none; }
 
 
 /* Chapters read as a continuous document, with smaller illustrations at the edge. */

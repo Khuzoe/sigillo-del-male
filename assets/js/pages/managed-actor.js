@@ -15,6 +15,7 @@
     let managedProfileOpenBlockId = null;
     const managedPreviewUrls = new Map();
     const managedProfileFiles = new Map();
+    const managedDecorationFiles = new Map();
     const managedProfilePreviewUrls = new Map();
     let managedActorLinkRefreshTimer = 0;
     let managedActorLinkPollAttempts = 0;
@@ -653,6 +654,7 @@
         actor = formGroup?.owner || actor;
         managedProfileDirty = false;
         managedProfileFiles.clear();
+        managedDecorationFiles.clear();
         clearManagedProfilePreviews();
         try {
             const payload = await window.CriptaApp.api.get(`api/managed-actors/${encodeURIComponent(actor.worldId)}/${encodeURIComponent(actor.actorId)}/profile`, {
@@ -745,6 +747,7 @@
                 idle: normalizeSlot(mediaInput.idle) || normalizeSlot(actorMedia.idle),
                 hover: normalizeSlot(mediaInput.hover) || normalizeSlot(actorMedia.hover)
             },
+            ...(input.decoration && { decoration: input.decoration }),
             merchant: normalizeManagedMerchantClient(input.merchant),
             blocks: blocks.map((block, index) => normalizeManagedProfileBlockClient(block, index)),
             revision: Math.max(0, Number(input.revision || 0)),
@@ -923,6 +926,7 @@
             return `<section id="managed-profile" class="managed-panel managed-panel--wide managed-profile-panel is-editing-profile" data-managed-profile>
                 <header class="managed-profile-header"><div><span class="managed-panel-kicker">Dossier narrativo</span><h2><i class="fas fa-book-open"></i> Storia e informazioni</h2></div>${legacyLink ? `<a class="managed-profile-legacy-link" href="${escapeAttr(legacyLink)}"><i class="fas fa-clock-rotate-left"></i> Versione precedente</a>` : ""}</header>
                 ${renderManagedAccessEditor(profile)}
+                ${managedDecorationFiles.size ? '<p class="managed-save-status">La decorazione del dossier è in bozza.</p>' : ''}
                 <div class="managed-profile-meta-editor">
                     <label><span>Ruolo o soprannome</span><input type="text" data-managed-profile-field="role" value="${escapeAttr(profile.role)}" placeholder="Es. La Giullare"></label>
                     <label><span>Stato</span><select data-managed-profile-field="lifeState"><option value="none" ${profile.lifeState === "none" ? "selected" : ""}>Nessuno</option><option value="alive" ${profile.lifeState === "alive" ? "selected" : ""}>Vivo</option><option value="dead" ${profile.lifeState === "dead" ? "selected" : ""}>Morto</option><option value="unknown" ${profile.lifeState === "unknown" ? "selected" : ""}>Ignoto</option></select></label>
@@ -1521,6 +1525,14 @@
     async function saveManagedActorProfile(root, token) {
         const next = collectManagedProfileFromRoot(root);
         const nextRevision = Number(currentProfile?.revision || 0) + 1;
+        for (const [slot, file] of managedDecorationFiles) {
+            const blob = slot === "paper" ? await fileToWebp(file, 1800, true) : file;
+            const folder = `managed-actors/${sanitizeId(next.worldId)}/${sanitizeId(next.actorId)}/lore/decoration`;
+            const prefix = slot === "engraving" ? "engraving-alpha" : slot;
+            const payload = await window.CriptaMedia.uploadBlob(blob, { folder, campaignId:next.campaignId,
+                fileName:`${prefix}-${await dossierImageHash(blob)}.webp`, token });
+            next.decoration = { ...next.decoration, [slot]:payload.path };
+        }
         for (const block of next.blocks) {
             const file = managedProfileFiles.get(block.id);
             if (!file) continue;
@@ -1533,6 +1545,10 @@
             data: next
         }, { token });
         const savedProfile = normalizeManagedProfile(payload.data, formGroup?.owner || currentDocument || next);
+        if ([...managedDecorationFiles.keys()].some(slot => savedProfile.decoration?.[slot] !== next.decoration[slot])) {
+            currentProfile = { ...next, revision:savedProfile.revision };
+            throw new Error("Il server non ha conservato la decorazione. L’immagine è ancora nella bozza.");
+        }
         const savedBlocks = new Map(savedProfile.blocks.map(block => [block.id, block]));
         const lostBannerHeight = next.blocks.some(block => block.type === "banner_box"
             && normalizeManagedBannerHeight(block.bannerHeight) !== normalizeManagedBannerHeight(savedBlocks.get(block.id)?.bannerHeight));
@@ -1544,8 +1560,9 @@
         currentProfilePermissions = { ...currentProfilePermissions, canEdit: true };
         managedProfileSource = "profile";
         managedProfileDirty = false;
-        const uploadedImages = managedProfileFiles.size > 0;
+        const uploadedImages = managedProfileFiles.size > 0 || managedDecorationFiles.size > 0;
         managedProfileFiles.clear();
+        managedDecorationFiles.clear();
         clearManagedProfilePreviews();
         if (uploadedImages) rerenderManagedProfileSection(root);
     }
@@ -1595,12 +1612,16 @@
         }
     }
 
+    async function dossierImageHash(blob) {
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
+        return Array.from(digest.slice(0,12), byte => byte.toString(16).padStart(2,'0')).join('');
+    }
+
     async function uploadManagedProfileImage(file, blockId, revision, token) {
         const blob = await fileToWebp(file, 1800);
         const folder = `managed-actors/${sanitizeId(currentProfile.worldId)}/${sanitizeId(currentProfile.actorId)}/lore`;
         // Two editors can upload different proposals before either profile revision is saved.
-        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
-        const suffix = Array.from(digest.slice(0,12), byte => byte.toString(16).padStart(2,'0')).join('');
+        const suffix = await dossierImageHash(blob);
         const filename = `${sanitizeId(blockId).slice(0,64)}-r${Math.max(1, Math.floor(Number(revision) || 1))}-${suffix}.webp`;
         const form = new FormData();
         form.set("campaignId", window.CriptaApp.campaigns.currentId());
@@ -4025,10 +4046,21 @@
         let identitySlot, contents;
         if (!editing) {
             dossier.classList.add("is-dossier-reader");
+            const decoration = blocks.length && currentProfile?.decoration;
+            const page = root.closest("main.main-content");
+            if (decoration?.paper && page) {
+                page.style.setProperty("--dossier-paper", `url("${resolveMedia(decoration.paper)}")`);
+                root.classList.add("has-dossier-paper");
+            }
             const panel = dossier.querySelector(".managed-profile-panel");
             const summary = dossier.querySelector(".managed-profile-summary");
             const opening = document.createElement("div");
             opening.className = "managed-dossier-opening";
+            if (decoration?.engraving) {
+                opening.classList.add("has-dossier-engraving");
+                opening.classList.toggle("is-transparent-engraving", /\/engraving-alpha-[a-f0-9]{24}\.webp$/.test(decoration.engraving));
+                opening.style.setProperty("--dossier-engraving", `url("${resolveMedia(decoration.engraving)}")`);
+            }
             identitySlot = document.createElement("div");
             identitySlot.className = "managed-dossier-identity";
             const title = root.querySelector(".managed-actor-title");
@@ -4043,7 +4075,7 @@
                 }
             }
             const banner = dossier.querySelector(".managed-profile-block--banner_box:not([data-dossier-private]) .managed-profile-block-image img");
-            if (banner) {
+            if (banner && !decoration?.engraving) {
                 const cover = banner.cloneNode(false);
                 cover.className = "managed-dossier-cover";
                 cover.alt = "";
@@ -4214,6 +4246,10 @@
         blocks.forEach((block) => observer.observe(block));
         schedule();
         root._managedDossierCleanup = () => {
+            if (root.classList.contains("has-dossier-paper")) {
+                root.classList.remove("has-dossier-paper");
+                root.closest("main.main-content")?.style.removeProperty("--dossier-paper");
+            }
             cancelInitialAnchor();
             observer.disconnect();
             if (frame) window.cancelAnimationFrame(frame);
@@ -5152,7 +5188,7 @@
     async function openManagedDossierAi(root, illustrateId) {
         if (!currentCanEdit || !currentProfilePermissions.canEdit || !currentProfile || managedSaveInProgress) throw new Error('Il dossier non è disponibile per la modifica.');
         const actor = currentDocument;
-        const {openDossierWriter} = await import('../shared/dossier-writer.mjs?v=20261211-dossier-art-references');
+        const {openDossierWriter} = await import('../shared/dossier-writer.mjs?v=20261211-transparent-ink');
         if (currentDocument !== actor || !root.isConnected) throw new Error('La scheda è cambiata.');
         if (!managedEditMode) await toggleManagedEditMode(root,true);
         const profile = collectManagedProfileFromRoot(root);
@@ -5172,14 +5208,19 @@
             }
         }
         function showDraft(first) {
-            managedProfileOpenBlockId = first;
+            if (first) managedProfileOpenBlockId = first;
             managedProfileDirty = true;
             root.dataset.managedDirty = 'true';
             rerenderManagedProfileSection(root);
-            root.querySelector('[data-managed-profile-block-id="' + CSS.escape(first) + '"]')?.scrollIntoView({block:'center'});
+            if (first) root.querySelector('[data-managed-profile-block-id="' + CSS.escape(first) + '"]')?.scrollIntoView({block:'center'});
         }
-        openDossierWriter({profile, pendingImages:files, illustrateId, hasAvatar:Boolean(owner.media?.avatar?.path), avatarName:owner.name, isEditor:currentProfilePermissions.isEditor,
+        openDossierWriter({profile, pendingImages:files, pendingDecoration:managedDecorationFiles, illustrateId, hasAvatar:Boolean(owner.media?.avatar?.path), avatarName:owner.name, isEditor:currentProfilePermissions.isEditor,
             campaign:window.CriptaApp.campaigns.currentId(), token:getToken(), renderChapter:renderManagedProfileViewBlock,
+            applyDecoration(slot, file) {
+                currentProfile = draftForApply();
+                managedDecorationFiles.set(slot, file);
+                showDraft();
+            },
             applyImage(id, file) {
                 const latest = draftForApply();
                 verifyChapter(latest, id, true);
@@ -6729,13 +6770,20 @@
         return payload.path || `media/${payload.key}`;
     }
 
-    async function fileToWebp(file, maxDimension) {
+    async function fileToWebp(file, maxDimension, mirrorVertically = false) {
         const bitmap = await createImageBitmap(file);
         const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-        canvas.getContext("2d", { alpha: true }).drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas.height = mirrorVertically ? height * 2 : height;
+        const context = canvas.getContext("2d", { alpha: true });
+        context.drawImage(bitmap, 0, 0, canvas.width, height);
+        if (mirrorVertically) {
+            context.translate(0, canvas.height);
+            context.scale(1, -1);
+            context.drawImage(bitmap, 0, 0, canvas.width, height);
+        }
         bitmap.close?.();
         return new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Conversione WebP fallita")), "image/webp", .9));
     }

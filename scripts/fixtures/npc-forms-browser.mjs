@@ -13,6 +13,10 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
     let dossierUploads = 0;
     const writerRequests = [];
     const referenceUploadId = 'a'.repeat(64) + '.webp';
+    const decorationSamples = {
+        paper:Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAQAAAAdQi2r0ov+BiOh/AAA=', 'base64'), // #1a1617
+        engraving:Buffer.from('UklGRh4AAABXRUJQVlA4TBIAAAAvAQAAEA8wnGM9gPMf8MiI/gc=', 'base64') // one ink pixel and one clear pixel
+    };
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const files = new URL("../../", import.meta.url);
@@ -42,7 +46,7 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
             const body = JSON.parse(request.postData());
             writerRequests.push(body);
             const {source, notes, mode, requestId, dossier: draft} = body;
-            if (mode === "illustration") return request.respond({status:200,contentType:"application/json",headers,body:JSON.stringify({job:{id:requestId,status:"ready",iconId:requestId}})});
+            if (mode === "illustration" || mode === "decoration") return request.respond({status:200,contentType:"application/json",headers,body:JSON.stringify({job:{id:requestId,status:"ready",iconId:requestId}})});
             if (mode === "revise") {
                 assert.deepEqual(draft.blocks.map(b=>b.title),['Infanzia al porto','Il ritorno','Al ponte']);
                 assert.match(draft.blocks[1].text,/prese il largo/);
@@ -72,12 +76,24 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
                 {audience:'public',original:false,title:'Il ritorno',text:'È tornata al ponte.',visual:'',ideas:[]});
             return request.respond({status:200,contentType:"application/json",headers,body:JSON.stringify({job:{status:"ready",draft:{chapters}}})});
         }
+        if (writerOnly && url.pathname.endsWith('/preview')) {
+            const job = writerRequests.find(job => job.requestId === url.pathname.split('/').at(-2));
+            if (job?.mode === 'decoration') return request.respond({status:200,contentType:'image/webp',headers,body:decorationSamples[job.slot]});
+        }
+        if (writerOnly && url.pathname.includes('/lore/decoration/')) {
+            const slot = url.pathname.split('/').at(-1).startsWith('paper-') ? 'paper' : 'engraving';
+            return request.respond({status:200,contentType:'image/webp',headers,body:decorationSamples[slot]});
+        }
         if (writerOnly && ((url.pathname.includes("/dossier-ai/") && url.pathname.endsWith("/preview"))
             || url.pathname.startsWith("/media/campaigns/cripta-di-sangue/managed-actors/world/human/lore/"))) {
             return request.respond({status:200,contentType:"image/webp",headers,body:await readFile(new URL("assets/img/ui/karla_banner.webp",files))});
         }
         if (writerOnly && url.pathname === "/media/upload") {
             dossierUploads++;
+            if (url.searchParams.get("folder")?.endsWith("/lore/decoration")) {
+                const filename = (await request.fetchPostData())?.match(/name="filename"\r?\n\r?\n([^\r\n]+)/)?.[1];
+                return request.respond({status:filename ? 200 : 400,contentType:"application/json",headers,body:JSON.stringify({ok:Boolean(filename),path:"media/campaigns/test/managed-actors/world/human/lore/decoration/"+filename})});
+            }
             const filename = dossierUploads === 1 ? 'ponte.webp' : 'illustrazione-' + dossierUploads + '.webp';
             return request.respond({status:200,contentType:"application/json",headers,body:JSON.stringify({ok:true,path:"media/campaigns/cripta-di-sangue/managed-actors/world/human/lore/" + filename})});
         }
@@ -132,6 +148,11 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
             await page.$eval('[data-managed-ai-tools]', button => button.click());
             await page.click('[data-ai-tool="dossier"]');
             await page.waitForSelector('[data-dossier-writer][open]');
+            assert.deepEqual(await page.$$eval('[data-target] option', options => options.filter(o => [':paper',':engraving'].includes(o.value)).map(o => o.textContent)), ['Genera la carta del dossier','Genera il profilo inciso']);
+            await page.select('[data-target]', ':engraving');
+            assert.equal(await page.$eval('[data-write]', button => button.disabled),true);
+            assert.match(await page.$eval('[data-dossier-writer] [role="status"]', node => node.textContent),/Genera la carta/);
+            await page.select('[data-target]', '');
             await page.type('[data-dossier-writer] [data-notes]','Una guardia del ponte');
             await page.click('[data-dossier-writer] [data-write]');
             await page.waitForSelector('.dossier-proposal [data-reading]');
@@ -359,6 +380,65 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
             assert.ok(mobile.heading.bottom <= mobile.image.top + 1 && mobile.image.bottom <= mobile.text.top + 1);
             for (const view of [desktop,mobile]) assert.ok(Math.abs(view.image.width/view.image.height - view.ratio) < .02);
             await verifyDossierPortraits(page, call, site);
+            const route = '/api/managed-actors/world/human/profile';
+            const current = (await call(route)).data;
+            const folder = 'media/campaigns/test/managed-actors/world/human/lore/decoration/';
+            const decoration = {paper:folder + 'paper-first.webp', engraving:folder + 'engraving-first.webp'};
+            assert.equal((await call(route,{expectedRevision:current.revision,data:{decoration}})).status,200);
+            await page.goto(dossier);
+            await page.waitForSelector('.is-reading-dossier.has-dossier-paper .has-dossier-engraving');
+            assert.match(await page.$eval('.has-dossier-engraving', node => getComputedStyle(node,'::after').maskImage),/engraving-first/);
+            const paper = () => page.$eval('main', main => getComputedStyle(main).backgroundImage);
+            assert.match(await paper(),/paper-first/);
+            await page.click('#managed-npc-stats-tab');
+            assert.doesNotMatch(await paper(),/paper-first/);
+            await page.click('#managed-npc-profile-tab');
+            await page.$eval('[data-managed-ai-tools]', button=>button.click());
+            await page.click('[data-ai-tool="dossier"]');
+            await page.waitForSelector('[data-dossier-writer][open]');
+            await page.select('[data-target]', ':paper');
+            await page.click('[data-write]');
+            await page.waitForSelector('[data-picture]');
+            assert.equal(writerRequests.at(-1).slot,'paper');
+            assert.equal(writerRequests.at(-1).text,undefined);
+            await page.click('[data-apply]');
+            assert.deepEqual((await call(route)).data.decoration,decoration, 'preview and staging leave the published theme intact');
+            await page.waitForFunction(()=>!document.querySelector('[data-dossier-writer]'));
+            await page.$eval('[data-dossier-ai]', button=>button.click());
+            await page.waitForSelector('[data-dossier-writer][open]');
+            await page.select('[data-target]', ':engraving');
+            await page.click('[data-write]');
+            await page.waitForSelector('.dossier-engraving-preview');
+            assert.equal(writerRequests.at(-1).paperColor,'#1a1617');
+            assert.equal(writerRequests.at(-1).concept,referenceUploadId);
+            assert.equal(writerRequests.at(-1).paperPath,undefined);
+            assert.match(await page.$eval('.dossier-engraving-preview', img => img.style.backgroundImage),/blob:/);
+            await page.click('[data-apply]');
+            const savedDecoration = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/human/profile'));
+            await page.$eval('[data-managed-save]', button=>button.click());
+            assert.equal((await savedDecoration).status(),200);
+            const themed = (await call(route)).data;
+            assert.match(themed.decoration.paper.slice(folder.length),/^paper-[a-f0-9]{24}\.webp$/);
+            assert.match(themed.decoration.engraving.slice(folder.length),/^engraving-alpha-[a-f0-9]{24}\.webp$/);
+            assert.deepEqual(themed.blocks,current.blocks);
+            await page.setViewport({width:1600,height:960});
+            await page.goto(dossier);
+            await page.waitForSelector('#managed-npc-profile-tab');
+            await page.$eval('#managed-npc-profile-tab', button => button.click());
+            await page.waitForSelector('.is-transparent-engraving',{visible:true});
+            const edges = await page.$eval('.is-transparent-engraving', opening => {
+                const ink = getComputedStyle(opening,'::after');
+                return [opening.getBoundingClientRect().right - parseFloat(ink.right),
+                    document.querySelector('.managed-command-bar').getBoundingClientRect().right,
+                    document.querySelector('.managed-profile-block-grid').getBoundingClientRect().right];
+            });
+            assert.ok(Math.max(...edges) - Math.min(...edges) < 1, 'ink, toolbar and chapters share the same right edge');
+            await page.evaluate(token => localStorage.setItem('discord_jwt',token),player);
+            await page.goto(dossier + '&profile=1');
+            await page.waitForSelector('.is-profile-only.has-dossier-paper .has-dossier-engraving');
+            assert.ok((await paper()).includes(themed.decoration.paper));
+            assert.ok((await page.$eval('.is-transparent-engraving', node => getComputedStyle(node,'::after').backgroundImage)).includes(themed.decoration.engraving));
+            assert.equal(await page.$('[data-dossier-ai]'),null);
             assert.deepEqual(errors,[]);
             console.log('Dossier: revisione, illustrazioni, anteprime, salvataggio e confronto dei ritratti su desktop e mobile verificati.');
             return;

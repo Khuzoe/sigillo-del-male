@@ -6,7 +6,7 @@ import {generationStopResponse} from './generation-lifecycle.js';
 import {MAX_SHEET_JOB_BYTES} from './npc-sheet-job-storage.js';
 import {catalogReviewSource} from './catalog-item-review.js';
 import {readCatalogMechanicsSource} from '../../../assets/js/shared/catalog-item-mechanics.mjs';
-import {dossierSections, dossierArt, readFullDossier} from './dossier-generation.js';
+import {dossierSections, dossierArt, dossierDecorationArt, dossierDecorationKey, readFullDossier} from './dossier-generation.js';
 import {readDossierRevision} from './dossier-revision.js';
 import {validPreviewSlot} from './skill-node-previews.js';
 
@@ -165,7 +165,7 @@ export async function handleSkillNodeGeneration(request, route, campaignId, acco
         const raw = await request.text();
         if (raw.length > MAX_SHEET_JOB_BYTES) return replyError('Richiesta troppo grande.', 413);
         const body = JSON.parse(raw);
-        const modes = dossier ? ['chapter','illustration','organize','revise'] : item ? ['refine', 'icon', 'effect-icon', 'item-review', 'item-mechanics'] : ['text', 'refine', 'icon', 'icon-references', 'tree-review', 'tree-review-references'];
+        const modes = dossier ? ['chapter','illustration','decoration','organize','revise'] : item ? ['refine', 'icon', 'effect-icon', 'item-review', 'item-mechanics'] : ['text', 'refine', 'icon', 'icon-references', 'tree-review', 'tree-review-references'];
         if (!uuid.test(body?.requestId) || !modes.includes(body.mode) || (item && body.avatar !== undefined)) return replyError('Richiesta non valida.');
         if (!env.OPENAI_API_KEY) return replyError('Generazione AI non attiva.', 503);
         if (dossier) {
@@ -184,9 +184,23 @@ export async function handleSkillNodeGeneration(request, route, campaignId, acco
                     sections:dossierSections(body,dossier.isEditor)});
             }
             if (!env.MEDIA_BUCKET) return replyError('Archivio immagini non disponibile.', 503);
-            const draft = dossierArt(body);
-            const reference = body.useAvatar === true ? await resolveNodeAvatar({worldId:dossier.worldId,actorId:dossier.actorId},campaignId,env.MEDIA_BUCKET,readActor) : {};
-            if (body.concept) [reference.concept] = await resolveOptionalIconReferences([{uploadId:body.concept,note:''}],env.MEDIA_BUCKET,conceptKey);
+            const decorative = body.mode === 'decoration';
+            const profile = decorative ? await dossier.readProfile() : null;
+            const draft = decorative ? dossierDecorationArt(body, profile) : dossierArt(body);
+            const engraving = draft.decorationSlot === 'engraving';
+            const useAvatar = decorative ? engraving : body.useAvatar === true;
+            const reference = useAvatar ? await resolveNodeAvatar({worldId:dossier.worldId,actorId:dossier.actorId},campaignId,env.MEDIA_BUCKET,readActor) : {};
+            if (body.concept && (!decorative || engraving)) {
+                [reference.concept] = await resolveOptionalIconReferences([{uploadId:body.concept,note:''}],env.MEDIA_BUCKET,conceptKey);
+            } else if (engraving) {
+                const paper = profile.decoration?.paper;
+                if (body.paperPath && body.paperPath !== paper) return replyError('La carta del dossier è cambiata. Riapri la proposta.', 409);
+                const key = dossierDecorationKey(paper, campaignId, dossier);
+                if (!key) return replyError('Genera e applica prima la carta del dossier.');
+                const object = await env.MEDIA_BUCKET.head(key);
+                if (!object?.size || object.size > MAX_BYTES) return replyError('La carta del dossier non è disponibile come riferimento.');
+                reference.concept = {key, etag:object.etag || ''};
+            }
             return call('create-skill-node',{id:body.requestId,kind:'skill-node-icon',withIcon:true,character:dossier.name,draft,...reference});
         }
         if (body.mode === 'item-mechanics') {

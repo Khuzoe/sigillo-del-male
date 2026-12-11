@@ -653,6 +653,7 @@ try {
         examples:[{audience:'dm',title:'Colpa',text:'Il patto segreto'},{audience:'public',title:'Il ponte',text:'Pietra %%maledetta%%.'}]};
     const calls = [];
     const imageEndpoints = [];
+    let opaqueEngraving = false;
     const origins = 'Crebbe nei vicoli del porto.';
     const recent = 'Molti anni dopo incontrò il capitano.';
     globalThis.fetch = async (url,init) => {
@@ -661,6 +662,12 @@ try {
         if (url.includes('/images/')) {
             imageEndpoints.push(new URL(url).pathname);
             const wide = Buffer.from(bytes); wide.writeUIntLE(1535,24,3);
+            if (payload.background === 'transparent' && !opaqueEngraving) {
+                wide[20] = 0x10;
+                const alpha = Buffer.concat([wide, Buffer.from('ALPH'), Buffer.from([1,0,0,0,0,0])]);
+                alpha.writeUInt32LE(alpha.length - 8, 4);
+                return Response.json({data:[{b64_json:alpha.toString('base64')}]});
+            }
             return Response.json({data:[{b64_json:wide.toString('base64')}]});
         }
         const row = JSON.parse(payload.input);
@@ -727,7 +734,63 @@ try {
     assert.ok(legacyRequest.prompt.includes(scene.chapter));
     assert.match(legacyRequest.prompt,/Use pastels\./);
     avatars.delete(artSettingsKey);
+    const decorationKey = 'campaign:' + campaign + ':managed-actor-profile:world-a:actor01';
+    const decorate = (slot, account, extra = {}) => dossier({account, body:{mode:'decoration', slot, requestId:randomUUID(), direction:'Tratto fine %%direzione privata%%', ...extra}});
+    assert.equal((await decorate('paper')).status,400);
+    const unthemed = {name:profile.name, blocks:[
+        {visibility:{state:'public'}, title:'Carta cucita', text:'Il teatrino %%verità nascosta%%'},
+        {visibility:'dm', title:'Titolo nascosto', text:'Confessione'},
+        {type:'secret_dossier', title:'Stanza segreta', text:'Altra confessione'}
+    ]};
+    actorRecords.set(decorationKey, JSON.stringify(unthemed));
+    assert.equal((await decorate('paper','outsider')).status,403);
+    assert.equal((await decorate('engraving','dm',{paperColor:'#1a1617'})).status,400);
+    const paperKey = 'campaigns/' + campaign + '/managed-actors/world-a/actor01/lore/decoration/paper-real.webp';
+    const paperPath = 'media/' + paperKey;
+    for (const slot of ['paper','engraving']) {
+        if (slot === 'engraving') {
+            actorRecords.set(decorationKey,JSON.stringify({...unthemed,decoration:{paper:paperPath}}));
+            media.set(paperKey,bytes);
+            assert.equal((await decorate(slot,'dm',{paperPath:'old.webp'})).status,409);
+        }
+        const run = await decorate(slot, 'dm', slot === 'engraving' ? {paperColor:'#1a1617',paperPath} : {});
+        assert.equal(run.status,202);
+        const id = (await run.json()).job.id;
+        await coordinator.alarm();
+        assert.equal((await dossier({path:'/'+id+'/preview'})).status,200);
+        const submitted = calls.at(-1);
+        assert.equal(imageEndpoints.at(-1),slot === 'paper' ? '/v1/images/generations' : '/v1/images/edits');
+        assert.deepEqual(submitted.images?.map(image => image.image_url) || [],slot === 'paper' ? [] : [avatarUrl,uploadUrl]);
+        assert.equal(submitted.background,slot === 'paper' ? undefined : 'transparent');
+        if (slot === 'engraving') {
+            assert.match(submitted.prompt,/#1a1617/);
+            assert.equal(submitted.output_compression,100);
+        }
+        assert.doesNotMatch(submitted.prompt,/verità nascosta|Titolo nascosto|confessione|Stanza segreta|direzione privata/i);
+        assert.match(submitted.prompt,slot === 'paper' ? /Il teatrino/ : /side-profile/);
+    }
+    actorRecords.set(decorationKey, JSON.stringify({...unthemed,blocks:[unthemed.blocks[1]]}));
+    const privatePaper = await decorate('paper');
+    assert.equal(privatePaper.status,202);
+    await coordinator.alarm();
+    assert.doesNotMatch(calls.at(-1).prompt,/Titolo nascosto|Confessione/);
+    opaqueEngraving = true;
+    const stagedRun = await decorate('engraving','dm',{concept:dossierRefId,paperColor:'#f6e8cd'});
+    assert.equal(stagedRun.status,202);
+    const stagedId = (await stagedRun.json()).job.id;
+    await coordinator.alarm();
+    assert.deepEqual(calls.at(-1).images.map(image => image.image_url),[avatarUrl,uploadUrl]);
+    assert.match(calls.at(-1).prompt,/#f6e8cd/);
+    assert.match((await (await dossier({path:'/'+stagedId})).json()).job.iconError,/trasparenza/);
+    assert.equal((await dossier({path:'/'+stagedId+'/preview'})).status,404);
+    opaqueEngraving = false;
+    actorRecords.delete(decorationKey);
     actorRecords.set('campaign:'+campaign+':managed-actor:world-a:actor01',JSON.stringify({...profile,ownerAccountIds:['player']}));
+    actorRecords.set(decorationKey, JSON.stringify(unthemed));
+    const ownerPaper = await decorate('paper','player');
+    assert.equal(ownerPaper.status,202);
+    assert.equal((await dossier({path:'/'+(await ownerPaper.json()).job.id+'/stop', body:{},account:'player'})).status,200);
+    actorRecords.delete(decorationKey);
     const ownerRequest = {mode:'chapter',audience:'public',notes:'Una guardia del ponte.',examples:[],requestId:randomUUID()};
     assert.equal((await dossier({body:ownerRequest,account:'player'})).status,202);
     assert.equal((await dossier({path:'/'+ownerRequest.requestId+'/stop',body:{},account:'player'})).status,200);

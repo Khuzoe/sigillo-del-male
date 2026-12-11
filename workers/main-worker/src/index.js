@@ -24,6 +24,7 @@ export { TileGenerationStore } from "./tile-generation.js";
 import { handleAbilityGeneration } from "./ability-generation.js";
 import { handleAbilityIcons } from "./ability-icons.js";
 import { handleSkillNodeGeneration } from "./skill-node-generation.js";
+import { dossierDecorationKey } from "./dossier-generation.js";
 import { handleAbilityTranslations } from './ability-translations.js';
 export { AbilityGenerationStore } from "./ability-generation.js";
 import { D1PollStore, PollStorageError } from "./poll-store.js";
@@ -456,6 +457,7 @@ const application = {
           const actor = safeJsonParse(await env.SIGILLO_KV.get(managedActorDocumentKey(queryCampaignId,worldId,actorId)));
           if (!actor || (!isEditor && !isManagedActorOwner(actor,user,env))) return json({ok:false,error:"Non puoi modificare questo dossier."},403,corsHeaders);
           dossier = {worldId, actorId, name:actor.name, isEditor,
+            readProfile:async () => safeJsonParse(await env.SIGILLO_KV.get(managedActorProfileKey(queryCampaignId,worldId,actorId))),
             ownerVisibility:blocks => managedDossierOwnerVisibility(blocks, actor, queryCampaignId, {worldId,actorId}, env)};
         } else if (!isEditor) return json({ok: false, error: "Generazione riservata al DM della campagna."}, 403, corsHeaders);
         const accountId = getAuthenticatedAccountId(user, env) || getAuthenticatedDiscordId(user);
@@ -5183,6 +5185,18 @@ function emptyManagedActorProfile(actor, campaignId, route) {
   };
 }
 
+function normalizeDossierDecoration(input, previous, campaignId, route) {
+  if (input === null || (!input && !previous)) return null;
+  const decoration = {};
+  for (const slot of ["paper", "engraving"]) {
+    const path = input?.[slot];
+    if (path === null || path === "") continue;
+    if (dossierDecorationKey(path, campaignId, route)) decoration[slot] = path;
+    else if (dossierDecorationKey(previous?.[slot], campaignId, route)) decoration[slot] = previous[slot];
+  }
+  return Object.keys(decoration).length ? decoration : null;
+}
+
 function normalizeManagedActorProfileDocument(input, existing, actor, campaignId, route, updatedBy) {
   const now = new Date().toISOString();
   const source = input && typeof input === "object" && !Array.isArray(input) ? input : {};
@@ -5190,6 +5204,7 @@ function normalizeManagedActorProfileDocument(input, existing, actor, campaignId
   const blocks = Array.isArray(source.blocks) ? source.blocks.slice(0, 64).map(normalizeManagedActorProfileBlock) : (previous.blocks || []);
   const kindSource = normalizeManagedNpcKindSource(source.kindSource ?? previous.kindSource);
   const kind = kindSource === "manual" ? normalizeManagedNpcKind(source.kind ?? previous.kind) : managedActorAutomaticProfileKind(actor);
+  const decoration = normalizeDossierDecoration(source.decoration, previous.decoration, campaignId, route);
   return {
     schemaVersion: 1,
     id: `${route.worldId}:${route.actorId}:profile`,
@@ -5211,6 +5226,7 @@ function normalizeManagedActorProfileDocument(input, existing, actor, campaignId
     visibility: { state: managedActorProfileVisibilityState(source.visibility || previous.visibility) },
     summary: normalizeManagedActorProfileSummary(source.summary || previous.summary),
     media: managedActorProfileMediaFromActor(actor),
+    ...(decoration && { decoration }),
     mediaSyncVersion: 1,
     mediaUpdatedAt: actor?.updatedAt || previous.mediaUpdatedAt || null,
     blocks,

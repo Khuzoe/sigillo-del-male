@@ -4,6 +4,10 @@ const pending = new Set(['pending','running','icon-pending','icon-running']);
 const entireDossier = ':dossier';
 const reviseDossier = ':revision';
 const illustrateChapter = ':illustration';
+const decorationActions = new Map([
+    [':paper', {slot:'paper', subject:'la carta del dossier'}],
+    [':engraving', {slot:'engraving', subject:'il profilo inciso'}]
+]);
 const element = (tag, text) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -24,7 +28,28 @@ function dossierExamples(blocks, original, audience, notes) {
     }).filter(Boolean).sort((a,b)=>b.score-a.score || a.distance-b.distance).slice(0,8).map(entry=>entry.example);
 }
 
-export function openDossierWriter({profile, pendingImages, hasAvatar, avatarName = profile.name, isEditor, campaign, token, renderChapter, apply, applyDossier, applyImage, illustrateId}) {
+async function samplePaperColor(url) {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 12;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#1b181a';
+    ctx.fillRect(0, 0, 12, 12);
+    // Sample the area behind the face. The saved paper can include a mirrored lower half.
+    const w = image.naturalWidth, h = image.naturalHeight;
+    ctx.drawImage(image, w * .65, 0, w * .31, Math.min(h, w * .35), 0, 0, 12, 12);
+    const pixels = ctx.getImageData(0, 0, 12, 12).data;
+    const channels = [[], [], []];
+    for (let i = 0; i < pixels.length; i += 4) {
+        channels.forEach((values, channel) => values.push(pixels[i + channel]));
+    }
+    return '#' + channels.map(values => values.sort((a,b) => a-b)[Math.floor(values.length / 2)].toString(16).padStart(2,'0')).join('');
+}
+
+export function openDossierWriter({profile, pendingImages, pendingDecoration, hasAvatar, avatarName = profile.name, isEditor, campaign, token, renderChapter, apply, applyDossier, applyImage, applyDecoration, illustrateId}) {
     if (!token) throw new Error('Accedi per modificare il dossier.');
     if (document.querySelector('dialog[data-dossier-writer]')) return;
     if (illustrateId && !profile.blocks.some(block => block.id === illustrateId)) throw new Error('Il capitolo da illustrare non è più disponibile.');
@@ -54,6 +79,9 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, avatarName
     let proposedImage = null;
     let active = null;
     const urls = new Set();
+    const pendingPaper = pendingDecoration?.get('paper');
+    const paperUrl = pendingPaper ? URL.createObjectURL(pendingPaper)
+        : profile.decoration?.paper ? window.CriptaApp.utils.resolveImageUrl(profile.decoration.paper) : '';
     function clearResults() {
         rows.length = 0;
         proposedBlocks = null;
@@ -66,6 +94,12 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, avatarName
         target.append(new Option('Revisiona il testo dell’intero dossier', reviseDossier));
         target.append(new Option('Riordina capitoli e paragrafi', entireDossier));
         target.append(new Option('Illustra un capitolo esistente', illustrateChapter));
+        if (applyDecoration) {
+            for (const [value, {slot, subject}] of decorationActions) {
+                const exists = pendingDecoration?.has(slot) || profile.decoration?.[slot];
+                target.append(new Option((exists ? 'Rigenera ' : 'Genera ') + subject, value));
+            }
+        }
         const revisions = element('optgroup');
         revisions.label = 'Migliora un capitolo esistente';
         for (const block of profile.blocks) {
@@ -87,11 +121,15 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, avatarName
         const organizing = target.value === entireDossier;
         const revising = target.value === reviseDossier;
         const illustrating = target.value === illustrateChapter;
+        const decoration = decorationActions.get(target.value);
         artChapter.closest('label').hidden = !illustrating;
-        el('#dossier-writer-title').textContent = illustrating ? 'Illustra un capitolo' : 'Da appunti a dossier';
-        audience.closest('label').hidden = organizing || revising || illustrating;
-        el('[data-ideas]').closest('label').hidden = organizing || revising || illustrating;
+        el('#dossier-writer-title').textContent = decoration ? target.selectedOptions[0].textContent : illustrating ? 'Illustra un capitolo' : 'Da appunti a dossier';
+        audience.closest('label').hidden = organizing || revising || illustrating || Boolean(decoration);
+        el('[data-ideas]').closest('label').hidden = organizing || revising || illustrating || Boolean(decoration);
         el('[data-write]').hidden = illustrating;
+        const missing = decoration?.slot === 'engraving' && (!paperUrl ? 'Genera la carta del dossier e applicala alla bozza per scegliere il colore dei tratti.' : !hasAvatar ? 'Salva un avatar nella scheda per generare il profilo inciso.' : '');
+        el('[data-write]').disabled = Boolean(missing);
+        el('[data-write]').textContent = decoration ? 'Genera anteprima' : 'Prepara proposta';
         audience.disabled = Boolean(block) || !isEditor;
         if (resetAudience) audience.value = block?.visibility || (isEditor ? 'public' : profile.visibility?.state || 'dm');
         const notes = el('[data-notes]'), secret = el('[data-secret-notes]');
@@ -109,13 +147,18 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, avatarName
         el('[data-secret]').hidden = !isEditor || organizing || illustrating || (revising ? !mixed : audience.value !== 'public');
         const applyButton = el('[data-apply]');
         applyButton.textContent = 'Applica alla bozza';
+        notes.maxLength = decoration ? 1000 : 8000;
+        if (decoration) {
+            el('[data-secret]').hidden = true;
+            el('[data-notes-label]').textContent = decoration.slot === 'engraving' ? 'Indicazioni per l’incisione dall’avatar (facoltative)' : 'Motivo o atmosfera della carta (facoltativo)';
+        }
         if (illustrating) {
             const replacing = block.image || block.banner || pendingImages?.has(block.id);
             applyButton.textContent = replacing ? 'Sostituisci immagine nella bozza' : 'Applica immagine alla bozza';
             addIllustrationControls(results, {title:block.title, readText:()=>block.text, standalone:true,
                 onImage(file) { proposedImage = {id:block.id,file}; applyButton.hidden = false; }});
         }
-        status('');
+        status(missing || '');
     }
     target.onchange = () => configure();
     artChapter.onchange = () => configure();
@@ -148,6 +191,11 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, avatarName
         const signal = run.controller.signal;
         active = run; controls(); status(file ? 'Caricamento riferimento…' : 'Generazione in corso…');
         try {
+            if (body.mode === 'decoration' && body.slot === 'engraving') {
+                // The Worker also receives the paper itself when browser sampling is unavailable.
+                body.paperColor = await samplePaperColor(paperUrl).catch(() => undefined);
+                signal.throwIfAborted();
+            }
             if (file) body.concept = (await (await request('/concepts',file,signal)).json()).uploadId;
             signal.throwIfAborted();
             status('Generazione in corso…');
@@ -172,7 +220,8 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, avatarName
             }
             if (run.stopping) return;
             if (job.status !== 'ready' || job.iconError || job.error) throw new Error(job.iconError || job.error || 'Generazione interrotta.');
-            if (body.mode === 'illustration') {
+            const imageProposal = body.mode === 'illustration' || body.mode === 'decoration';
+            if (imageProposal) {
                 const blob = await (await request('/'+run.id+'/preview',undefined,signal)).blob();
                 signal.throwIfAborted();
                 if (run.stopping) return;
@@ -181,7 +230,7 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, avatarName
                 const field = {organize:'organization', revise:'revision', chapter:'chapters'}[body.mode];
                 ready(job.draft[field]);
             }
-            status(body.mode === 'illustration' ? 'Illustrazione pronta per l’anteprima.'
+            status(imageProposal ? 'Immagine pronta per l’anteprima.'
                 : body.mode === 'chapter' && rows.length > 1 ? rows.length + ' capitoli proposti. Scegli quali includere.' : 'Proposta pronta.');
         } catch (error) {
             if (!run.stopping) status(error.message);
@@ -360,6 +409,29 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, avatarName
         const original = source();
         const notes = el('[data-notes]').value.trim();
         const secretNotes = el('[data-secret]').hidden ? '' : el('[data-secret-notes]').value.trim();
+        const decoration = decorationActions.get(target.value);
+        if (decoration) {
+            const engraving = decoration.slot === 'engraving';
+            const paperPath = engraving && !pendingPaper ? profile.decoration?.paper : undefined;
+            generate({mode:'decoration', slot:decoration.slot, direction:notes, paperPath}, engraving ? pendingPaper : null, file => {
+                clearResults();
+                proposedImage = {slot:decoration.slot, file};
+                const picture = element('img');
+                picture.dataset.picture = '';
+                picture.alt = decoration.slot === 'paper' ? 'Carta proposta per il dossier' : 'Profilo inciso proposto';
+                picture.src = URL.createObjectURL(file);
+                urls.add(picture.src);
+                if (engraving) {
+                    picture.style.backgroundImage = 'url(' + JSON.stringify(paperUrl) + ')';
+                    picture.className = 'dossier-engraving-preview';
+                    const preview = element('figure');
+                    preview.append(picture, element('figcaption', 'Anteprima sulla carta del dossier'));
+                    results.append(preview);
+                } else results.append(picture);
+                el('[data-apply]').hidden = false;
+            });
+            return;
+        }
         if (target.value === entireDossier || target.value === reviseDossier) {
             clearResults();
             const mode = target.value === reviseDossier ? 'revise' : 'organize';
@@ -381,7 +453,8 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, avatarName
     el('[data-apply]').onclick = () => {
         try {
             if (proposedImage) {
-                applyImage(proposedImage.id,proposedImage.file);
+                if (proposedImage.slot) applyDecoration(proposedImage.slot, proposedImage.file);
+                else applyImage(proposedImage.id,proposedImage.file);
                 dialog.close();
                 return;
             }
@@ -398,7 +471,7 @@ export function openDossierWriter({profile, pendingImages, hasAvatar, avatarName
     };
     el('[data-close]').onclick = () => dialog.close();
     dialog.addEventListener('cancel',event=>{ if (active) event.preventDefault(); });
-    dialog.addEventListener('close',()=>{ clearResults(); dialog.remove(); if(opener?.isConnected) opener.focus(); },{once:true});
+    dialog.addEventListener('close',()=>{ clearResults(); if (pendingPaper) URL.revokeObjectURL(paperUrl); dialog.remove(); if(opener?.isConnected) opener.focus(); },{once:true});
     el('[data-name]').textContent = profile.name;
     configure(); document.body.append(dialog); dialog.showModal();
     el(illustrateId ? '[data-direction]' : '[data-notes]').focus();

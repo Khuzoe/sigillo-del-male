@@ -21,6 +21,9 @@
 .dossier-writer .dossier-proposal + .dossier-proposal { margin-top: 1rem; }
 .dossier-writer .dossier-proposal legend { padding-inline: .4rem; }
 .dossier-writer [data-picture] { width: 100%; max-height: 22rem; object-fit: contain; }
+.dossier-writer [data-results] figure { margin: 0; }
+.dossier-writer .dossier-engraving-preview { display: block; background-color: #1b181a; background-position: center top; background-size: 100% auto; }
+.dossier-writer [data-results] figcaption { margin-top: .4rem; font-size: .85rem; }
 .dossier-writer [data-reading], .dossier-writer [data-original] { overflow-wrap: anywhere; }
 .dossier-writer footer { flex-wrap: wrap; }
 .dossier-writer .dossier-order { padding-inline-start: 1.8rem; }

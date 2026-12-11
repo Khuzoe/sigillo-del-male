@@ -191,8 +191,40 @@ export function dossierArt(body) {
     return {name:title, iconPrompt:direction, chapter:text,referenceNote};
 }
 
+export function dossierDecorationKey(path, campaignId, {worldId, actorId}) {
+    const folder = `media/campaigns/${campaignId}/managed-actors/${worldId.toLowerCase()}/${actorId.toLowerCase()}/lore/decoration/`;
+    return typeof path === 'string' && path.startsWith(folder) && /^[a-z0-9][a-z0-9_-]{0,127}\.webp$/.test(path.slice(folder.length))
+        ? path.slice('media/'.length) : '';
+}
+
+export function dossierDecorationArt(body, profile) {
+    const slot = body.slot;
+    if (!['paper', 'engraving'].includes(slot)) throw new Error('Decorazione del dossier non riconosciuta.');
+    if (!profile?.blocks?.length) throw new Error('Salva almeno un capitolo nel dossier prima di generare la decorazione.');
+    const chapters = profile.blocks.filter(block => !block.hidden && block.type !== 'secret_dossier'
+        && (block.visibility?.state ?? block.visibility ?? 'public') === 'public');
+    const excerptLength = Math.min(360, Math.floor(6400 / Math.max(1, chapters.length)));
+    const motifs = slot === 'paper' ? chapters.map(block => ({
+        title:splitNotes(block.title || '').visible.slice(0, 120),
+        text:splitNotes(block.text || '').visible.slice(0, excerptLength)
+    })) : [];
+    const paperColor = slot === 'engraving' ? body.paperColor : undefined;
+    if (paperColor !== undefined && (typeof paperColor !== 'string' || !/^#[a-f0-9]{6}$/i.test(paperColor))) throw new Error('Colore della carta non valido.');
+    return {decorationSlot:slot, name:profile.name, motifs, ...(paperColor && {paperColor}), iconPrompt:splitNotes(field(body.direction ?? '', 1000, 'indicazioni')).visible};
+}
+
 export function dossierArtInput(job, avatar, attachment, config = aiCatalog['dossier-art']) {
     const character = splitNotes(job.character || '').visible;
+    if (job.draft.decorationSlot) {
+        const engraving = job.draft.decorationSlot === 'engraving';
+        if (engraving && !avatar) throw new Error('Il profilo inciso richiede l’avatar del personaggio.');
+        if (engraving && !attachment) throw new Error('Genera e applica prima la carta del dossier.');
+        const composition = engraving
+            ? 'Image 1 is the character avatar and defines the likeness. Image 2 is the actual dossier paper: use its upper-right color and grain only to choose the ink. Draw a side-profile engraving facing left, head and shoulders in the far right third, recognizable at a small size. Choose a character-appropriate ink with strong lightness contrast against the paper: lighter ink on dark paper, darker on light paper. Draw only the contours and a few fine hatch marks. Leave every uninked area fully transparent, including the face, hair, spaces between strokes and the left two thirds. No paper in the output, background, silhouette fill, glow, lettering or border.'
+            : 'Create a flat paper texture for the entire reading page of this fantasy character. Choose a distinctive dark paper hue and subtle material or motif from the public chapters and direction. Concentrate details along the outermost left edge, with smaller details at the right edge. Leave the central 78% dark, evenly lit and quiet for readable text. Keep the edges suitable for vertical repetition. No faces, figures, lettering, frames or illustrations of scenes.';
+        const brief = {character, direction:job.draft.iconPrompt, ...(engraving ? {paperColor:job.draft.paperColor} : {chapters:job.draft.motifs})};
+        return {images:engraving ? [avatar, attachment] : [], prompt:composition + '\n' + JSON.stringify(brief)};
+    }
     const portrait = avatar && {input:avatar, source:'dossier avatar', subject:character || 'the dossier character'};
     const upload = attachment && {input:attachment, source:'uploaded reference', label:job.draft.referenceNote || ''};
     // Older customized templates can explicitly refer to the upload as image 1.

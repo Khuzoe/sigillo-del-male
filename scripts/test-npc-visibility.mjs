@@ -27,15 +27,18 @@ const created = await request(actorPath, {
     contract: { name: "khuzoe-wiki-sync", version: 1, module: { id: "cripta-wiki-sync", version: "0.10.8" }, foundry: { generation: 14 }, system: { id: "dnd5e", version: "5.3.3" } }
 });
 assert.equal(created.status, 200);
+const artFolder = 'media/campaigns/test-campaign/managed-actors/test-world/test-npc/lore/decoration/';
+const decoration = {paper:artFolder + 'paper-a.webp', engraving:artFolder + 'engraving-a.webp'};
 const initialProfile = await request(`${actorPath}/profile`, {
     expectedRevision: 0,
-    data: { role: "Custode", visibility: { state: "dm" }, blocks: [
+    data: { role: "Custode", decoration, visibility: { state: "dm" }, blocks: [
         { id: "public", type: "lore", title: "Storia", text: "Racconto pubblico", visibility: "public", image: "ritratto.webp" },
         { id: "secret", type: "secret_dossier", title: "Segreto", text: "Nota riservata", visibility: "dm" }
     ] }
 });
 assert.equal(initialProfile.status, 200);
 const baseline = (await initialProfile.json()).data;
+assert.deepEqual(baseline.decoration, decoration);
 const actorBefore = (await (await request(actorPath)).json()).data;
 const posts = [];
 let hasToken = true;
@@ -68,7 +71,9 @@ assert.equal(npc.managedProfileRevision, 2);
 assert.equal(npc.hidden, false);
 const publicProfile = await request(`${actorPath}/profile`, null, false);
 assert.equal(publicProfile.status, 200);
-assert.deepEqual((await publicProfile.json()).data.blocks.map(block => block.id), ["public"], "public readers cannot see DM chapters");
+const visibleProfile = (await publicProfile.json()).data;
+assert.deepEqual(visibleProfile.blocks.map(block => block.id), ["public"], "public readers cannot see DM chapters");
+assert.deepEqual(visibleProfile.decoration, decoration, "public readers get the same R2 decoration after a visibility-only save");
 const saved = (await (await request(`${actorPath}/profile`)).json()).data;
 assert.deepEqual(saved.blocks, baseline.blocks, "images, text and chapter permissions survive");
 assert.equal(saved.role, baseline.role);

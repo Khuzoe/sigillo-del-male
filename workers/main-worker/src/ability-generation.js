@@ -1,7 +1,7 @@
 import {TEXT_MODEL as ABILITY_MODEL} from './ai-catalog.js';
 import {readAiSettings, renderConfiguredPrompt, resolveImageQuality} from './ai-settings.js';
 import {GENERATION_WAIT_MS, GENERATION_PENDING_MS, generationDeadline, recoverGeneration, ownsGeneration, generationStopResponse} from "./generation-lifecycle.js";
-import {avatarReferenceKey, webpSize} from "./avatar-generation.js";
+import {avatarReferenceKey, webpHasAlpha, webpSize} from "./avatar-generation.js";
 import { callActorCard } from "./actor-card.js";
 import {ABILITY_SCHEMA, validateAbility, compileAbility} from "../../../assets/js/shared/npc-ability-schema.mjs";
 import {generateNpcSuggestions} from "./npc-suggestions.js";
@@ -668,6 +668,7 @@ export class AbilityGenerationStore {
         }
         stage = "icon";
         const dossier = job.context.purpose === 'dossier';
+        const engraving = dossier && job.draft.decorationSlot === 'engraving';
         const catalogItem = job.context.purpose === 'catalog-item';
         if (job.context.worldId && job.context.actorId && this.env.ACTOR_CARD_GENERATOR) {
           try {
@@ -695,12 +696,14 @@ export class AbilityGenerationStore {
           body: JSON.stringify({model: !config.quality && config.model === config.defaults.model ? job.imageModel || config.model : config.model, ...(artwork.images.length ? {images:artwork.images} : {}), n: 1, size: dossier ? "1536x1024" : "1024x1024",
             quality: resolveImageQuality(config, generator === 'ability-icon' ? generationIconQuality(job) : config.baseQuality), output_format: "webp",
             ...(catalogItem ? {background: 'opaque'} : {}),
+            ...(engraving ? {background:'transparent', output_compression:100} : {}),
             prompt: artwork.prompt})
         });
         const data = await readGenerationResponse(response), encoded = data.data?.[0]?.b64_json;
         if (typeof encoded !== "string" || encoded.length > 17 * 1024 * 1024) throw new GenerationError("image_invalid", "Il servizio non ha restituito un’immagine utilizzabile.", responseMetadata(response));
         const image = Uint8Array.from(atob(encoded), c => c.charCodeAt(0)), size = webpSize(image);
         if (size?.width !== (dossier ? 1536 : 1024) || size?.height !== 1024) throw new GenerationError("image_format", "L’immagine ricevuta non rispetta il formato WebP richiesto.", responseMetadata(response));
+        if (engraving && !webpHasAlpha(image)) throw new GenerationError("image_format", "Il profilo inciso ricevuto è privo di trasparenza.", responseMetadata(response));
         stage = "icon-save";
         await this.env.MEDIA_BUCKET.put(`${PRIVATE}${job.id}/${job.iconAttempt}.webp`, image, {httpMetadata: {contentType: "image/webp"}});
         job.iconId = job.iconAttempt; job.status = "ready"; job.iconError = ""; delete job.iconErrorDetail;
