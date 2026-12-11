@@ -23,8 +23,9 @@ import {npcSheetJobStorage,MAX_SHEET_JOB_BYTES} from "./npc-sheet-job-storage.js
 import {generateAbilityTranslation} from './ability-translations.js';
 import {reviewSkillTree, rewriteSkillNode} from './skill-node-generation.js';
 import {lastSkillNodePreview, listSkillNodePreviews, saveGenerationResult} from './skill-node-previews.js';
-import {catalogReviewGroups, reviewCatalogItem} from './catalog-item-review.js';
-import {writeDossier,dossierArtPrompt} from './dossier-generation.js';
+import {catalogReviewGroups, proposeCatalogMechanics, reviewCatalogItem} from './catalog-item-review.js';
+import {writeDossier, dossierArtPrompt, organizeDossier} from './dossier-generation.js';
+import {reviseDossier} from './dossier-revision.js';
 import {validateAbilityTranslation} from '../../../assets/js/shared/ability-translation.mjs';
 
 export {ABILITY_MODEL};
@@ -130,7 +131,7 @@ function compileGeneratedSheet(job,proposal){
 const plain = value => String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 
 function buildCatalogItemPrompt(job, hasConcept, config) {
-  const data = {item:job.iconContext.name, description:job.iconContext.description,
+  const data = {[job.iconSubject === 'effect' ? 'effect' : 'item']:job.iconContext.name, description:job.iconContext.description,
     referenceName:job.iconContext.visualReferenceName, artDirection:job.draft.iconPrompt};
   return renderConfiguredPrompt(config, {concept:hasConcept, optional:job.optionalReferences?.length, data:JSON.stringify(data)});
 }
@@ -374,8 +375,8 @@ export class AbilityGenerationStore {
     if (action === "create" || action === 'create-skill-node') {
       const skillNode = action === 'create-skill-node';
       if (skillNode) {
-        const allowed = input.context.purpose === 'catalog-item' ? ['skill-node-text','skill-node-icon','catalog-item-review']
-          : input.context.purpose === 'dossier' ? ['dossier-text','skill-node-icon']
+        const allowed = input.context.purpose === 'catalog-item' ? ['skill-node-text','skill-node-icon','catalog-item-review','catalog-item-mechanics']
+          : input.context.purpose === 'dossier' ? ['dossier-text','dossier-organization','dossier-revision','skill-node-icon']
           : input.context.purpose === 'skill-node' ? ['skill-node-text','skill-node-icon','skill-tree-review'] : [];
         if (!allowed.includes(input.kind)) return fail('Richiesta non valida.');
       }
@@ -393,11 +394,12 @@ export class AbilityGenerationStore {
       if (input.kind === "ability-icon" && (input.context.purpose !== "ability-icons" || !input.context.itemId || !input.draft || !input.referenceKey)) return fail("Richiesta icona non valida.");
       const next = {...input, imageModel:ABILITY_ICON_MODEL, status: iconOnly ? "icon-pending" : "pending", createdAt: new Date().toISOString(), deadlineAt: Date.now() + GENERATION_PENDING_MS, iconAttempt: input.withIcon ? input.id : ""};
       if(input.format===NPC_SHEET_AI_FORMAT&&(input.context.purpose!=='native-sheet'||input.withIcon||!input.actorSource||!input.options))return fail('Richiesta della scheda non valida.');
-      const maxBytes = input.format === NPC_SHEET_AI_FORMAT || input.context.purpose === 'dossier' || ['skill-tree-review','catalog-item-review'].includes(input.kind) ? MAX_SHEET_JOB_BYTES : 120000;
+      const maxBytes = input.format === NPC_SHEET_AI_FORMAT || input.context.purpose === 'dossier' || ['skill-tree-review','catalog-item-review','catalog-item-mechanics'].includes(input.kind) ? MAX_SHEET_JOB_BYTES : 120000;
       if (new TextEncoder().encode(JSON.stringify(next)).length > maxBytes) return fail("Scheda e proposta troppo estese per la generazione.", 413);
       await s.transaction(async tx => {
         if (!iconOnly) await this.reserve(tx, input.kind === "suggestions" ? "suggestions" : "text",
-          input.kind === 'catalog-item-review' ? catalogReviewGroups(input.review, input.field, input.propertyMode).length : input.kind === 'dossier-text' ? input.sections.length : 1);
+          input.kind === 'catalog-item-review' ? catalogReviewGroups(input.review, input.field, input.propertyMode).length
+          : input.kind === 'dossier-text' ? input.sections.length : input.kind === 'dossier-revision' ? input.review.audiences.length : 1);
         if (input.withIcon) await this.reserve(tx, "icon");
         await tx.put({[`job:${id}`]: next, [`latest:${identity}`]: id, active: id});
         await tx.setAlarm(Date.now() + 100);
@@ -602,11 +604,20 @@ export class AbilityGenerationStore {
         job.report = await generateNpcSuggestions(job, this.env);
         job.status = "ready";
         delete job.sheet;
+      } else if (job.kind === 'catalog-item-mechanics') {
+        job.draft = await proposeCatalogMechanics(job, this.env, abortController.signal);
+        job.status = 'ready';
+        delete job.review;
       } else if (job.kind === 'catalog-item-review') {
         const reference = job.concept ? await abilityIconReference(job, this.env.MEDIA_BUCKET, job.concept) : null;
         job.draft = await reviewCatalogItem(job, this.env, abortController.signal, reference);
         job.status = 'ready';
         delete job.review;
+      } else if (job.kind === 'dossier-organization' || job.kind === 'dossier-revision') {
+        const generate = job.kind === 'dossier-revision' ? reviseDossier : organizeDossier;
+        job.draft = await generate(job, this.env, abortController.signal);
+        delete job.review;
+        job.status = 'ready';
       } else if (job.kind === 'dossier-text') {
         job.draft = await writeDossier(job,this.env,abortController.signal);
         delete job.sections;
@@ -667,7 +678,8 @@ export class AbilityGenerationStore {
             job.cardWarning = "Avvio della card non riuscito. Puoi generarla da Strumenti AI.";
           }
         }
-        const generator = dossier ? 'dossier-art' : catalogItem ? 'item-art' : job.context.purpose === 'skill-node' ? 'skill-icon' : 'ability-icon';
+        const itemGenerator = job.iconSubject === 'effect' ? 'item-effect-icon' : 'item-art';
+        const generator = dossier ? 'dossier-art' : catalogItem ? itemGenerator : job.context.purpose === 'skill-node' ? 'skill-icon' : 'ability-icon';
         const config = await readAiSettings(this.env, generator);
         const response = await fetchGeneration(images.length ? "https://api.openai.com/v1/images/edits" : "https://api.openai.com/v1/images/generations", {
           method: "POST", headers: {Authorization: `Bearer ${this.env.OPENAI_API_KEY}`, "Content-Type": "application/json"}, signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(12 * 60 * 1000)]),
@@ -697,7 +709,7 @@ export class AbilityGenerationStore {
         const current = await s.get(`job:${job.id}`);
         if (current?.status === "uncertain" && (job.report || job.draft)) {
           const recovered = {...current, status: "ready", error: "", finishedAt: new Date().toISOString()};
-          if (['skill-tree-review','catalog-item-review'].includes(job.kind)) delete recovered.review;
+          if (['skill-tree-review','catalog-item-review','catalog-item-mechanics','dossier-organization','dossier-revision'].includes(job.kind)) delete recovered.review;
           if (job.kind === 'dossier-text') delete recovered.sections;
           delete recovered.errorDetail;
           if (job.report) recovered.report = job.report;

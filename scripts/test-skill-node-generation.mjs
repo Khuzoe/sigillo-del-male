@@ -4,6 +4,9 @@ import worker, {AbilityGenerationStore} from '../workers/main-worker/src/index.j
 import {formatSkillNodeDescription, skillNodeAvatarReference} from '../assets/js/shared/skill-node-generator.mjs';
 import {skillNodePreviewKey} from '../assets/js/shared/skill-node-preview-key.mjs';
 import {treeReviewSteps} from '../assets/js/shared/skill-tree-review.mjs';
+import {organizeDossierBlocks} from '../assets/js/shared/dossier-organization.mjs';
+import {spark, poison, ward, loadUnpreparedNeedle} from './fixtures/catalog-item-mechanics.mjs';
+import {addCatalogActions, catalogMechanicsProposal, catalogMechanicsSource} from '../assets/js/shared/catalog-item-mechanics.mjs';
 
 const asParagraph = part => part.trim() ? '<p>' + part.trim().replaceAll('<', '&lt;') + '</p>' : '';
 assert.equal(formatSkillNodeDescription('## Effetto base\nSpendi 1 carica.\n\n> Durante la forma\n> Infliggi 1d6.\n\n<fine>', asParagraph),
@@ -344,6 +347,39 @@ try {
         assert.deepEqual(Buffer.from(await (await call({...catalog, path:previewPath})).arrayBuffer()), bytes);
         assert.equal((await postItem(body)).status, 200);
     }
+    {
+        const buff = {mode:'effect-icon',requestId:randomUUID(),name:'Velo lunare',description:'Un velo d’argento protegge l’alleato.'};
+        const captured = [];
+        globalThis.fetch = async (url, init) => {
+            assert.ok(url.endsWith('/images/generations'));
+            captured.push(JSON.parse(init.body));
+            return Response.json({data:[{b64_json:bytes.toString('base64')}]});
+        };
+        assert.equal((await call({body:buff})).status,400);
+        assert.equal((await call({...catalog,account:'player',body:buff})).status,403);
+        assert.equal((await postItem(buff)).status,202);
+        await coordinator.alarm();
+        const path = '/' + buff.requestId + '/preview';
+        assert.deepEqual(Buffer.from(await (await call({...catalog,path})).arrayBuffer()),bytes);
+        assert.equal((await call({...catalog,item:'altro',path})).status,404);
+        assert.equal((await postItem(buff)).status,200);
+        assert.equal(captured.length,1);
+        const [request] = captured;
+        assert.deepEqual([request.model,request.quality,request.size,request.output_format,request.n],
+            ['gpt-image-2.6-sunburst','medium','1024x1024','webp',1]);
+        assert.match(request.prompt,/status icon/);
+        assert.ok(request.prompt.includes(buff.description));
+        assert.doesNotMatch(request.prompt,/watercolor stain/);
+        const nonsquare = Buffer.from(bytes);
+        nonsquare.writeUIntLE(799,24,3);
+        globalThis.fetch = async () => Response.json({data:[{b64_json:nonsquare.toString('base64')}]});
+        const invalid = {...buff,requestId:randomUUID()};
+        assert.equal((await postItem(invalid)).status,202);
+        await coordinator.alarm();
+        const {job} = await (await call({...catalog,path:'/'+invalid.requestId})).json();
+        assert.match(job.iconError,/formato WebP/);
+        assert.equal((await call({...catalog,path:'/'+invalid.requestId+'/preview'})).status,404);
+    }
     const whole = {mode:'item-review', concept:itemReferenceId, requestId:randomUUID(), notes:'Voce solenne', appearance:'Cuciture viola', source:{
         name:'Anello dei Sogni', unidentifiedName:'Cerchio annerito', type:'Anello', rarity:'Leggendario', attunement:true,
         summary:'', unidentifiedDescription:'', notes:'Dono del fabbro',
@@ -484,6 +520,133 @@ try {
         assert.equal((await postItem({...creation,...extra,requestId:randomUUID()})).status,400);
     }
     console.log('Catalog additions: independent properties, add-only, mixed edits, hidden scope and idempotent recovery passed.');
+    {
+        const source = catalogMechanicsSource({name:'Verga', summary:'La verga ha 4 cariche. Recupera tutte le cariche all’alba.', properties:[
+            {name:'Fiamma', charges:'1 carica', description:'Un nemico effettua un TS Destrezza CD 14 o subisce 1d4 danni da fuoco, dimezzati se riesce. Se fallisce è avvelenato per due round.'},
+            {name:'Cura', charges:'2 cariche', description:'Una creatura a contatto recupera 2d4 + 2 PF.'},
+            {name:'Segreto', charges:'', description:'Proprietà nascosta.', hidden:true},
+            {name:'Mistero', charges:'', description:'La pietra cambia colore senza preavviso.'}
+        ]}, 'equipment', {});
+        const body = {mode:'item-mechanics', requestId:randomUUID(), source};
+        const save = {...spark, kind:'save', dc:14, ability:'dex', onSave:'half', target:'enemy', resource:'item', max:4, recovery:'dawn', activation:'', effects:[poison]};
+        const heal = {...save, kind:'heal', dc:0, ability:'', onSave:'none', rollType:'healing', formula:'2d4+2', rangeUnit:'touch', target:'creature', cost:2, effects:[]};
+        let calls = 0;
+        globalThis.fetch = async (url, init) => {
+            calls++;
+            const request = JSON.parse(init.body);
+            assert.equal(request.text.format.name,'catalog_item_mechanics');
+            assert.equal(request.text.format.strict,true);
+            assert.ok(request.text.format.schema.properties.entries.items.properties.action.anyOf[0].required.includes('effects'));
+            assert.match(request.instructions,/Midi-QOL/);
+            assert.deepEqual(JSON.parse(request.input),source);
+            assert.doesNotMatch(request.input,/Segreto|nascosta/);
+            const entries = [{key:'summary', action:null, note:'La riserva è comune.'},
+                {key:'property-0', action:save, note:''}, {key:'property-1', action:heal, note:''},
+                {key:'property-3', action:{...spark, formula:'10d8'}, note:''}];
+            return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({entries})}]}]});
+        };
+        assert.equal((await call({...catalog, account:'player', body})).status,403);
+        assert.equal((await postItem({...body, source:{...source,type:'loot'}})).status,400);
+        assert.equal((await postItem(body)).status,202);
+        await coordinator.alarm();
+        const job = (await (await call({...catalog,path:'/'+body.requestId})).json()).job;
+        assert.equal(job.status,'ready',job.error);
+        assert.equal(job.draft.entries.at(-1).action,null);
+        assert.match(job.draft.entries.at(-1).note,/formula/);
+        const compiled = addCatalogActions({system:{}}, source, job.draft, ['property-0','property-1']);
+        const {system} = compiled;
+        const [flame, cure] = Object.values(system.activities);
+        assert.equal(flame.save.dc.formula,'14');
+        assert.deepEqual(flame.save.ability,['dex']);
+        assert.equal(flame.damage.onSave,'half');
+        assert.deepEqual(flame.effects,[{_id:compiled.effects[0]._id, onSave:false}]);
+        assert.deepEqual(compiled.effects[0].statuses,['poisoned']);
+        assert.deepEqual(cure.healing.types,['healing']);
+        assert.equal(cure.healing.custom.formula,'2d4+2');
+        assert.deepEqual([flame,cure].map(a=>a.consumption.targets[0].value),['1','2']);
+        assert.deepEqual(system.uses,{max:'4',recovery:[{period:'dawn',type:'recoverAll'}]});
+        const onlyCure = addCatalogActions({system:{}},source,job.draft,['property-1']);
+        assert.deepEqual(Object.values(onlyCure.system.activities).map(a=>a.name),['Cura']);
+        const conflicting = structuredClone(job.draft);
+        conflicting.entries.find(row=>row.key==='property-1').action.recovery = 'lr';
+        assert.throws(()=>addCatalogActions({system:{}},source,conflicting,['property-0','property-1']),/Nessuna nuova azione/);
+        assert.throws(()=>addCatalogActions(compiled,source,job.draft,['property-0','property-1']),/Nessuna nuova azione/);
+        assert.equal((await postItem(body)).status,200);
+        await coordinator.alarm();
+        assert.equal(calls,1);
+    }
+    {
+        const source = catalogMechanicsSource({name:'Amuleto', summary:'', properties:[{name:ward.name, description:ward.text, charges:''}]}, 'equipment', {});
+        const proposal = action => ({entries:[{key:'property-0', action}]});
+        const apply = (document, action) => addCatalogActions(document, source, proposal(action), ['property-0']);
+        const preview = (effect, overrides = {}) => catalogMechanicsProposal(source,
+            proposal({...ward.action, effects:[effect], ...overrides})).entries[0];
+        const [buff] = ward.action.effects;
+        const manual = {_id:'ManualEffect0001', name:'Incanto del DM', transfer:true};
+        const original = apply({system:{}, effects:[manual]}, {...ward.action, effects:undefined});
+        const extended = apply(original, ward.action);
+        const [activity] = Object.values(extended.system.activities);
+        assert.deepEqual(Object.keys(extended.system.activities), Object.keys(original.system.activities));
+        assert.ok(!Object.values(original.system.activities)[0].effects);
+        assert.equal(extended.effects.length,2);
+        assert.deepEqual(extended.effects[0],manual);
+        assert.equal(activity.effects[0]._id,extended.effects[1]._id);
+        assert.throws(()=>apply(extended,ward.action), /Nessuna nuova/);
+        const custom = preview({...buff, name:'Marchio', changes:[], duration:{unit:'manual',value:0}});
+        assert.equal(custom.action.effects[0].name, 'Marchio');
+        for (const [effect, overrides] of [
+            [{...buff, duration:{unit:'hours',value:4}}], [buff, {target:''}], [buff, {target:'enemy'}], [{...buff,timing:'failedSave'}],
+            [{...buff, changes:[{kind:'macro', value:'invoke'}]}], [{...buff, changes:[{kind:'armorClass', value:9}]}],
+            [{...buff, changes:[{kind:'advantage', roll:'save', ability:'all'}]}],
+            [{...poison, timing:'use', duration:buff.duration}]
+        ]) {
+            const row = preview(effect, overrides);
+            assert.equal(row.action.kind, 'utility');
+            assert.deepEqual(row.action.effects, []);
+            assert.ok(row.note);
+        }
+        const hexSource = catalogMechanicsSource({name:'Marchio', summary:'', properties:[{name:'Malocchio', charges:'',
+            description:'Quando lo attivi, un nemico subisce -1 alla CA e svantaggio alle prove di Forza per 3 round.'}]}, 'equipment', {});
+        const hex = {...ward.action, target:'enemy', rangeUnit:'', activation:'', effects:[{...buff, name:'Malocchio',
+            duration:{unit:'rounds', value:3}, changes:[{kind:'armorClass', value:-1}, {kind:'disadvantage', roll:'check', ability:'str'}]}]};
+        const result = addCatalogActions({system:{}}, hexSource, proposal(hex), ['property-0']);
+        assert.deepEqual(result.effects[0].system.changes.map(c => [c.key, c.value]), [
+            ['system.attributes.ac.bonus', -1], ['flags.midi-qol.disadvantage.check.str', true]
+        ]);
+    }
+    {
+        const needle = await loadUnpreparedNeedle(), original = needle.foundry.document;
+        const source = catalogMechanicsSource({...needle, summary:''}, 'weapon', original.system);
+        const proposal = {entries:[{key:'property-0',action:{kind:'weaponBonus',bonus:2}}, {key:'property-1',action:spark}]};
+        const selected = ['property-0','property-1'];
+        const {entries} = catalogMechanicsProposal(source, proposal);
+        assert.deepEqual(entries[0].weaponRules.map(r=>r.kind), ['profile','bonus','focus']);
+        assert.equal(entries[0].action,null);
+        assert.deepEqual(entries[1].weaponRules,[{kind:'hit',type:'genie',formula:'1d6'}]);
+        assert.equal(entries[1].action,null);
+        assert.match(entries[2].note,/miglioramento/);
+        const built = addCatalogActions(original,source,proposal,selected);
+        assert.equal(built.system.type.baseItem,'shortsword');
+        assert.deepEqual(built.effects, original.effects);
+        assert.equal(Object.keys(built.system.activities).length,2);
+        assert.throws(()=>addCatalogActions(built,source,proposal,selected),/Nessuna nuova/);
+        const [id] = Object.keys(original.system.activities);
+        const manual = structuredClone(original);
+        manual.system.magicalBonus = '3';
+        manual.system.damage.base = {number:1,denomination:8,types:['cold']};
+        const preserved = addCatalogActions(manual,source,proposal,selected);
+        assert.deepEqual(preserved.system.damage.base,manual.system.damage.base);
+        assert.equal(preserved.system.magicalBonus,'3');
+        manual.system.activities[id].damage.includeBase = false;
+        assert.throws(()=>addCatalogActions(manual,source,proposal,['property-1']),/Nessuna nuova/);
+        const onlyFocus = {...source,entries:[{...source.entries[0],text:'Ottieni +2 ai tiri per colpire e ai danni degli incantesimi lanciati con il focus.'}]};
+        assert.equal(catalogMechanicsProposal(onlyFocus,{entries:[proposal.entries[0]]}).entries[0].action,null);
+        for (const text of ['Solo se il bersaglio è un gigante, quando colpisci infliggi 1d6 danni geniali extra.',
+            'Quando colpisci infliggi 1d6 danni geniali extra una volta per turno.']) {
+            const limited = {...source,entries:[{...source.entries[1],text}]};
+            assert.equal(catalogMechanicsProposal(limited,{entries:[]}).entries[0].weaponRules,undefined);
+        }
+    }
     const dossier = options => call({dossierActor:'actor01',...options});
     const chapter = {requestId:randomUUID(),mode:'chapter',audience:'public',source:{title:'Custode',text:'Una guardia. %%furtivamente%%'},
         notes:'Protegge il ponte. Segreto DM: ha aperto il cancello.',ideas:true,
@@ -545,8 +708,194 @@ try {
     assert.doesNotMatch(calls[beforeMixed].input,/impostore/);
     assert.equal(mixedDraft.chapters[0].visual,'Il porto');
     assert.equal(mixedDraft.chapters[1].visual,'');
-    console.log('Dossier: private and public prompts, inline secrets, preview, retry and avatar illustration passed.');
+    await verifyDossierOrganization(dossier);
+    await verifyDossierRevision(dossier);
+    console.log('Dossier: editorial revision, complete context, chapter merges and splits, visibility, protected text, organization, retries and illustrations passed.');
     console.log('Whole item revision: all fields, duplicate names, empty descriptions, private context, validation and idempotent recovery passed.');
     console.log('Catalog items: DM-only text, illustration, reference uploads, scoped preview and retries passed.');
     console.log('Skill node and whole-tree generation: access, scoped drafts, complete context, grade variables, private previews, stop and idempotent retries passed.');
 } finally { globalThis.fetch = originalFetch; }
+
+async function verifyDossierOrganization(dossier) {
+    const blocks = [
+        {text:'Sorveglia il ponte.\r\n\r\nNacque al porto.'},
+        {text:'Crebbe al porto.'},
+        {text:'Il capitano ha ordinato la fuga.', type:'secret_dossier', audience:'dm'},
+        {text:'Porta un sigillo %%nascosto%%.'},
+        {text:'', type:'banner_box', illustrated:true, caption:'Veduta del porto'},
+        ...Array.from({length:6}, (_, i) => ({text:'Racconto '.repeat(140) + 'fine del capitolo ' + i}))
+    ].map((block, i) => ({title:'Capitolo ' + i, type:'lore', audience:'public', ...block}));
+    const order = [1, 0, ...blocks.slice(2).map((_, i) => i + 2)];
+    const plan = {overview:'Le origini al porto precedono il servizio al ponte.', order,
+        contents:[{index:0, passages:[0]}, {index:1, passages:[1, 2]}]};
+    const organization = {mode:'organize', dossier:{blocks, quote:'Sempre al ponte.'}, requestId:randomUUID()};
+    let organizationCalls = 0;
+    let responsePlan = plan;
+    globalThis.fetch = async (url, init) => {
+        organizationCalls++;
+        const request = JSON.parse(init.body);
+        assert.equal(request.text.format.name, 'dossier_organization');
+        const input = JSON.parse(request.input);
+        assert.equal(input.chapters.length, 11);
+        assert.equal(input.chapters.at(-1).passages[0].text, blocks.at(-1).text);
+        assert.equal(input.profile.quote, organization.dossier.quote);
+        assert.equal(input.chapters[2].passages[0].text, blocks[2].text);
+        assert.equal(input.chapters[4].caption, 'Veduta del porto');
+        assert.doesNotMatch(request.input, /nascosto/);
+        return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(responsePlan)}]}]});
+    };
+    assert.equal((await dossier({body:organization, account:'outsider'})).status,403);
+    assert.equal((await dossier({body:organization})).status,202);
+    await coordinator.alarm();
+    const organized = (await (await dossier({path:'/'+organization.requestId})).json()).job;
+    assert.equal(organized.status,'ready',organized.error);
+    assert.deepEqual(organized.draft.organization,plan);
+    assert.equal((await dossier({path:'/'+organization.requestId,account:'player'})).status,404);
+    assert.equal((await dossier({body:organization})).status,200);
+    assert.equal(organizationCalls,1);
+    const result = organizeDossierBlocks(blocks,plan);
+    assert.equal(result[0].text,'Nacque al porto.\n\nCrebbe al porto.');
+    assert.equal(result[1].text,'Sorveglia il ponte.');
+    assert.deepEqual(result.slice(2),blocks.slice(2));
+    const organizeWith = contents => organizeDossierBlocks(blocks,{...plan,contents});
+    assert.throws(() => organizeWith([{index:0,passages:[0]}]), /omesso/);
+    assert.throws(() => organizeWith([{index:0,passages:[0,1,2]}]), /ripetuto/);
+    assert.throws(() => organizeWith([{index:0,passages:[0,1,3]}]), /visibilità/);
+    assert.throws(() => organizeWith([{index:0,passages:[0,1,4]},{index:3,passages:[]}]), /riservate/);
+    assert.throws(() => organizeDossierBlocks(blocks,{...plan,order:order.slice(1)}), /ogni capitolo/);
+    assert.deepEqual(organizeWith([]).map(b=>b.text),order.map(i=>blocks[i].text));
+    const marked = [{audience:'public',text:'Cresce al porto.\n\nIl codice %%prima\n\nseconda%%.'},
+        {audience:'public',text:'Parte da casa.'}];
+    const regrouped = organizeDossierBlocks(marked,{overview:'Infanzia e partenza.',order:[0,1],
+        contents:[{index:0,passages:[1]},{index:1,passages:[0,2]}]});
+    assert.equal(regrouped[0].text,'Il codice %%prima\n\nseconda%%.');
+    assert.equal(regrouped[1].text,'Cresce al porto.\n\nParte da casa.');
+    responsePlan = {...plan,order:[0,0]};
+    const invalid = {...organization,requestId:randomUUID()};
+    assert.equal((await dossier({body:invalid})).status,202);
+    await coordinator.alarm();
+    const rejected = (await (await dossier({path:'/'+invalid.requestId})).json()).job;
+    assert.equal(rejected.draft,null);
+    assert.equal(rejected.errorDetail.code,'validation');
+}
+
+async function verifyDossierRevision(dossier) {
+    const port = '[[Porto|molo]]';
+    const blocks = [
+        {text:'Marta arrivò al ' + port + '.'},
+        {type:'secret_dossier', audience:'dm', text:'Il capitano ordinò il rogo.'},
+        {text:'Marta arrivò al ' + port + ' e Ada la accolse.'},
+        {type:'image_box', illustrated:true, caption:'Il sigillo', text:'Portava un sigillo %%di corallo%%. In seguito lo affidò ad Ada.'},
+        {text:'Lo videro uscire. Segreto DM: scappò dal tetto.'},
+        ...Array.from({length:6}, (_, i) => ({text:'Cronache del porto. '.repeat(65) + 'Ultima riga ' + i}))
+    ].map((block, i) => ({id:'capitolo-' + i, title:'Capitolo ' + i, type:'lore', audience:'public', ...block}));
+    const profileKey = 'campaign:' + campaign + ':managed-actor-profile:world-a:actor01';
+    const publicText = 'Al ' + port + ', Ada accolse Marta al suo arrivo.';
+    const base = {mode:'revise', dossier:{blocks, quote:'Sempre al porto.', role:'Guardiana %%nome celato%%'},
+        notes:'Uniforma la voce. %%Indicazione celata%%', secretNotes:'Conserva il movente incerto.'};
+    const inputs = [];
+    function plan(input) {
+        if (input.audience === 'dm') return {summary:'Precisa il ruolo del capitano.',groups:[
+            {sources:[1],chapters:[{title:'Il rogo',text:'Fu il capitano a dare l’ordine di appiccare il rogo.'}]}
+        ]};
+        const marked = input.chapters.find(ch => ch.index === 3).text.match(/⟦RISERVATO-[^⟧]+⟧/)[0];
+        return {summary:'Unisce i due racconti dell’arrivo di Marta.',groups:[
+            {sources:[0,2],chapters:[{title:'L’arrivo di Marta', text:publicText}]},
+            {sources:[3],chapters:[{title:'Il sigillo',text:'Marta portava con sé un sigillo ' + marked + '.'},
+                {title:'La consegna',text:'Più tardi lo affidò ad Ada.'}]},
+            ...input.chapters.filter(ch => ch.index >= 4).map(ch => ({sources:[ch.index], chapters:[{title:null,text:null}]}))
+        ]};
+    }
+    let responsePlan = plan;
+    globalThis.fetch = async (url, init) => {
+        const request = JSON.parse(init.body);
+        assert.equal(request.text.format.name,'dossier_revision');
+        assert.equal(request.store,false);
+        const input = JSON.parse(request.input);
+        inputs.push(input);
+        return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(responsePlan(input))}]}]});
+    };
+    async function run(body = base, account = 'dm', requestId = randomUUID()) {
+        const created = await dossier({body:{...body,requestId},account});
+        assert.equal(created.status,202,await created.text());
+        await coordinator.alarm();
+        return (await (await dossier({path:'/'+requestId,account})).json()).job;
+    }
+    assert.equal((await dossier({body:{...base,requestId:randomUUID()},account:'outsider'})).status,403);
+    const id = randomUUID();
+    const ready = await run(base,'dm',id);
+    assert.equal(ready.status,'ready',ready.error);
+    assert.equal((await dossier({body:{...base,requestId:id}})).status,200);
+    assert.equal((await dossier({path:'/'+id,account:'player'})).status,404);
+    assert.deepEqual(inputs.map(i => i.audience),['public','dm']);
+    const [pub,dm] = inputs;
+    assert.equal(pub.chapters.length,10);
+    assert.deepEqual(pub.publicContext,[]);
+    assert.equal(pub.chapters.at(-1).text,blocks.at(-1).text);
+    assert.doesNotMatch(JSON.stringify(pub),/capitano|corallo|tetto|celat[oa]|movente/);
+    assert.equal(pub.chapters.find(ch => ch.index === 3).keep,true);
+    assert.deepEqual(dm.chapters.map(ch => ch.index),[1]);
+    assert.equal(dm.publicContext[0].text,publicText);
+    assert.doesNotMatch(JSON.stringify(dm.publicContext),/corallo|tetto/);
+    assert.match(dm.notes,/Indicazione celata/);
+    assert.match(dm.notes,/movente/);
+    const {groups,summaries} = ready.draft.revision;
+    assert.deepEqual(summaries.map(row => row.audience),['public','dm']);
+    assert.deepEqual(groups.slice(0,3).map(group => group.sources),[[0,2],[1],[3]]);
+    assert.equal(groups[0].chapters[0].text,publicText);
+    assert.match(groups[1].chapters[0].text,/capitano/);
+    assert.match(groups[2].chapters[0].text,/%%di corallo%%/);
+    assert.equal(groups[2].chapters[1].title,'La consegna');
+    assert.equal(groups[3].chapters[0].text,blocks[4].text);
+    assert.equal(groups.at(-1).chapters[0].text,blocks.at(-1).text);
+    const profileRecord = {visibility:{state:'public'},blocks:blocks.map(b => ({id:b.id,visibility:{state:b.audience}}))};
+    actorRecords.set(profileKey, JSON.stringify(profileRecord));
+    const ownerBase = {...base,notes:'Uniforma la voce.',secretNotes:''};
+    const ownerDraft = await run(ownerBase,'player');
+    assert.deepEqual(ownerDraft.draft,ready.draft);
+    responsePlan = input => {
+        const result = plan(input);
+        if (input.audience === 'dm') {
+            assert.equal(input.allowSplit,false);
+            result.groups[0].chapters.push({title:'Secondo capitolo',text:'Ancora una volta.'});
+        } else assert.equal(input.allowSplit,true);
+        return result;
+    };
+    const invalidSplit = await run(ownerBase,'player');
+    assert.equal(invalidSplit.errorDetail.code,'validation');
+    assert.equal(invalidSplit.draft,null);
+    const changedAudience = structuredClone(ownerBase);
+    changedAudience.dossier.blocks[1].audience = 'public';
+    assert.equal((await dossier({body:{...changedAudience,requestId:randomUUID()},account:'player'})).status,400);
+    actorRecords.delete(profileKey);
+
+    for (const [audience, mutate] of [
+        ['public', result => result.groups.pop()],
+        ['public', result => result.groups[0].chapters[0].text = 'È al molo con Ada.'],
+        ['public', result => result.groups[1].chapters[0].text = 'Un sigillo.'],
+        ['public', result => result.groups[0].sources.push(3)],
+        ['dm', result => result.groups[0].sources.push(0)]
+    ]) {
+        responsePlan = input => {
+            const result = plan(input);
+            if (input.audience === audience) mutate(result);
+            return result;
+        };
+        const failed = await run();
+        assert.equal(failed.errorDetail.code,'validation');
+        assert.equal(failed.draft,null);
+    }
+
+    responsePlan = input => ({summary:'I capitoli hanno già un ordine chiaro.', groups:input.chapters.map(ch => ({
+        sources:[ch.index], chapters:[{title:null,text:null}]
+    }))});
+    for (const audience of ['dm','public']) {
+        const scoped = blocks.filter(b=>b.audience===audience);
+        const before = inputs.length;
+        const single = await run({mode:'revise',dossier:{blocks:scoped},notes:'Mantieni la voce narrante.'});
+        assert.equal(single.status,'ready',single.error);
+        assert.equal(inputs.length,before+1);
+        assert.equal(inputs.at(-1).audience,audience);
+        assert.deepEqual(single.draft.revision.groups.flatMap(group=>group.chapters.map(ch=>ch.text)),scoped.map(b=>b.text));
+    }
+}

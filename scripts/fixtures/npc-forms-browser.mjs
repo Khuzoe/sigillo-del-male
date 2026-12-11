@@ -26,8 +26,30 @@ export async function verifyDossierForms(call, dm, writerOnly = false) {
         const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET,POST,OPTIONS" };
         if (request.method() === "OPTIONS") return request.respond({ status: 204, headers });
         if (writerOnly && url.pathname.endsWith("/human/dossier-ai")) {
-            const {source, notes, mode, requestId} = JSON.parse(request.postData());
+            const {source, notes, mode, requestId, dossier: draft} = JSON.parse(request.postData());
             if (mode === "illustration") return request.respond({status:200,contentType:"application/json",headers,body:JSON.stringify({job:{id:requestId,status:"ready",iconId:requestId}})});
+            if (mode === "revise") {
+                assert.deepEqual(draft.blocks.map(b=>b.title),['Infanzia al porto','Il ritorno','Al ponte']);
+                assert.match(draft.blocks[1].text,/prese il largo/);
+                assert.equal(draft.blocks[2].illustrated,true);
+                const groups = notes === 'Conserva i testi' ? draft.blocks.map((block,i)=>({sources:[i],chapters:[{title:block.title,text:block.text}]}))
+                    : [{sources:[0,1],chapters:[{title:'Dal porto al ponte',text:'Cresciuta al **porto**, prese il largo. Anni dopo tornò al ponte.'}]},
+                        {sources:[2],chapters:[{title:'La custode',text:'Oggi veglia sul **ponte**.'},
+                            {title:'Il suo incarico',text:'A lei è affidata la custodia del passaggio.'}]}];
+                const revision = {summaries:[{audience:'public',text:'Infanzia e ritorno formano un unico racconto.'}],groups};
+                return request.respond({status:200,contentType:'application/json',headers,body:JSON.stringify({job:{id:requestId,status:'ready',draft:{revision}}})});
+            }
+            if (mode === "organize") {
+                assert.equal(draft.blocks.length,3);
+                assert.equal(draft.blocks[0].illustrated,true);
+                assert.match(draft.blocks[1].text,/In seguito prese il largo/);
+                const organization = notes === 'Mantieni l’ordine'
+                    ? {overview:"I capitoli seguono già la cronologia.",order:[0,1,2],contents:[]}
+                    : {overview:"L’infanzia precede il ritorno al ponte.",order:[1,2,0],
+                        contents:[{index:1,passages:[1]},{index:2,passages:[2,3]}]};
+                return request.respond({status:200, contentType:"application/json", headers, body:JSON.stringify({job:{
+                    id:requestId, status:"ready", draft:{organization}}})});
+            }
             const chapters = [{audience:"public", original:Boolean(source), title:"Al ponte",text:"Custodisce il **ponte**.",visual:"",ideas:["Porta uno stemma."]},
                 {audience:"dm", original:false,title:"Il cancello",text:"Lo aprì lei.",visual:"",ideas:[]}];
             if (!source && notes.includes('porto')) chapters.splice(0,1,
@@ -126,8 +148,85 @@ export async function verifyDossierForms(call, dm, writerOnly = false) {
             assert.equal(dossierUploads,1);
             assert.match(revised[0].image,/ponte.webp$/);
             assert.match(revised[0].text,/Custodisce il \*\*ponte\*\*/);
+            await page.waitForFunction(()=>!document.querySelector('[data-managed-actor-root]').inert);
+            await page.$$eval('[data-managed-profile-block-field="text"]', nodes => {
+                nodes[1].value += '\n\nIn seguito prese il largo.';
+                nodes[1].dispatchEvent(new Event('input',{bubbles:true}));
+            });
+            await page.$eval('[data-dossier-ai]', button=>button.click());
+            await page.select('[data-target]', ':dossier');
+            await page.type('[data-notes]', 'Mantieni l’ordine');
+            await page.click('[data-write]');
+            await page.waitForSelector('.dossier-order li');
+            assert.equal(await page.$eval('[data-apply]',button=>button.hidden),true);
+            await page.$eval('[data-notes]',node=>{node.value='Ordina per cronologia.';});
+            await page.click('[data-write]');
+            await page.waitForSelector('.dossier-order details');
+            assert.deepEqual(await page.$$eval('.dossier-order li > strong', nodes=>nodes.map(node=>node.textContent)),
+                ['Infanzia al porto','Il ritorno','Al ponte']);
+            assert.equal(await page.$$eval('.dossier-order details', nodes=>nodes.length),2);
+            assert.equal(await page.$eval('[data-dossier-writer]', node=>node.scrollWidth<=node.clientWidth),true);
+            const title = await page.$eval('[data-managed-profile-block-field="title"]',node=>{
+                const old = node.value; node.value += ' modificato'; return old;
+            });
+            await page.click('[data-apply]');
+            assert.match(await page.$eval('[data-dossier-writer] [role="status"]', node=>node.textContent),/capitoli sono cambiati/);
+            await page.$eval('[data-managed-profile-block-field="title"]',(node,value)=>{node.value=value;},title);
+            await page.click('[data-apply]');
+            await page.waitForFunction(()=>!document.querySelector('[data-dossier-writer]'));
+            assert.deepEqual((await call("/api/managed-actors/world/human/profile")).data.blocks, revised);
+            const savedOrder = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/human/profile"));
+            await page.$eval('[data-managed-save]',node=>node.click());
+            assert.equal((await savedOrder).status(),200);
+            const organized = (await call("/api/managed-actors/world/human/profile")).data.blocks;
+            assert.deepEqual(organized.map(block=>block.id),[revised[1].id,revised[2].id,revised[0].id]);
+            assert.deepEqual(organized[2], revised[0]);
+            assert.match(organized[1].text,/In seguito prese il largo\.\n\n.*tornata al ponte/);
+            assert.equal(dossierUploads,1);
+            await page.waitForFunction(()=>!document.querySelector('[data-managed-actor-root]').inert);
+            async function openRevision() {
+                await page.$eval('[data-dossier-ai]', button=>button.click());
+                await page.select('[data-target]', ':revision');
+                assert.equal(await page.$eval('[data-audience]',node=>node.closest('label').hidden),true);
+                assert.equal(await page.$eval('[data-secret]',node=>node.hidden),true);
+            }
+            await openRevision();
+            await page.type('[data-notes]', 'Conserva i testi');
+            await page.click('[data-write]');
+            await page.waitForSelector('.dossier-revision li');
+            assert.equal(await page.$eval('[data-apply]',button=>button.hidden),true);
+            await page.$eval('[data-notes]',node=>{node.value='Unisci le ripetizioni.';});
+            await page.click('[data-write]');
+            await page.waitForSelector('[data-apply]:not([hidden])');
+            assert.equal(await page.$eval('.dossier-revision li > small',n=>n.textContent),'Tutti i lettori · Accorpa 2 capitoli');
+            assert.equal(await page.$eval('.dossier-revision li:last-child > small',n=>n.textContent),'Tutti i lettori · Divide in 2 capitoli');
+            assert.equal(await page.$eval('.dossier-revision li > div strong',n=>n.textContent),'porto');
+            await page.click('.dossier-revision details summary');
+            assert.deepEqual(await page.$$eval('.dossier-revision details[open] h3',nodes=>nodes.map(n=>n.textContent.trim())),['Infanzia al porto','Il ritorno']);
+            assert.equal(await page.$eval('[data-dossier-writer]',node=>node.scrollWidth<=node.clientWidth),true);
+            await page.click('[data-close]');
+            await page.waitForFunction(()=>!document.querySelector('[data-dossier-writer]'));
+            assert.deepEqual(await page.$$eval('[data-managed-profile-block-field="title"]',nodes=>nodes.map(n=>n.value)),organized.map(b=>b.title));
+            await openRevision();
+            await page.click('[data-write]');
+            await page.waitForSelector('[data-apply]:not([hidden])');
+            await page.click('[data-apply]');
+            await page.waitForFunction(()=>!document.querySelector('[data-dossier-writer]'));
+            assert.deepEqual(await page.$$eval('[data-managed-profile-block-field="title"]',nodes=>nodes.map(n=>n.value)),['Dal porto al ponte','La custode','Il suo incarico']);
+            assert.deepEqual((await call("/api/managed-actors/world/human/profile")).data.blocks,organized);
+            const savedRevision = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/human/profile"));
+            await page.$eval('[data-managed-save]',node=>node.click());
+            assert.equal((await savedRevision).status(),200);
+            const edited = (await call("/api/managed-actors/world/human/profile")).data.blocks;
+            assert.equal(edited[0].id,organized[0].id);
+            assert.match(edited[0].text,/Cresciuta al \*\*porto\*\*/);
+            assert.deepEqual(edited[1],{...organized[2],title:'La custode',text:'Oggi veglia sul **ponte**.'});
+            assert.ok(organized.every(original=>original.id!==edited[2].id));
+            assert.equal(edited[2].visibility,'public');
+            assert.equal(edited[2].text,'A lei è affidata la custodia del passaggio.');
+            assert.equal(dossierUploads,1);
             assert.deepEqual(errors,[]);
-            console.log('Dossier AI: menu, editor, confronto, selezione, impaginazione mobile e salvataggio esplicito verificati.');
+            console.log('Dossier AI: revisione editoriale globale, fusione e divisione, confronto mobile, conflitti, immagini e salvataggio esplicito verificati.');
             return;
         }
         await verifyRosterToken("human-token.webp");

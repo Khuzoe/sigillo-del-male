@@ -40,7 +40,10 @@ function saveSessionDraft(key, value) {
 export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId, token, examples, target, character, isSharedTree, catalogItem = false, review = null, addNode, onApply = addNode}) {
     if (document.querySelector('dialog[data-skill-node-ai]')) return;
     const refining = Boolean(review) || target?.mode === 'refine';
-    const iconOnly = target?.mode === 'icon';
+    const mechanics = review?.mechanics;
+    const effectIcon = catalogItem && target?.mode === 'effect-icon';
+    const iconOnly = target?.mode === 'icon' || effectIcon;
+    const itemArt = catalogItem && !effectIcon;
     const scope = [catalogItem ? 'catalog-item-generator' : 'skill-node-generator', campaignId, accountId, treeKey,
         ...skillNodePreviewScope(target, !refining && isSharedTree ? character : null)];
     const key = JSON.stringify(scope);
@@ -56,6 +59,9 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
     }
     if (target && draft.source !== target.source) {
         draft = {source:target.source, ...(iconOnly && restoreIcons && draft.imageId ? {imageId:draft.imageId} : {})};
+    }
+    if (mechanics?.initial && !draft.hasProposal && !draft.pending) {
+        Object.assign(draft, mechanics.initial, {hasProposal:true, localMechanics:true});
     }
     if (treeReference && (treeReference.conceptId || draft.conceptId)) {
         draft.conceptId = treeReference.conceptId;
@@ -77,9 +83,9 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
     dialog.className = 'player-skill-choice-dialog skill-node-ai';
     dialog.dataset.skillNodeAi = '';
     dialog.setAttribute('aria-labelledby', 'skill-node-ai-title');
-    const noun = catalogItem ? 'immagine' : 'icona';
+    const noun = itemArt ? 'immagine' : 'icona';
     const imageAction = existing => (existing ? 'Rigenera ' : 'Genera ') + noun;
-    const acceptImage = catalogItem ? 'Usa questa immagine' : 'Usa questa icona';
+    const acceptImage = itemArt ? 'Usa questa immagine' : 'Usa questa icona';
     const title = review ? 'Rivedi intero oggetto con AI' : refining ? (catalogItem ? 'Migliora testo con AI' : 'Migliora testo') : iconOnly ? imageAction(target.icon) : 'Genera nodo';
     if (catalogItem) dialog.className = 'catalog-item-ai';
     const reference = skillNodeAvatarReference(character);
@@ -88,7 +94,7 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
         : catalogItem ? '' : '<small>Avatar del personaggio non disponibile.</small>';
     const directions = `${avatarControl}<label>Indicazioni per l'${noun} (facoltative)<textarea data-field="direction" rows="2" maxlength="1500" placeholder="Un simbolo, un colore o un effetto visivo"></textarea></label>`;
     const conceptControl = `<fieldset class="skill-node-ai__concept">
-        <legend>${catalogItem && target.icon ? 'Riferimento aggiuntivo (facoltativo)' : 'Riferimento visivo facoltativo'}</legend>
+        <legend>${itemArt && target.icon ? 'Riferimento aggiuntivo (facoltativo)' : 'Riferimento visivo facoltativo'}</legend>
         <label>Nome del riferimento<input data-field="conceptName" maxlength="180" placeholder="Ad esempio, Emblema del corvo"></label>
         <div class="skill-node-ai__file">
             <button type="button" class="player-skill-action-button" data-concept-pick>Allega immagine</button>
@@ -104,7 +110,10 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
         <div data-questions hidden><strong>Da chiarire</strong><ul></ul></div>`;
     const rewriteButton = `<button type="button" class="player-skill-action-button" data-rewrite>${refining ? 'Proponi revisione' : 'Riscrivi in stile D&amp;D 5e'}</button>`;
     let content;
-    if (review) {
+    if (mechanics) {
+        content = `<p data-review-setup>Cerca azioni, condizioni ed effetti personalizzati nelle regole visibili dell’oggetto. Verifica bersagli, durata e modificatori prima di aggiungerli alla scheda Foundry.</p>
+            ${rewriteButton}<div data-proposal data-review-fields hidden></div>`;
+    } else if (review) {
         const descriptionCount = review.fields.filter(entry => ['summary', 'unidentifiedDescription'].includes(entry.key) && !entry.original.trim()).length;
         const scopeText = review.field ? '' : `<p class="catalog-review-scope">Entrambe le descrizioni, le note e ${review.source.properties.length === 1 ? 'una proprietà' : review.source.properties.length + ' proprietà'}.</p>`;
         content = `<section data-review-setup>${scopeText}
@@ -123,10 +132,10 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
             <div data-proposal hidden>${proposal}</div></div>
             <label>Indicazioni per la revisione (facoltative)<textarea data-field="notes" rows="2" maxlength="6000" autofocus placeholder="Ad esempio, chiarisci quando si attiva la reazione."></textarea></label>${rewriteButton}`;
     } else if (iconOnly) {
-        content = `<div class="skill-node-ai__preview"><div><strong>${catalogItem ? 'Immagine di partenza' : 'Icona attuale'}</strong>
-            ${target.icon ? '<img data-original-icon alt="Immagine attuale">' : '<span>Assente</span>'}</div>
-            <div><strong>${catalogItem ? 'Illustrazione proposta' : 'Icona proposta'}</strong><span data-image-empty>${catalogItem ? 'Oggetto su fondo bianco con una macchia ad acquerello.' : 'In attesa della generazione'}</span>${image}<small data-preview-note role="status" hidden></small></div></div>
-            ${directions}${catalogItem && target.icon
+        content = `<div class="skill-node-ai__preview"><div><strong>${itemArt ? 'Immagine di partenza' : 'Icona attuale'}</strong>
+            ${target.icon ? '<img data-original-icon alt="Immagine attuale">' : effectIcon ? '<span>Icona di Foundry</span>' : '<span>Assente</span>'}</div>
+            <div><strong>${itemArt ? 'Illustrazione proposta' : 'Icona proposta'}</strong><span data-image-empty>${itemArt ? 'Oggetto su fondo bianco con una macchia ad acquerello.' : effectIcon ? 'WebP quadrata · 1024 × 1024' : 'In attesa della generazione'}</span>${image}<small data-preview-note role="status" hidden></small></div></div>
+            ${directions}${itemArt && target.icon
                 ? `<details class="catalog-review-options" ${draft.conceptId ? 'open' : ''}><summary>Aggiungi un riferimento visivo</summary>${conceptControl}</details>`
                 : conceptControl}${iconButton}`;
     } else {
@@ -154,7 +163,7 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
         const card = el('.player-skill-choice-dialog-card');
         const header = card.querySelector('header'), footer = card.querySelector('footer');
         const heading = header.querySelector('h3');
-        if (review) heading.textContent = review.field ? review.fields[0].label : 'Revisione dell’oggetto';
+        if (review) heading.textContent = mechanics ? 'Azioni Foundry' : review.field ? review.fields[0].label : 'Revisione dell’oggetto';
         const close = el('[data-close]');
         close.textContent = '×';
         close.setAttribute('aria-label', 'Chiudi');
@@ -178,7 +187,7 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
     if (iconOnly && target.icon) el('[data-original-icon]').src = target.icon;
     const controller = new AbortController();
     const readVisual = review?.needsImage ? catalogReviewImage(el('[data-review-image]'), target.icon, controller.signal)
-        : catalogItem && iconOnly && target.icon ? () => readCatalogImage(target.icon, controller.signal) : null;
+        : itemArt && iconOnly && target.icon ? () => readCatalogImage(target.icon, controller.signal) : null;
     let busy = false, adding = false, stopping = false, inFlight, timer, imageBlob = null, imageUrl = '';
     let historyVersion = 0, lastIcon = null, lastIconUrl = '';
     let uploadingConcept = false, conceptUrl = '', attachedConceptBlob = null;
@@ -269,15 +278,19 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
             el('[data-concept-remove]').disabled = working;
         }
         if (avatarInput) avatarInput.disabled = working;
-        const hasText = review ? Boolean(draft.edits && (draft.propertyMode !== 'add' || draft.appendOnly))
+        const hasText = mechanics ? Boolean(draft.selected?.length) : review ? Boolean(draft.edits && (draft.propertyMode !== 'add' || draft.appendOnly))
             : Boolean(draft.description?.trim() && (refining || draft.name?.trim()));
         if (catalogItem) {
             const ready = iconOnly ? Boolean(imageBlob) : Boolean(draft.hasProposal);
             const action = el('[data-rewrite], [data-icon]');
             el('[data-add]').hidden = !ready;
             action.classList.toggle('is-primary', !ready);
-            if (refining) action.textContent = ready ? 'Nuova proposta' : draft.propertyMode === 'add' ? 'Proponi proprietà' : review?.field && !review.fields[0].original.trim() ? 'Genera descrizione' : 'Proponi revisione';
-            if (review) {
+            if (refining) action.textContent = ready ? 'Nuova proposta' : mechanics ? 'Cerca azioni' : draft.propertyMode === 'add' ? 'Proponi proprietà' : review?.field && !review.fields[0].original.trim() ? 'Genera descrizione' : 'Proponi revisione';
+            if (mechanics) {
+                if (draft.localMechanics) action.textContent = 'Cerca altre azioni con AI';
+                el('[data-review-setup]').hidden = ready;
+                el('[data-review-fields]').inert = working;
+            } else if (review) {
                 const onlyNew = draft.propertyMode === 'add';
                 for (const node of dialog.querySelectorAll('[data-review-image], .catalog-review-options, .catalog-review-scope')) node.hidden = onlyNew;
                 const picker = el('[data-review-image] button');
@@ -341,7 +354,9 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
         }
     }
     function displayReview() {
-        showCatalogEdits(el('[data-review-fields]'), review.fields, draft, persist);
+        const container = el('[data-review-fields]');
+        if (mechanics) mechanics.display(container, draft, () => { persist(); controls(); });
+        else showCatalogEdits(container, review.fields, draft, persist);
     }
     function questions() {
         const container = el('[data-questions]');
@@ -429,7 +444,7 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
     async function readUpdate(body) {
         const pending = draft.pending;
         busy = true; controls();
-        status(pending.mode === 'icon' ? 'Generazione in corso…' : 'Revisione del testo in corso…');
+        status(mechanics ? 'Lettura delle regole in corso…' : pending.mode === 'icon' ? 'Generazione in corso…' : 'Revisione del testo in corso…');
         try {
             const {job} = await (await request(body ? '' : '/' + pending.id, body)).json();
             if (controller.signal.aborted) return;
@@ -444,10 +459,11 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
             if (pending.mode !== 'icon') {
                 if (review) {
                     delete draft.pending;
-                    const proposal = catalogProposal(review.fields, job.draft, review.canAdd);
+                    const proposal = mechanics ? mechanics.present(job.draft) : catalogProposal(review.fields, job.draft, review.canAdd);
                     if (pending.propertyMode === 'add' && !proposal.appendOnly) throw new Error('Il generatore non ha restituito una proposta di sole nuove proprietà.');
                     Object.assign(draft, proposal);
-                    if (proposal.additions.length) draft.activeField = 'new-0';
+                    if (mechanics) delete draft.localMechanics;
+                    if (proposal.additions?.length) draft.activeField = 'new-0';
                     draft.adjusting = false;
                     displayReview();
                     draft.hasProposal = true;
@@ -457,7 +473,7 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
                     for (const field of dialog.querySelectorAll('[data-field="name"], [data-field="flavor"], [data-field="description"]')) field.value = draft[field.dataset.field];
                 }
                 if (catalogItem && !review) enhanceCatalogTextFields(dialog);
-                questions(); status(review && draft.additions?.length
+                questions(); status(mechanics && !draft.selected.length ? 'Nessuna nuova azione da aggiungere.' : review && draft.additions?.length
                     ? (draft.additions.length === 1 ? 'Una nuova proprietà da rivedere.' : draft.additions.length + ' nuove proprietà da rivedere.')
                     : 'Proposta pronta da rivedere.');
             } else {
@@ -508,15 +524,15 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
         const options = mode === 'icon' ? iconOptions() : null;
         draft.pending = {id: requestId, mode, propertyMode, ...(iconOnly ? {imageInputs: JSON.stringify(options)} : {})};
         persist();
-        const payload = review ? {source: review.source, field: review.field, propertyMode, concept, notes: draft.notes || '', appearance: draft.appearance || ''}
+        const payload = mechanics ? {source:review.source} : review ? {source: review.source, field: review.field, propertyMode, concept, notes: draft.notes || '', appearance: draft.appearance || ''}
             : mode === 'icon'
             ? {name: target?.name ?? draft.name, description: target?.description ?? draft.description, ...options,
                 ...(previewSlot ? {previewSlot:await previewSlot} : {}), ...(!target ? {flavor:draft.flavor || ''} : {}),
                 ...(concept ? {itemImage: concept} : {})}
             : {notes: draft.notes || '', examples, ...(refining ? {source: {name: target.name, description: target.description}} : {})};
-        update({requestId, mode, ...payload});
+        update({requestId, mode:effectIcon ? 'effect-icon' : mode, ...payload});
     }
-    el('[data-rewrite]')?.addEventListener('click', () => start(review ? 'item-review' : refining ? 'refine' : 'text'));
+    el('[data-rewrite]')?.addEventListener('click', () => start(mechanics ? 'item-mechanics' : review ? 'item-review' : refining ? 'refine' : 'text'));
     el('[data-icon]')?.addEventListener('click', () => start('icon'));
     el('[data-resume]').onclick = () => update();
     el('[data-stop]').onclick = async () => {
@@ -555,7 +571,7 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
         if (el('[data-add]').disabled) return;
         adding = true; controls(); status(catalogItem ? 'Aggiornamento della bozza…' : 'Aggiornamento della bozza dell’albero…');
         try {
-            await onApply(review ? catalogProposal(review.fields, draft, review.canAdd) : {title: draft.name?.trim(),
+            await onApply(mechanics ? draft : review ? catalogProposal(review.fields, draft, review.canAdd) : {title: draft.name?.trim(),
                 ...(!target ? {flavor: draft.flavor?.trim() || ''} : {}), description: draft.description?.trim(), image: imageBlob, imageId: draft.imageId});
             draft = {}; persist(); dialog.close();
         } catch (error) { status(error.message); adding = false; controls(); }

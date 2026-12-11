@@ -1,0 +1,298 @@
+{
+  "name": "Ago Braci-Vim",
+  "type": "weapon",
+  "img": "https://sigillo-api.khuzoe.workers.dev/media/campaigns/cripta-di-sangue/items/ago-braci-vim-vfdsf435fdsa.webp",
+  "system": {
+    "description": {
+      "value": "<div class=\"cripta-catalog-description\"><div class=\"cripta-catalog-properties\"><section class=\"cripta-catalog-property cripta-catalog-property--normal\"><h3><span>Pungente</span></h3><p>Questo ago magico funziona come una spada corta. Puoi usarlo come focus da incantatore per i tuoi incantesimi.</p><p>Ottieni un bonus di +2 ai tiri per colpire e ai tiri per i danni degli incantesimi che lanci usando l’ago come focus. Inoltre, ottieni un bonus di +2 ai tiri per colpire e ai danni degli attacchi in mischia effettuati con l’ago.</p><p>Quando lanci usando l’ago un incantesimo che crea, controlla o influenza il fuoco, la CD del tiro salvezza dell’incantesimo aumenta di 2.</p></section><section class=\"cripta-catalog-property cripta-catalog-property--normal\"><h3><span>Geniale</span></h3><p>Quando colpisci una creatura con l’ago, il bersaglio subisce 1d6 danni geniali extra. Se il bersaglio non possiede resistenza o immunità ai danni geniali, è considerato vulnerabile a questi danni.</p></section><section class=\"cripta-catalog-property cripta-catalog-property--genial\"><h3><span>Cucire il Rapporto</span></h3><p>Cucire un rapporto con l’ago può migliorarne le proprietà.</p></section></div></div>",
+      "chat": ""
+    },
+    "quantity": 1,
+    "rarity": "rare",
+    "identified": true,
+    "attunement": "required",
+    "attuned": false,
+    "unidentified": {
+      "description": ""
+    },
+    "activities": {
+      "5HViiGUDUNGyZyVI": {
+        "_id": "5HViiGUDUNGyZyVI",
+        "type": "attack",
+        "sort": 0,
+        "activation": {
+          "type": "action",
+          "value": null,
+          "override": false
+        },
+        "consumption": {
+          "scaling": {
+            "allowed": false
+          },
+          "spellSlot": true,
+          "targets": []
+        },
+        "description": {},
+        "duration": {
+          "units": "inst",
+          "concentration": false,
+          "override": false
+        },
+        "effects": [],
+        "range": {
+          "units": "self",
+          "override": false
+        },
+        "target": {
+          "template": {
+            "contiguous": false,
+            "units": "ft",
+            "stationary": false
+          },
+          "affects": {
+            "choice": false
+          },
+          "override": false,
+          "prompt": true
+        },
+        "uses": {
+          "spent": 0,
+          "recovery": []
+        },
+        "attack": {
+          "critical": {
+            "threshold": null
+          },
+          "flat": false,
+          "type": {}
+        },
+        "damage": {
+          "critical": {},
+          "includeBase": true,
+          "parts": [
+            {
+              "number": 1,
+              "denomination": 6,
+              "types": [
+                "genie"
+              ]
+            }
+          ]
+        },
+        "useConditionText": "",
+        "useConditionReason": "",
+        "effectConditionText": "",
+        "macroData": {
+          "name": "",
+          "command": ""
+        },
+        "ignoreTraits": {
+          "idi": false,
+          "idr": false,
+          "idv": false,
+          "ida": false,
+          "idm": false
+        },
+        "midiProperties": {
+          "ignoreTraits": [],
+          "triggeredActivityId": "none",
+          "triggeredActivityConditionText": "",
+          "triggeredActivityTargets": "targets",
+          "triggeredActivityRollAs": "self",
+          "confirmTargets": "default",
+          "autoTargetType": "any",
+          "autoTargetAction": "default",
+          "automationOnly": false,
+          "otherActivityCompatible": true,
+          "identifier": "",
+          "displayActivityName": false,
+          "rollMode": "default",
+          "chooseEffects": false,
+          "toggleEffect": false,
+          "ignoreFullCover": false,
+          "triggeredActivityConsume": true,
+          "triggeredActivityConfigure": true,
+          "autoConsume": false,
+          "forceConsumeDialog": "default",
+          "forceRollDialog": "default",
+          "forceDamageDialog": "default",
+          "otherActivityAsParentType": true,
+          "removeChatButtons": "default",
+          "magicEffect": false,
+          "magicDamage": false,
+          "noConcentrationCheck": false,
+          "skipConcentrationCheck": false,
+          "autoCEEffects": "default"
+        },
+        "isOverTimeFlag": false,
+        "overTimeProperties": {
+          "saveRemoves": true,
+          "preRemoveConditionText": "",
+          "postRemoveConditionText": "",
+          "rollAs": "target"
+        },
+        "otherActivityId": "",
+        "attackMode": "oneHanded",
+        "ammunition": "",
+        "otherActivityUuid": "",
+        "img": null,
+        "flags": {
+          "cripta-wiki-sync": {
+            "catalogHitDice": [
+              {
+                "index": 0,
+                "type": "genie",
+                "number": 1,
+                "denomination": 6
+              }
+            ]
+          }
+        },
+        "visibility": {
+          "level": {},
+          "requireAttunement": false,
+          "requireIdentification": false,
+          "requireMagic": false
+        },
+        "regionBehavior": {
+          "enabled": false,
+          "dispositionFilter": -1,
+          "excludeSource": true,
+          "oncePerTurn": true,
+          "wallRestriction": "none",
+          "regionVisibility": 2,
+          "attachToken": "default",
+          "rules": []
+        },
+        "regionLight": {
+          "enabled": false,
+          "dim": 0,
+          "bright": 0,
+          "color": null,
+          "alpha": 0.5,
+          "luminosity": 0.5,
+          "animationType": "",
+          "animationSpeed": 5,
+          "animationIntensity": 5
+        },
+        "otherActivityAsParentType": true,
+        "attackRollPerTarget": "default",
+        "fumbleThreshold": 1
+      },
+      "84132ed6d6e340d6": {
+        "_id": "84132ed6d6e340d6",
+        "type": "utility",
+        "name": "Lancia con il focus",
+        "flags": {
+          "cripta-wiki-sync": {
+            "catalogFocus": {
+              "spellBonus": 2,
+              "fireDC": 2
+            }
+          }
+        },
+        "visibility": {
+          "requireIdentification": true,
+          "requireMagic": true,
+          "requireAttunement": true
+        },
+        "consumption": {
+          "spellSlot": false,
+          "targets": []
+        }
+      }
+    },
+    "uses": {
+      "spent": 0,
+      "recovery": [],
+      "max": ""
+    },
+    "identifier": "ago-braci-vim",
+    "source": {
+      "revision": 1,
+      "rules": "2024"
+    },
+    "container": null,
+    "weight": {
+      "value": 0,
+      "units": "lb"
+    },
+    "price": {
+      "value": 0,
+      "denomination": "gp"
+    },
+    "equipped": false,
+    "cover": null,
+    "ammunition": {},
+    "armor": {
+      "value": null
+    },
+    "damage": {
+      "base": {
+        "number": 1,
+        "denomination": 6,
+        "types": [
+          "piercing"
+        ],
+        "custom": {
+          "enabled": false
+        },
+        "scaling": {
+          "number": 1
+        },
+        "bonus": ""
+      },
+      "versatile": {
+        "number": null,
+        "denomination": null,
+        "types": [],
+        "custom": {
+          "enabled": false
+        },
+        "scaling": {
+          "number": 1
+        }
+      }
+    },
+    "properties": [
+      "fin",
+      "lgt",
+      "foc",
+      "mgc"
+    ],
+    "proficient": null,
+    "range": {
+      "value": null,
+      "long": null,
+      "reach": null,
+      "units": "ft"
+    },
+    "type": {
+      "value": "martialM",
+      "baseItem": "shortsword"
+    },
+    "mastery": "",
+    "crew": {
+      "value": []
+    },
+    "magicalBonus": "2"
+  },
+  "effects": [],
+  "flags": {
+    "khuzoe-merchant": {
+      "cost": null
+    },
+    "cripta-wiki-sync": {
+      "categoryId": "cartella-5fe4e2a0-0bfe-4e8b-aa52-9f87aa7298fa",
+      "categoryName": "Armi Geniali",
+      "categoryIdentityVersion": 2,
+      "archived": false,
+      "archiveIdentityVersion": 1
+    }
+  },
+  "_stats": {
+    "coreVersion": "14.367",
+    "systemId": "dnd5e",
+    "systemVersion": "5.3.3"
+  }
+}

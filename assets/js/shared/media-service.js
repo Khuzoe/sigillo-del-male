@@ -267,6 +267,14 @@
             : String(path || "");
     }
 
+    // Foundry and the wiki use different origins. An embedded effect needs a URL both clients can load.
+    function publicMediaUrl(path) {
+        const value = String(path || "").trim();
+        if (/^https?:\/\//i.test(value)) return value;
+        if (!/^\/?media\//.test(value)) return "";
+        return new URL(value.replace(/^\//, ""), getWorkerOrigin() + "/").href;
+    }
+
     window.CriptaMedia = {
         appendVersion,
         buildCampaignMediaPath,
@@ -282,6 +290,7 @@
         getMediaSlug,
         imageFileToUploadBlob,
         isWebpFile,
+        publicMediaUrl,
         resolveEntityImage,
         resolveUrl,
         sanitizeCampaignId,

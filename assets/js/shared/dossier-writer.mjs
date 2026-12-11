@@ -1,4 +1,8 @@
+import {dossierOrganizationSource, organizeDossierBlocks} from './dossier-organization.mjs?v=20261211-text-revision';
+
 const pending = new Set(['pending','running','icon-pending','icon-running']);
+const entireDossier = ':dossier';
+const reviseDossier = ':revision';
 const element = (tag, text) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -19,7 +23,7 @@ function dossierExamples(blocks, original, audience, notes) {
     }).filter(Boolean).sort((a,b)=>b.score-a.score || a.distance-b.distance).slice(0,8).map(entry=>entry.example);
 }
 
-export function openDossierWriter({profile, hasAvatar, isEditor, campaign, token, renderChapter, apply}) {
+export function openDossierWriter({profile, pendingImages, hasAvatar, isEditor, campaign, token, renderChapter, apply, applyDossier}) {
     if (!token) throw new Error('Accedi per modificare il dossier.');
     if (document.querySelector('dialog[data-dossier-writer]')) return;
     const opener = document.activeElement;
@@ -42,15 +46,19 @@ export function openDossierWriter({profile, hasAvatar, isEditor, campaign, token
     const target = el('[data-target]'), audience = el('[data-audience]'), results = el('[data-results]');
     const status = message => { el('[role="status"]').textContent = message; };
     const rows = [];
+    let proposedBlocks = null;
     let active = null;
     const urls = new Set();
     function clearResults() {
         rows.length = 0;
+        proposedBlocks = null;
         for (const url of urls) URL.revokeObjectURL(url);
         urls.clear(); results.replaceChildren();
         el('[data-apply]').hidden = true;
     }
     if (profile.blocks.length) {
+        target.append(new Option('Revisiona il testo dell’intero dossier', reviseDossier));
+        target.append(new Option('Riordina capitoli e paragrafi', entireDossier));
         const revisions = element('optgroup');
         revisions.label = 'Migliora un capitolo esistente';
         for (const block of profile.blocks) revisions.append(new Option(block.title,block.id));
@@ -62,6 +70,10 @@ export function openDossierWriter({profile, hasAvatar, isEditor, campaign, token
     function configure(resetAudience = true) {
         clearResults();
         const block = source();
+        const organizing = target.value === entireDossier;
+        const revising = target.value === reviseDossier;
+        audience.closest('label').hidden = organizing || revising;
+        el('[data-ideas]').closest('label').hidden = organizing || revising;
         audience.disabled = Boolean(block) || !isEditor;
         if (resetAudience) audience.value = block?.visibility || (isEditor ? 'public' : profile.visibility?.state || 'dm');
         const notes = el('[data-notes]'), secret = el('[data-secret-notes]');
@@ -70,8 +82,12 @@ export function openDossierWriter({profile, hasAvatar, isEditor, campaign, token
         [notes.value,secret.value] = noteDrafts.get(noteKey) || ['',''];
         el('[data-original]').hidden = !block;
         el('[data-original] div').innerHTML = block ? renderChapter(block) : '';
-        el('[data-notes-label]').textContent = block ? 'Indicazioni per la revisione (facoltative)' : 'Appunti';
-        el('[data-secret]').hidden = !isEditor || audience.value !== 'public';
+        const hasPrivateChapters = profile.blocks.some(b => b.visibility === 'dm');
+        const mixed = hasPrivateChapters && profile.blocks.some(b => b.visibility === 'public');
+        el('[data-notes-label]').textContent = organizing ? 'Indicazioni per il riordino (facoltative)'
+            : revising && mixed ? 'Indicazioni comuni ai capitoli pubblici e Solo DM (facoltative)'
+            : revising || block ? 'Indicazioni per la revisione (facoltative)' : 'Appunti';
+        el('[data-secret]').hidden = !isEditor || organizing || (revising ? !mixed : audience.value !== 'public');
         status('');
     }
     target.onchange = () => configure();
@@ -96,7 +112,7 @@ export function openDossierWriter({profile, hasAvatar, isEditor, campaign, token
         results.querySelectorAll('[data-draw]').forEach(button => { button.disabled = Boolean(active); });
         el('[data-stop]').hidden = !active;
         el('[data-close]').disabled = Boolean(active);
-        el('[data-apply]').disabled = Boolean(active) || !rows.some(row=>row.keep.checked);
+        el('[data-apply]').disabled = Boolean(active) || (!proposedBlocks && !rows.some(row=>row.keep.checked));
     }
     async function generate(body, file, ready) {
         if (active) return;
@@ -132,7 +148,10 @@ export function openDossierWriter({profile, hasAvatar, isEditor, campaign, token
                 const blob = await (await request('/'+run.id+'/preview',undefined,signal)).blob();
                 signal.throwIfAborted();
                 ready(new File([blob],'illustrazione.webp',{type:'image/webp'}));
-            } else ready(job.draft.chapters);
+            } else {
+                const field = {organize:'organization', revise:'revision', chapter:'chapters'}[body.mode];
+                ready(job.draft[field]);
+            }
             status(body.mode === 'chapter' && rows.length > 1 ? rows.length + ' capitoli proposti. Scegli quali includere.' : 'Proposta pronta.');
         } catch (error) {
             if (!run.stopping) status(error.message);
@@ -206,10 +225,103 @@ export function openDossierWriter({profile, hasAvatar, isEditor, campaign, token
             });
         };
     }
+    function showOrganization(dossier, plan) {
+        const proposed = organizeDossierBlocks(dossier.blocks, plan);
+        clearResults();
+        const overview = element('section');
+        overview.append(element('h3', 'Sintesi per chi modifica'), element('p', plan.overview));
+        results.append(overview, element('h3', 'Ordine proposto'));
+        const list = element('ol');
+        list.className = 'dossier-order';
+        let changed = false;
+        proposed.forEach((block, position) => {
+            const from = plan.order[position];
+            const original = profile.blocks[from];
+            const item = element('li');
+            item.append(element('strong', block.title));
+            const info = [block.audience === 'dm' ? 'Solo DM' : 'Tutti i lettori'];
+            if (from !== position) info.push('prima in posizione ' + (from + 1));
+            item.append(element('small', info.join(' · ')));
+            if (block.text !== original.text) {
+                const details = element('details');
+                details.append(element('summary', 'Confronta i paragrafi'));
+                for (const [label, text] of [['Testo attuale', original.text], ['Testo proposto', block.text]]) {
+                    details.append(element('strong', label), element('p', text || 'Nessun testo'));
+                }
+                item.append(details);
+            }
+            if (from !== position || block.text !== original.text) changed = true;
+            list.append(item);
+        });
+        results.append(list);
+        if (changed) {
+            proposedBlocks = proposed.map((block, i) => ({...profile.blocks[plan.order[i]], text:block.text}));
+            el('[data-apply]').hidden = false;
+        } else results.append(element('p', 'La proposta conferma l’ordine e i paragrafi attuali.'));
+        results.scrollIntoView({block:'nearest'});
+    }
+
+    function showRevision(revision) {
+        clearResults();
+        const next = [];
+        const list = element('ol');
+        list.className = 'dossier-revision';
+        const reading = block => {
+            const node = element('div');
+            node.innerHTML = renderChapter({...block, image:'', banner:''});
+            return node;
+        };
+        for (const group of revision.groups) {
+            const originals = group.sources.map(index => profile.blocks[index]);
+            const anchor = originals[0];
+            const dm = anchor.visibility === 'dm';
+            const item = element('li');
+            const labels = [dm ? 'Solo DM' : 'Tutti i lettori'];
+            if (originals.length > 1) labels.push('Accorpa ' + originals.length + ' capitoli');
+            if (group.chapters.length > 1) labels.push('Divide in ' + group.chapters.length + ' capitoli');
+            item.append(element('small', labels.join(' · ')));
+            const before = element('details');
+            before.append(element('summary', originals.length > 1 ? 'Confronta i capitoli originali' : 'Confronta con l’originale'));
+            originals.forEach(block => before.append(reading(block)));
+            for (const [i, chapter] of group.chapters.entries()) {
+                const base = i === 0 ? anchor : {type:dm ? 'secret_dossier' : 'lore', visibility:dm ? 'dm' : 'public'};
+                const revised = {...base, title:chapter.title, text:chapter.text};
+                next.push(revised);
+                item.append(reading(revised));
+            }
+            item.append(before);
+            list.append(item);
+        }
+        results.append(element('h3','Revisione proposta'));
+        for (const note of revision.summaries) {
+            const label = note.audience === 'dm' ? 'Capitoli Solo DM' : 'Capitoli pubblici';
+            if (revision.summaries.length > 1) results.append(element('strong',label));
+            results.append(element('p',note.text));
+        }
+        results.append(list);
+        const changed = next.length !== profile.blocks.length || next.some((block, i) => {
+            const original = profile.blocks[i];
+            return block.id !== original.id || block.title !== original.title || block.text !== original.text;
+        });
+        if (changed) {
+            proposedBlocks = next;
+            el('[data-apply]').hidden = false;
+        } else results.append(element('p','La proposta conferma i testi e l’ordine attuali.'));
+        results.scrollIntoView({block:'nearest'});
+    }
+
     el('[data-write]').onclick = () => {
         const original = source();
         const notes = el('[data-notes]').value.trim();
         const secretNotes = el('[data-secret]').hidden ? '' : el('[data-secret-notes]').value.trim();
+        if (target.value === entireDossier || target.value === reviseDossier) {
+            clearResults();
+            const mode = target.value === reviseDossier ? 'revise' : 'organize';
+            const dossier = dossierOrganizationSource(profile, pendingImages, mode);
+            if (mode === 'revise') generate({mode, dossier, notes, secretNotes}, null, showRevision);
+            else generate({mode, dossier, notes}, null, plan => showOrganization(dossier, plan));
+            return;
+        }
         if (!original?.text && !notes && !secretNotes) { status('Inserisci gli appunti da rielaborare.'); el('[data-notes]').focus(); return; }
         const examples = dossierExamples(profile.blocks,original,audience.value,notes);
         generate({mode:'chapter',audience:audience.value,source:original ? {title:original.title,text:original.text} : null,
@@ -222,6 +334,11 @@ export function openDossierWriter({profile, hasAvatar, isEditor, campaign, token
     };
     el('[data-apply]').onclick = () => {
         try {
+            if (proposedBlocks) {
+                applyDossier(proposedBlocks);
+                dialog.close();
+                return;
+            }
             const selected = rows.filter(row=>row.keep.checked).map(row=>({id:row.id,title:row.chapter.title,
                 text:row.text,audience:row.chapter.audience,image:row.card.querySelector('[data-include] input').checked ? row.file : null}));
             if (!selected.length) return;

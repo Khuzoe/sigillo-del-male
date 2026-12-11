@@ -1,0 +1,29 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,7 @@
++# Khuzoe Wiki Sync 0.11.39 — 7 dicembre 2026
++
++- Le armi del catalogo con un focus possono lanciare gli incantesimi del portatore con i bonus indicati nella proprietà. Il lancio usa slot, cariche e concentrazione dell’incantesimo scelto.
++
+ # Khuzoe Wiki Sync 0.11.38 — 7 dicembre 2026
+ 
+ - Le copie degli oggetti negli inventari conservano le cariche già spese per ogni attività quando il catalogo aggiorna la scheda. Un oggetto che riceve il suo primo limite di utilizzi lo eredita anche nelle copie collegate.
+diff --git a/module.json b/module.json
+--- a/module.json
++++ b/module.json
+@@ -3,5 +3,5 @@
+   "title": "Khuzoe Wiki Sync",
+   "description": "Sincronizzazione bidirezionale tra wiki e Foundry per Actor gestiti, Tokenizer e catalogo oggetti di campagna.",
+-  "version": "0.11.38",
++  "version": "0.11.39",
+   "authors": [
+     {
+@@ -16,5 +16,6 @@
+     "scripts/main.js",
+     "scripts/services/foundry-map-snapshots.mjs",
+-    "scripts/services/city-maps.mjs"
++    "scripts/services/city-maps.mjs",
++    "scripts/services/catalog-spell-focus.mjs"
+   ],
+   "styles": [

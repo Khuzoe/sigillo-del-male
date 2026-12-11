@@ -23,3 +23,12 @@
 .dossier-writer [data-picture] { width: 100%; max-height: 22rem; object-fit: contain; }
 .dossier-writer [data-reading], .dossier-writer [data-original] { overflow-wrap: anywhere; }
 .dossier-writer footer { flex-wrap: wrap; }
+.dossier-writer .dossier-order { padding-inline-start: 1.8rem; }
+.dossier-writer .dossier-order li { padding: .5rem .25rem; overflow-wrap: anywhere; }
+.dossier-writer .dossier-order small { display: block; }
+.dossier-writer .dossier-order details { margin-top: .4rem; }
+.dossier-writer .dossier-order details p { margin: 0; white-space: pre-wrap; }
+.dossier-writer .dossier-revision { display: grid; gap: 1.25rem; padding-inline-start: 1.6rem; }
+.dossier-writer .dossier-revision li { min-width: 0; padding-inline-start: .2rem; overflow-wrap: anywhere; }
+.dossier-writer .dossier-revision li > small { color: var(--ink-ivory); }
+.dossier-writer .dossier-revision details { margin-top: .5rem; }

@@ -132,6 +132,16 @@
 .catalog-item-ai .skill-node-ai__file, .catalog-item-ai [data-concept-view] { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .catalog-item-ai .item-format-bar button { min-width: 2rem; min-height: 1.95rem; padding: .2rem .45rem; font-size: .8rem; }
 .catalog-item-ai [hidden], .catalog-item-ai [role=status]:empty { display: none; }
+.catalog-mechanics-row { display: grid; gap: .4rem; padding-block: .75rem; border-bottom: 1px solid var(--rule); }
+.catalog-item-ai .catalog-mechanics-row label { display: flex; align-items: center; gap: .6rem; color: inherit; cursor: pointer; }
+.catalog-item-ai .catalog-mechanics-row input[type=checkbox] { width: 1.15rem; height: 1.15rem; }
+.catalog-mechanics-row p { margin: 0; }
+.catalog-effect-icons { margin-block: .6rem; }
+.catalog-effect-icons summary { width: fit-content; cursor: pointer; font-weight: 600; }
+.catalog-effect-icon-list { display: grid; gap: .45rem; margin-block: .55rem; }
+.catalog-effect-icon-list > div { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.catalog-effect-icon-list img { width: 2rem; height: 2rem; object-fit: cover; border-radius: .25rem; }
+.catalog-mechanics-row details { color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
 .item-property-order { display: flex; flex-wrap: wrap; gap: .35rem; }
 .item-property-order .item-ai-refine:disabled { opacity: .42; cursor: default; }
 @media (max-width: 38rem) {

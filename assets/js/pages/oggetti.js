@@ -15,14 +15,7 @@ const ITEM_CREATION_FOLDERS = {
 const ITEM_CREATION_SUBTYPES = {
     weapon: "simpleM", armor: "light", consumable: "potion", equipment: "wondrous", material: "material"
 };
-const WEAPON_STARTERS = {
-    dagger: { label: "Pugnale", subtype: "simpleM", dice: "1d4", damage: "piercing", range: [20, 60], properties: ["fin", "lgt", "thr"] },
-    mace: { label: "Mazza", subtype: "simpleM", dice: "1d6", damage: "bludgeoning", properties: [] },
-    longsword: { label: "Spada lunga", subtype: "martialM", dice: "1d8", damage: "slashing", versatile: 10, properties: ["ver"] },
-    greatsword: { label: "Spadone", subtype: "martialM", dice: "2d6", damage: "slashing", properties: ["hvy", "two"] },
-    shortbow: { label: "Arco corto", subtype: "simpleR", dice: "1d6", damage: "piercing", range: [80, 320], ammunition: "arrow", properties: ["amm", "two"] },
-    longbow: { label: "Arco lungo", subtype: "martialR", dice: "1d8", damage: "piercing", range: [150, 600], ammunition: "arrow", properties: ["amm", "hvy", "two"] }
-};
+let WEAPON_STARTERS;
 const ITEM_DAMAGE_TYPES = {
     bludgeoning: "Contundente", piercing: "Perforante", slashing: "Tagliente", acid: "Acido", cold: "Freddo",
     fire: "Fuoco", force: "Forza", lightning: "Fulmine", necrotic: "Necrotico", poison: "Veleno",
@@ -30,6 +23,7 @@ const ITEM_DAMAGE_TYPES = {
 };
 
 window.CriptaApp.onPageReady("oggetti", async () => {
+    ({weaponProfiles:WEAPON_STARTERS} = await import('../shared/catalog-weapon-rules.mjs'));
     const grid = document.getElementById("items-grid");
     const count = document.getElementById("items-count");
     const search = document.getElementById("items-search");
@@ -933,8 +927,10 @@ function renderItemInlineEditor(item, creating = false) {
                 </div>
                 <div class="item-inline-editor-actions">
                     <button type="button" class="item-card-edit-link item-card-edit-link--visible" data-item-ai="whole">Rivedi oggetto con AI</button>
+                    <button type="button" class="item-card-edit-link item-card-edit-link--visible" data-item-ai="foundry">Azioni Foundry con AI</button>
                 </div>
             </header>
+            <details class="catalog-effect-icons" data-effect-icons hidden></details>
             <div class="item-inline-editor-layout">
                 <aside class="item-inline-editor-media">
                     <button class="item-inline-editor-preview" type="button" data-item-image-dropzone>
@@ -1486,6 +1482,14 @@ function bindItemInlineEditor(grid, state, count) {
     });
 
     grid.querySelectorAll("[data-item-inline-editor]").forEach(form => {
+        const effectIcons = form.querySelector('[data-effect-icons]');
+        const effectsField = form.querySelector('[data-item-foundry-json="foundryEffects"]');
+        const readEffects = () => parseItemFoundryJson(form, 'foundryEffects', 'Effetti attivi', []);
+        renderCatalogEffectIcons(effectIcons, readEffects());
+        effectsField.addEventListener('input', () => {
+            try { renderCatalogEffectIcons(effectIcons, readEffects()); }
+            catch { effectIcons.hidden = true; }
+        });
         const layout = form.querySelector('.item-inline-editor-layout');
         const sectionOf = field => form.querySelector(field).closest('.item-inline-editor-section');
         const tags = document.createElement('details');
@@ -1516,9 +1520,54 @@ function bindItemInlineEditor(grid, state, count) {
             if (!button || state.itemSaving) return;
             const item = state.itemDraft;
             try {
-                const { openItemAiEditor } = await import("../shared/item-ai-editor.mjs?v=20261122-flag");
+                const { openItemAiEditor } = await import("../shared/item-ai-editor.mjs?v=20261207-icone");
                 await openItemAiEditor({button, form, item, token: readItemsAuthToken(), campaignId: getItemsCampaignId(),
                     resolveImage: resolveImageUrl, isCurrent: () => item === state.itemDraft,
+                    readEffects, writeEffects: effects => {
+                        effectsField.value = JSON.stringify(effects, null, 2);
+                        effectsField.dispatchEvent(new Event('input', {bubbles:true}));
+                        setItemEditorStatus(form, 'Icona aggiunta alla bozza. Salva per sincronizzarla con Foundry.');
+                    },
+                    readFoundry: () => {
+                        const classification = collectItemClassification(form, normalizeItemClassification(item));
+                        const system = parseItemFoundryJson(form, 'foundrySystem', 'Dati meccanici', {});
+                        if (!system || typeof system !== 'object' || Array.isArray(system)) throw new Error('Dati meccanici: serve un oggetto JSON.');
+                        if (classification.family === 'weapon') {
+                            if (classification.baseItem) system.type = {...system.type, value:classification.subtype, baseItem:classification.baseItem};
+                            if (form.querySelector('[data-item-mechanic="dice"]')?.value && form.querySelector('[data-item-mechanic="damage"]')?.value) {
+                                applyGuidedItemMechanics(form, classification, system);
+                            }
+                        }
+                        const guidedUses = form.querySelector('[data-item-mechanic="uses"]:enabled')?.value;
+                        if (guidedUses) system.uses = {...system.uses, max:guidedUses};
+                        const effects = readEffects();
+                        return {type:classification.family && getEditedFoundryType(form, item, classification), subtype:classification.subtype, system, effects};
+                    },
+                    writeFoundry: ({system, effects}, profileChanged) => {
+                        if (profileChanged) {
+                            form.querySelector('[data-item-classification="subtype"]').value = system.type.value;
+                            const baseItem = form.querySelector('[data-item-classification="baseItem"]');
+                            if (baseItem) baseItem.value = system.type.baseItem;
+                            const starter = form.querySelector('[data-item-mechanic="starter"]');
+                            if (starter) {
+                                starter.value = system.type.baseItem;
+                                const base = system.damage.base;
+                                const values = {dice:base.number + 'd' + base.denomination, damage:base.types[0],
+                                    range:system.range?.value, longRange:system.range?.long};
+                                for (const [key, value] of Object.entries(values)) {
+                                    const field = form.querySelector('[data-item-mechanic="' + key + '"]');
+                                    if (value != null && !field.value) field.value = value;
+                                }
+                            }
+                        }
+                        const field = form.querySelector('[data-item-foundry-json="foundrySystem"]');
+                        field.value = JSON.stringify(system, null, 2);
+                        const addedEffects = effects.length > effectIcons.querySelectorAll('button').length;
+                        effectsField.value = JSON.stringify(effects, null, 2);
+                        renderCatalogEffectIcons(effectIcons, effects, {expand:addedEffects});
+                        field.dispatchEvent(new Event('input', {bubbles:true}));
+                        setItemEditorStatus(form, 'Azioni aggiunte alla bozza. Salva per sincronizzarle con Foundry.');
+                    },
                     appendProperties: properties => {
                         const list = form.querySelector('[data-item-properties-list]');
                         for (const property of properties) appendInlineEditorRow(list, renderItemPropertyEditor(property), false);
@@ -1811,14 +1860,7 @@ function collectItemDraft(form, original) {
     if (!Array.isArray(foundryEffects)) throw new Error("Effetti attivi: serve un array JSON.");
     synchronizeFoundrySystemFromSite(draft, original, foundrySystem);
     if (creating) applyGuidedItemMechanics(form, classification, foundrySystem);
-    const foundryTypeField = form.querySelector('[data-item-field="foundryType"]');
-    const explicitlyEditedFoundryType = foundryTypeField?.dataset.itemFoundryTypeEdited === "true";
-    const existingFoundryType = getItemFoundryType(original || {});
-    const existingTypeFollowedSite = !original?.foundry?.document
-        || existingFoundryType === foundryTypeForClassification(originalClassification);
-    draft.foundryType = String(!creating && (explicitlyEditedFoundryType || !existingTypeFollowedSite)
-        ? (foundryTypeField?.value || draft.foundryType || existingFoundryType)
-        : foundryTypeForClassification(classification));
+    draft.foundryType = getEditedFoundryType(form, original, classification);
     draft.foundry = {
         ...(draft.foundry || {}),
         document: {
@@ -1835,6 +1877,14 @@ function collectItemDraft(form, original) {
     if (!draft.name) draft.name = draft.id || "Oggetto senza nome";
     pruneInlineItem(draft);
     return draft;
+}
+
+function getEditedFoundryType(form, original, classification) {
+    const typeField = form.querySelector('[data-item-field="foundryType"]');
+    const existingType = getItemFoundryType(original || {});
+    const followedSite = !original?.foundry?.document || existingType === foundryTypeForClassification(normalizeItemClassification(original));
+    return !form.hasAttribute('data-new-item') && (typeField?.dataset.itemFoundryTypeEdited === 'true' || !followedSite)
+        ? (typeField?.value || existingType) : foundryTypeForClassification(classification);
 }
 
 function collectItemClassification(form, fallback = {}) {

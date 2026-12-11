@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 import { mock } from "node:test";
 import { pathToFileURL } from "node:url";
 import { handleCampaignItemFoundrySync, normalizeCampaignItemsForSiteSave } from "../workers/main-worker/src/campaign-items.js";
+import { addCatalogActions, catalogMechanicsSource } from "../assets/js/shared/catalog-item-mechanics.mjs";
+import { spark, ward } from "./fixtures/catalog-item-mechanics.mjs";
 
 const dataRoot = process.argv[2] || process.env.FOUNDRY_DATA_PATH;
 if (!dataRoot) throw new Error("Passare il percorso della cartella Data di Foundry 14.");
@@ -34,6 +36,7 @@ class Equipment extends Loot {
     static defineSchema() {
         return {
             ...super.defineSchema(), attuned: new fields.BooleanField(), attunement: new fields.StringField(),
+            activities: new fields.ObjectField(), properties: new fields.ArrayField(new fields.StringField()),
             equipped: new fields.BooleanField(), uses: new fields.SchemaField({
                 max: new fields.StringField(), spent: new fields.NumberField({ initial: 0 })
             })
@@ -177,6 +180,39 @@ assert.ok(writes.length && writes.every(write => !write.replacement));
 writes.length = 0;
 await reconcileCampaignItemsNow();
 assert.equal(writes.length, 0);
+
+// A copy receives the new activity, then keeps its own spent uses across catalog edits.
+const current = records()[0].foundry;
+const rules = catalogMechanicsSource({name:"Anello", summary:"", properties:[
+    {name:"Favilla", charges:"2 usi per riposo breve", description:"Come azione infligge 1d4 danni da fuoco a una creatura."},
+    {name:ward.name, charges:"", description:ward.text}
+]}, "equipment", current.document.system);
+const {system, effects} = addCatalogActions(current.document, rules, {entries:[
+    {key:"property-0", action:spark}, {key:"property-1", action:ward.action}
+]}, ["property-0","property-1"]);
+const [activityId] = Object.keys(system.activities);
+const buffImage = "https://example.test/media/campaigns/test/items/effetto-velo.webp";
+effects.find(effect => effect.name === "Velo lunare").img = buffImage;
+editSite("equipment", "ring", {foundry:{...current, document:{...current.document, system, effects}}});
+await reconcileCampaignItemsNow();
+assert.equal(npcItem.toObject().system.activities[activityId].consumption.targets[0].type, "activityUses");
+for (const item of [world, npcItem]) {
+    const record = item.toObject();
+    const buff = Object.values(record.system.activities).find(a => a.name === ward.name);
+    const effect = record.effects.find(e => e._id === buff.effects[0]._id);
+    assert.deepEqual(effect.system.changes.map(c => c.key), ["system.attributes.ac.bonus", "flags.midi-qol.advantage.save.wis"]);
+    assert.equal(effect.transfer, false);
+    assert.equal(effect.img, buffImage);
+}
+npcItem.updateSource({[`system.activities.${activityId}.uses.spent`]:1, "system.uses.max":""});
+const confirmed = records()[0].foundry;
+editSite("equipment", "ring", {foundry:{...confirmed, document:{...confirmed.document,
+    system:{...confirmed.document.system, uses:{max:"4", spent:0}}}}, rarity:"Raro"});
+await reconcileCampaignItemsNow();
+assert.equal(world.toObject().system.activities[activityId].uses.spent, 0);
+assert.equal(npcItem.toObject().system.activities[activityId].uses.spent, 1);
+assert.equal(npcItem.toObject().system.uses.max, "4");
+assert.equal(records()[0].sync.pendingFoundry, false);
 
 editSite("material", "material", { attunement: false });
 await reconcileCampaignItemsNow();

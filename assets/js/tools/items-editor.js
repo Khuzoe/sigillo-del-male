@@ -234,6 +234,9 @@
         review.className = 'items-editor-btn';
         review.dataset.itemAi = 'whole';
         review.textContent = 'Rivedi oggetto con AI';
+        const mechanics = review.cloneNode(false);
+        mechanics.dataset.itemAi = 'foundry';
+        mechanics.textContent = 'Azioni Foundry con AI';
         const identityGrid = grid('items-form-grid--identity');
         appendExisting(identityGrid, [
             fieldById('field-name'),
@@ -320,7 +323,10 @@
         if (els.addPropertyBtn) properties.header.append(els.addPropertyBtn);
         appendExisting(properties.node, [propertyField]);
 
-        form.replaceChildren(review, identity.node, classification.node, material.node, links.node, texts.node, properties.node);
+        els.effectIcons = document.createElement('details');
+        els.effectIcons.className = 'catalog-effect-icons';
+        els.effectIcons.dataset.effectIcons = '';
+        form.replaceChildren(review, mechanics, els.effectIcons, identity.node, classification.node, material.node, links.node, texts.node, properties.node);
         mountCatalogEditorTabs(form, identity.node, [
             ['identity', 'Scheda', [identity.node, classification.node]],
             ['texts', 'Descrizioni', [texts.node]],
@@ -780,6 +786,7 @@
 
     function renderDetails() {
         const item = getSelectedItem();
+        renderCatalogEffectIcons(els.effectIcons, item?.foundry?.document?.effects);
         const fields = els.detailForm.querySelectorAll('[data-field], [data-property-field]');
         fields.forEach((field) => { field.disabled = !item; });
         els.detailForm.querySelectorAll('[data-item-ai]').forEach(button => { button.disabled = !item; });
@@ -1196,9 +1203,31 @@
         const button = event.target.closest('[data-item-ai]');
         if (button) {
             try {
-                const {openItemAiEditor} = await import('../shared/item-ai-editor.mjs?v=20261122-flag');
+                const {openItemAiEditor} = await import('../shared/item-ai-editor.mjs?v=20261207-icone');
+                const {normalizeItemClassification, foundryTypeForClassification} = window.CriptaItemNormalize;
+                const documentType = () => item.foundry?.document?.type || item.foundryType || foundryTypeForClassification(normalizeItemClassification(item));
                 await openItemAiEditor({button, form: els.detailForm, item, token: readAuthToken(), campaignId: getCampaignId(),
                     resolveImage: resolveImageUrl, isCurrent: () => getSelectedItem() === item,
+                    readEffects: () => item.foundry?.document?.effects ?? [],
+                    writeEffects: effects => {
+                        item.foundry.document.effects = effects;
+                        renderCatalogEffectIcons(els.effectIcons, effects);
+                        updateOutput();
+                        setStatus('Icona aggiunta alla bozza. Salva online per sincronizzarla con Foundry.');
+                    },
+                    readFoundry: () => ({type:documentType(), subtype:normalizeItemClassification(item).subtype,
+                        system:item.foundry?.document?.system || {}, effects:item.foundry?.document?.effects ?? []}),
+                    writeFoundry: ({system, effects}, profileChanged) => {
+                        const classification = normalizeItemClassification(item);
+                        const document = item.foundry?.document || {name:item.name, type:documentType(), img:item.image || '', effects:[], flags:{}};
+                        if (!document.system && !system.type) system.type = {value:classification.subtype || '', baseItem:classification.baseItem || ''};
+                        if (profileChanged) item.classification = {...classification, subtype:system.type.value, baseItem:system.type.baseItem};
+                        const addedEffects = effects.length > (document.effects?.length || 0);
+                        item.foundry = {...item.foundry, document:{...document, system, effects}};
+                        renderCatalogEffectIcons(els.effectIcons, effects, {expand:addedEffects});
+                        updateOutput();
+                        setStatus('Azioni aggiunte alla bozza. Salva online per sincronizzarle con Foundry.');
+                    },
                     onReviewApplied: (source, additionsOnly) => {
                         if (additionsOnly) item.properties = [...(item.properties || []), ...additionsOnly];
                         else {

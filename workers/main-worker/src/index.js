@@ -455,7 +455,8 @@ const application = {
           const [, worldId, actorId] = dossierRoute;
           const actor = safeJsonParse(await env.SIGILLO_KV.get(managedActorDocumentKey(queryCampaignId,worldId,actorId)));
           if (!actor || (!isEditor && !isManagedActorOwner(actor,user,env))) return json({ok:false,error:"Non puoi modificare questo dossier."},403,corsHeaders);
-          dossier = {worldId,actorId,name:actor.name,isEditor};
+          dossier = {worldId, actorId, name:actor.name, isEditor,
+            ownerVisibility:blocks => managedDossierOwnerVisibility(blocks, actor, queryCampaignId, {worldId,actorId}, env)};
         } else if (!isEditor) return json({ok: false, error: "Generazione riservata al DM della campagna."}, 403, corsHeaders);
         const accountId = getAuthenticatedAccountId(user, env) || getAuthenticatedDiscordId(user);
         if (!accountId) return json({ok:false,error:"Account non disponibile."},403,corsHeaders);
@@ -5245,6 +5246,18 @@ function preserveManagedProfileVisibilityForOwner(next, existing = null) {
     return { ...block, hidden: state === "dm", visibility: { state } };
   });
   return { ...next, legacyCharacterId: existing?.legacyCharacterId || "", categoryId: existing?.categoryId || "", category: existing?.category || "", kind: existing?.kind || "person", tags: normalizeManagedNpcTags(existing?.tags), lifecycle: normalizeManagedNpcLifecycle(existing?.lifecycle, existing?.lifecycle, existing?.updatedBy), visibility: { state: profileState }, blocks };
+}
+
+async function managedDossierOwnerVisibility(blocks, actor, campaignId, route, env) {
+  const key = managedActorProfileKey(campaignId, route.worldId, route.actorId);
+  let profile = safeJsonParse(await env.SIGILLO_KV.get(key));
+  if (!profile) {
+    const characters = await readDataCollectionDocument("characters", campaignId, env);
+    const legacy = findLegacyCharacterForManagedActor(characters?.data, actor);
+    profile = legacy ? managedActorProfileFromLegacy(legacy, actor, campaignId, route) : emptyManagedActorProfile(actor, campaignId, route);
+  }
+  const effective = preserveManagedProfileVisibilityForOwner({blocks:blocks.map(({id}) => ({id}))}, profile);
+  return {defaultAudience:effective.visibility.state, audiences:effective.blocks.map(block => block.visibility.state)};
 }
 
 

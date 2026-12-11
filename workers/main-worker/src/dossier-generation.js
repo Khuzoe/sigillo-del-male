@@ -1,14 +1,15 @@
 import {aiCatalog} from './ai-catalog.js';
 import {readAiSettings, renderConfiguredPrompt} from './ai-settings.js';
 import {fetchGeneration, readGenerationResponse, readStructuredGeneration, responseMetadata} from './ai-generation-errors.js';
+import {dossierPassages, dossierPromptText, organizeDossierBlocks} from '../../../assets/js/shared/dossier-organization.mjs';
 
 function field(value, max, name) {
     if (typeof value !== 'string' || value.length > max) throw new Error('Controlla il campo ' + name + ' (massimo ' + max + ' caratteri).');
     return value.trim();
 }
 
-const dmLabel = /\b(?:segreto|segreti|nota|note)\s+(?:del\s+|per\s+il\s+)?DM\s*:/i;
-function splitNotes(text) {
+export const dmLabel = /\b(?:segreto|segreti|nota|note)\s+(?:del\s+|per\s+il\s+)?DM\s*:/i;
+export function splitNotes(text) {
     const boundary = dmLabel.exec(text);
     const hidden = [];
     let visible = boundary ? text.slice(0, boundary.index) : text;
@@ -106,6 +107,78 @@ export async function writeDossier(job, env, signal) {
         chapters.push(...proposed);
     }
     return {chapters};
+}
+
+export function readFullDossier(body) {
+    const source = body.dossier;
+    if (!Array.isArray(source?.blocks) || !source.blocks.length || source.blocks.length > dossierChapterLimit) {
+        throw new Error('Scegli un dossier con almeno un capitolo e al massimo 64 capitoli.');
+    }
+    function readTags(tags, count, length, audience) {
+        if (!Array.isArray(tags) || tags.length > count) throw new Error('Tag del dossier non validi.');
+        return tags.map(tag => dossierPromptText(field(tag, length, 'tag'), audience));
+    }
+    const blocks = source.blocks.map(block => {
+        if (!['public','dm'].includes(block?.audience) || !['lore','image_box','banner_box','custom_box','secret_dossier'].includes(block.type)) {
+            throw new Error('Tipo o visibilità del capitolo non validi.');
+        }
+        field(block.text, 50000, 'testo');
+        const audience = body.mode === 'organize' && block.type === 'secret_dossier' ? 'dm' : block.audience;
+        return {
+            title: field(block.title, 180, 'titolo'), text: block.text, type: block.type,
+            audience, tags:readTags(block.tags ?? [], 12, 40, audience),
+            illustrated: block.illustrated === true, styled: block.styled === true,
+            caption: field(block.caption ?? '', 500, 'didascalia')
+        };
+    });
+    const summary = {};
+    for (const key of ['race','birthYear','age','height','weight']) {
+        summary[key] = dossierPromptText(field(source.summary?.[key] ?? '', key === 'race' ? 120 : 80, key));
+    }
+    return {
+        blocks,
+        profile: {role: dossierPromptText(field(source.role ?? '', 240, 'ruolo')),
+            quote: dossierPromptText(field(source.quote ?? '', 1000, 'citazione')),
+            category: dossierPromptText(field(source.category ?? '', 120, 'categoria')),
+            lifeState: dossierPromptText(field(source.lifeState ?? '', 80, 'stato')),
+            status: dossierPromptText(field(source.status ?? '', 80, 'stato')),
+            tags: readTags(source.tags ?? [], 24, 180, 'public'), summary},
+        notes: dossierPromptText(field(body.notes ?? '', 8000, 'indicazioni'), 'dm')
+    };
+}
+
+const indexList = {type:'array', items:{type:'integer'}};
+const organizationSchema = {
+    type:'object', additionalProperties:false, required:['overview','order','contents'],
+    properties:{
+        overview:{type:'string'}, order:indexList,
+        contents:{type:'array', items:{type:'object', additionalProperties:false, required:['index','passages'],
+            properties:{index:{type:'integer'}, passages:indexList}}}
+    }
+};
+
+export async function organizeDossier(job, env, signal) {
+    const config = await readAiSettings(env, 'dossier-organization');
+    const {blocks, profile, notes} = job.review;
+    const chapters = dossierPassages(blocks).map(({index, audience, fixed, passages}) => {
+        const block = blocks[index];
+        return {index, audience, fixed, type:block.type, title:dossierPromptText(block.title, audience),
+            illustrated:block.illustrated, caption:dossierPromptText(block.caption, audience), tags:block.tags,
+            passages:passages.map(p => ({id:p.id, text:dossierPromptText(p.text, audience), ...(p.anchored && {anchored:true})}))};
+    });
+    const response = await fetchGeneration('https://api.openai.com/v1/responses', {
+        method:'POST', signal:AbortSignal.any([signal, AbortSignal.timeout(180000)]),
+        headers:{Authorization:'Bearer ' + env.OPENAI_API_KEY, 'Content-Type':'application/json'},
+        body:JSON.stringify({model:config.model, store:false, reasoning:{effort:'low'}, max_output_tokens:16000,
+            instructions:renderConfiguredPrompt(config, {}),
+            input:JSON.stringify({personaggio:job.character, profile, notes, chapters}),
+            text:{format:{type:'json_schema', name:'dossier_organization', strict:true, schema:organizationSchema}}})
+    });
+    const organization = readStructuredGeneration(await readGenerationResponse(response), plan => {
+        organizeDossierBlocks(blocks, plan);
+        return {overview:plan.overview.trim(), order:plan.order, contents:plan.contents};
+    }, responseMetadata(response));
+    return {organization};
 }
 
 export function dossierArt(body) {

@@ -1397,8 +1397,7 @@
         rerenderManagedProfileSection(root);
     }
 
-    function uniqueManagedProfileBlockId(base) {
-        const used = new Set((currentProfile?.blocks || []).map((block) => block.id));
+    function uniqueManagedProfileBlockId(base, used = new Set((currentProfile?.blocks || []).map((block) => block.id))) {
         const root = sanitizeId(base || "blocco") || "blocco";
         let candidate = root;
         let suffix = 2;
@@ -1554,8 +1553,10 @@
         currentProfilePermissions = { ...currentProfilePermissions, canEdit: true };
         managedProfileSource = "profile";
         managedProfileDirty = false;
+        const uploadedImages = managedProfileFiles.size > 0;
         managedProfileFiles.clear();
         clearManagedProfilePreviews();
+        if (uploadedImages) rerenderManagedProfileSection(root);
     }
 
     async function setManagedProfileLifecycle(root, state) {
@@ -5033,18 +5034,45 @@
     async function openManagedDossierAi(root) {
         if (!currentCanEdit || !currentProfilePermissions.canEdit || !currentProfile || managedSaveInProgress) throw new Error('Il dossier non è disponibile per la modifica.');
         const actor = currentDocument;
-        const {openDossierWriter} = await import('../shared/dossier-writer.mjs?v=20261122-dossier2');
+        const {openDossierWriter} = await import('../shared/dossier-writer.mjs?v=20261211-text-revision');
         if (currentDocument !== actor || !root.isConnected) throw new Error('La scheda è cambiata.');
         if (!managedEditMode) await toggleManagedEditMode(root,true);
         const profile = collectManagedProfileFromRoot(root);
         const files = new Map(managedProfileFiles);
         const owner = formGroup?.owner || actor;
-        openDossierWriter({profile, hasAvatar:Boolean(owner.media?.avatar?.path), isEditor:currentProfilePermissions.isEditor,
+        function draftForApply() {
+            if (!root.isConnected || currentDocument !== actor || !managedEditMode || !currentProfilePermissions.canEdit || managedSaveInProgress) throw new Error('Riapri la proposta dal dossier da modificare.');
+            const latest = collectManagedProfileFromRoot(root);
+            if (latest.worldId !== profile.worldId || latest.actorId !== profile.actorId || latest.revision !== profile.revision) throw new Error('Il dossier è cambiato. Riapri la proposta.');
+            return latest;
+        }
+        function showDraft(first) {
+            managedProfileOpenBlockId = first;
+            managedProfileDirty = true;
+            root.dataset.managedDirty = 'true';
+            rerenderManagedProfileSection(root);
+            root.querySelector('[data-managed-profile-block-id="' + CSS.escape(first) + '"]')?.scrollIntoView({block:'center'});
+        }
+        openDossierWriter({profile, pendingImages:files, hasAvatar:Boolean(owner.media?.avatar?.path), isEditor:currentProfilePermissions.isEditor,
             campaign:window.CriptaApp.campaigns.currentId(), token:getToken(), renderChapter:renderManagedProfileViewBlock,
+            applyDossier(blocks) {
+                const latest = draftForApply();
+                if (JSON.stringify(latest.blocks) !== JSON.stringify(profile.blocks) ||
+                    latest.blocks.some(block => files.get(block.id) !== managedProfileFiles.get(block.id))) {
+                    throw new Error('I capitoli sono cambiati. Prepara una nuova proposta dal dossier aggiornato.');
+                }
+                const used = new Set(latest.blocks.map(block => block.id));
+                const next = blocks.map(block => {
+                    if (block.id) return block;
+                    const id = uniqueManagedProfileBlockId('capitolo', used);
+                    used.add(id);
+                    return normalizeManagedProfileBlockClient({...block, id, icon:getManagedProfileBlockTypeMeta(block.type).blockIcon});
+                });
+                currentProfile = {...latest, blocks:next};
+                showDraft(next[0].id);
+            },
             apply(rows) {
-                if (!root.isConnected || currentDocument !== actor || !managedEditMode || !currentProfilePermissions.canEdit || managedSaveInProgress) throw new Error('Riapri la proposta dal dossier da modificare.');
-                const latest = collectManagedProfileFromRoot(root);
-                if (latest.worldId !== profile.worldId || latest.actorId !== profile.actorId || latest.revision !== profile.revision) throw new Error('Il dossier è cambiato. Riapri la proposta.');
+                const latest = draftForApply();
                 if (latest.blocks.length + rows.filter(row => !row.id).length > 64) throw new Error('Il dossier può contenere al massimo 64 capitoli.');
                 for (const row of rows.filter(row => row.id)) {
                     const original = profile.blocks.find(block => block.id === row.id);
@@ -5071,11 +5099,7 @@
                     }
                     first ||= block.id;
                 }
-                managedProfileOpenBlockId = first;
-                managedProfileDirty = true;
-                root.dataset.managedDirty = 'true';
-                rerenderManagedProfileSection(root);
-                root.querySelector('[data-managed-profile-block-id="' + CSS.escape(first) + '"]')?.scrollIntoView({block:'center'});
+                showDraft(first);
             }
         });
     }

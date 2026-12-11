@@ -14,7 +14,7 @@ export function npcSheetJobStorage(raw,inTransaction=false){
   };
   async function put(key,value){
     if(key&&typeof key==='object'){for(const [name,entry]of Object.entries(key))await put(name,entry);return;}
-    const chunkedReview = value?.context?.purpose === 'dossier' || ['skill-tree-review', 'catalog-item-review'].includes(value?.kind);
+    const chunkedReview = value?.context?.purpose === 'dossier' || ['skill-tree-review', 'catalog-item-review', 'catalog-item-mechanics'].includes(value?.kind);
     if(typeof key!=='string'||!key.startsWith('job:')||(value?.format!==SHEET_FORMAT && !chunkedReview))return raw.put(key,value);
     const text=JSON.stringify(value),bytes=new TextEncoder().encode(text).length;if(bytes>MAX_SHEET_JOB_BYTES)throw new Error("La proposta supera il limite di archiviazione: nessun dato è stato troncato.");
     if(!inTransaction)return raw.transaction(tx=>npcSheetJobStorage(tx,true).put(key,value));

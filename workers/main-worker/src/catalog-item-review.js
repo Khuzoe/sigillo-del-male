@@ -1,5 +1,7 @@
 import {readAiSettings, renderConfiguredPrompt} from './ai-settings.js';
 import {fetchGeneration, readGenerationResponse, readStructuredGeneration, responseMetadata} from './ai-generation-errors.js';
+import {CATALOG_MECHANICS_SCHEMA, catalogMechanicsProposal} from '../../../assets/js/shared/catalog-item-mechanics.mjs';
+import {catalogWeaponRules, describeWeaponRule} from '../../../assets/js/shared/catalog-weapon-rules.mjs';
 
 const fieldNames = ['summary', 'unidentifiedDescription', 'notes'];
 
@@ -102,19 +104,35 @@ function mechanicalReferences(value) {
     return (value.match(/\[\[[^\n]*?\]\](?:\{[^}\n]*\})?|@[\w.]+\[[^\]\n]*\](?:\{[^}\n]*\})?|\b\d*d\d+\b/gi) || []).sort();
 }
 
+async function requestCatalogProposal(env, config, signal, input, instructions, name, schema, validate) {
+    const response = await fetchGeneration('https://api.openai.com/v1/responses', {
+        method: 'POST', signal, headers: {Authorization: 'Bearer ' + env.OPENAI_API_KEY, 'Content-Type': 'application/json'},
+        body: JSON.stringify({model:config.model, store: false, reasoning: {effort: 'low'}, max_output_tokens: 24000,
+            instructions, input, text: {format: {type: 'json_schema', name, strict: true, schema}}})
+    });
+    return readStructuredGeneration(await readGenerationResponse(response), validate, responseMetadata(response));
+}
+
+export async function proposeCatalogMechanics(job, env, signal) {
+    const config = await readAiSettings(env, 'item-mechanics');
+    const source = job.review;
+    const entries = source.entries.map(entry => {
+        const prepared = source.type === 'weapon' ? catalogWeaponRules(entry).map(describeWeaponRule) : [];
+        return prepared.length ? {...entry, prepared} : entry;
+    });
+    return requestCatalogProposal(env, config, AbortSignal.any([signal, AbortSignal.timeout(180000)]),
+        JSON.stringify({...source, entries}), renderConfiguredPrompt(config, {}), 'catalog_item_mechanics', CATALOG_MECHANICS_SCHEMA,
+        result => catalogMechanicsProposal(source, result));
+}
+
 async function reviewGroup(group, direction, env, config, signal, reference, propertyMode) {
     const source = JSON.stringify({...group, ...(direction ? {indicazioni: direction} : {})});
     const input = reference ? [{role: 'user', content: [
         {type: 'input_text', text: source}, {type: 'input_image', detail: 'high', image_url: reference.image_url}
     ]}] : source;
-    const response = await fetchGeneration('https://api.openai.com/v1/responses', {
-        method: 'POST', signal, headers: {Authorization: 'Bearer ' + env.OPENAI_API_KEY, 'Content-Type': 'application/json'},
-        body: JSON.stringify({model:config.model, store: false, reasoning: {effort: 'low'}, max_output_tokens: 24000,
-            instructions: renderConfiguredPrompt(config, {properties:propertyMode, add:propertyMode === 'add'}),
-            input,
-            text: {format: {type: 'json_schema', name: 'catalog_item_review', strict: true, schema: propertyMode ? propertySchema(propertyMode) : editSchema}}})
-    });
-    return readStructuredGeneration(await readGenerationResponse(response), result => {
+    return requestCatalogProposal(env, config, signal, input,
+        renderConfiguredPrompt(config, {properties:propertyMode, add:propertyMode === 'add'}),
+        'catalog_item_review', propertyMode ? propertySchema(propertyMode) : editSchema, result => {
         const additions = propertyMode ? readAdditions(result, propertyMode, group.audience === 'DM') : [];
         if (propertyMode && result.intent === 'add') return {edits: [], additions, appendOnly: true};
         const remaining = new Map(group.targets.map(t => [t.key, t.text]));
@@ -138,7 +156,7 @@ async function reviewGroup(group, direction, env, config, signal, reference, pro
             return {key, text: key === 'notes' && !original ? '' : text.trim()};
         });
         return {edits, additions};
-    }, responseMetadata(response));
+    });
 }
 
 export async function reviewCatalogItem(job, env, signal, reference) {

@@ -5,7 +5,9 @@ import {avatarReferenceKey} from './avatar-generation.js';
 import {generationStopResponse} from './generation-lifecycle.js';
 import {MAX_SHEET_JOB_BYTES} from './npc-sheet-job-storage.js';
 import {catalogReviewSource} from './catalog-item-review.js';
-import {dossierSections, dossierArt} from './dossier-generation.js';
+import {readCatalogMechanicsSource} from '../../../assets/js/shared/catalog-item-mechanics.mjs';
+import {dossierSections, dossierArt, readFullDossier} from './dossier-generation.js';
+import {readDossierRevision} from './dossier-revision.js';
 import {validPreviewSlot} from './skill-node-previews.js';
 
 const replyError = (error, status = 400) => Response.json({ok: false, error}, {status, headers: {'Cache-Control': 'private, no-store'}});
@@ -163,12 +165,20 @@ export async function handleSkillNodeGeneration(request, route, campaignId, acco
         const raw = await request.text();
         if (raw.length > MAX_SHEET_JOB_BYTES) return replyError('Richiesta troppo grande.', 413);
         const body = JSON.parse(raw);
-        const modes = dossier ? ['chapter','illustration'] : item ? ['refine', 'icon', 'item-review'] : ['text', 'refine', 'icon', 'icon-references', 'tree-review', 'tree-review-references'];
+        const modes = dossier ? ['chapter','illustration','organize','revise'] : item ? ['refine', 'icon', 'effect-icon', 'item-review', 'item-mechanics'] : ['text', 'refine', 'icon', 'icon-references', 'tree-review', 'tree-review-references'];
         if (!uuid.test(body?.requestId) || !modes.includes(body.mode) || (item && body.avatar !== undefined)) return replyError('Richiesta non valida.');
         if (!env.OPENAI_API_KEY) return replyError('Generazione AI non attiva.', 503);
         if (dossier) {
             const existing = await call('public-job', {id:body.requestId});
             if (existing.status !== 404) return existing;
+            if (body.mode === 'revise') {
+                return call('create-skill-node', {id:body.requestId, kind:'dossier-revision', character:dossier.name,
+                    review:await readDossierRevision(body, dossier)});
+            }
+            if (body.mode === 'organize') {
+                return call('create-skill-node', {id:body.requestId, kind:'dossier-organization', character:dossier.name,
+                    review:readFullDossier(body)});
+            }
             if (body.mode === 'chapter') {
                 return call('create-skill-node',{id:body.requestId, kind:'dossier-text', character:dossier.name,
                     sections:dossierSections(body,dossier.isEditor)});
@@ -178,6 +188,9 @@ export async function handleSkillNodeGeneration(request, route, campaignId, acco
             const reference = body.useAvatar === true ? await resolveNodeAvatar({worldId:dossier.worldId,actorId:dossier.actorId},campaignId,env.MEDIA_BUCKET,readActor) : {};
             if (body.concept) [reference.concept] = await resolveOptionalIconReferences([{uploadId:body.concept,note:''}],env.MEDIA_BUCKET,conceptKey);
             return call('create-skill-node',{id:body.requestId,kind:'skill-node-icon',withIcon:true,draft,...reference});
+        }
+        if (body.mode === 'item-mechanics') {
+            return call('create-skill-node', {id:body.requestId, kind:'catalog-item-mechanics', review:readCatalogMechanicsSource(body.source)});
         }
         if (body.mode === 'item-review') {
             const review = catalogReviewSource(body.source);
@@ -201,7 +214,7 @@ export async function handleSkillNodeGeneration(request, route, campaignId, acco
         }
         const withReferences = body.mode === 'tree-review-references' || body.mode === 'icon-references';
         if (body.itemImage !== undefined && (!item || body.mode !== 'icon')) return replyError('Immagine di partenza non valida.');
-        if (withReferences || (body.mode === 'icon' && (body.avatar !== undefined || body.concept !== undefined || body.itemImage !== undefined))) {
+        if (withReferences || (['icon','effect-icon'].includes(body.mode) && (body.avatar !== undefined || body.concept !== undefined || body.itemImage !== undefined))) {
             // Recover the original paid request before checking mutable media or capabilities.
             const existing = await call('public-job', {id: body.requestId});
             if (existing.status !== 404) return existing;
@@ -220,7 +233,7 @@ export async function handleSkillNodeGeneration(request, route, campaignId, acco
                 review: {tree, targets, previousMotifs, visualStyle: field(body.visualStyle ?? '', 500, 'stile delle icone', true), referenceNotes}});
         }
         if (raw.length > 45000) return replyError('Richiesta troppo grande.', 413);
-        if (!['icon', 'icon-references'].includes(body.mode)) {
+        if (!['icon', 'effect-icon', 'icon-references'].includes(body.mode)) {
             if (!Array.isArray(body.examples) || body.examples.length > 5) return replyError('Esempi del nodo non validi.');
             const examples = body.examples.map(example => ({name: field(example?.name, 120, 'nome esempio', true),
                 description: field(example?.description, 1000, 'testo esempio'),
@@ -254,6 +267,7 @@ export async function handleSkillNodeGeneration(request, route, campaignId, acco
             reference.optionalReferences = await resolveOptionalIconReferences([{uploadId: body.concept, note: ''}], env.MEDIA_BUCKET, conceptKey);
         }
         return call('create-skill-node', {id: body.requestId, kind: 'skill-node-icon', withIcon: true,
+            ...(body.mode === 'effect-icon' ? {iconSubject:'effect'} : {}),
             ...(body.previewSlot ? {previewSlot:body.previewSlot} : {}),
             ...(body.previewSlot && body.flavor !== undefined ? {previewFlavor:field(body.flavor, 1000, 'sottotitolo', true)} : {}),
             draft: {name, iconPrompt}, iconContext: {name, description, ...(conceptName ? {visualReferenceName: conceptName} : {}),

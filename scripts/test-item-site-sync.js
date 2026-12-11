@@ -40,6 +40,9 @@ for (const file of ["item-categories.js", "image-adjust.js", "item-text.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "../assets/js/shared", file), "utf8"), context, { filename: file });
 }
 vm.runInContext(source, context, { filename: "oggetti.js" });
+// The isolated form tests skip DOM initialization, where the page normally loads the shared weapon profiles.
+context.weaponProfiles = require("../assets/js/shared/catalog-weapon-rules.mjs").weaponProfiles;
+vm.runInContext("WEAPON_STARTERS = weaponProfiles", context);
 
 function createClassList() {
     const values = new Set();
