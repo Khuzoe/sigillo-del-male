@@ -24,7 +24,7 @@ export class TilesController{
     this.opened=true;await this.load();
   }finally{this.opening=false;}}
   close({save=true}={}){this.opened=false;this.eraserAbort?.abort();clearTimeout(this.timer);this.timer=null;clearTimeout(this.draftTimer);if(save)void this.saveRefinement();}
-  reset(){this.epoch++;this.composeRevision++;this.close({save:false});this.job=null;this.pending=null;this.previousJob=null;this.selection=null;this.setReferences([]);this.referenceJobId=null;this.referenceSupport=undefined;this.eraserMask=null;this.eraserJobId=null;this.tileEdits.clear();this.fresh=false;this.details='';this.error='';this.notice='';this.loginRequired=false;this.settings=options();for(const url of Object.values(this.urls))URL.revokeObjectURL(url);this.urls={};this.blobs={};this.renderedJobId=null;}
+  reset(){this.beforeAstra=null;this.epoch++;this.composeRevision++;this.close({save:false});this.job=null;this.pending=null;this.previousJob=null;this.selection=null;this.setReferences([]);this.referenceJobId=null;this.referenceSupport=undefined;this.eraserMask=null;this.eraserJobId=null;this.tileEdits.clear();this.fresh=false;this.details='';this.error='';this.notice='';this.loginRequired=false;this.settings=options();for(const url of Object.values(this.urls))URL.revokeObjectURL(url);this.urls={};this.blobs={};this.renderedJobId=null;}
   writeDraft(value,key=this.activeDraftKey||this.draftKey()){
     const previous=this.draftWrite||Promise.resolve();
     this.draftWrite=previous.catch(()=>{}).then(()=>value===null?this.drafts.delete(key):this.drafts.put(key,value));
@@ -151,6 +151,23 @@ export class TilesController{
       const area=await selectArea();this.client.assert(origin);
       await this.act(async()=>{const selected=await captureArea(area,this.settings);this.client.assert(origin);clearTimeout(this.draftTimer);await this.writeDraft(null);this.epoch++;this.origin=origin;this.selection=selected;this.previousJob=null;this.fresh=true;this.job=null;this.renderedJobId=null;for(const url of Object.values(this.urls))URL.revokeObjectURL(url);this.urls={};this.blobs={};this.setBlob('source',selected.blob);this.setBlob('before',await composeTile(selected.blob,selected.blob,selected.capture,0));await this.saveRefinement();this.notice=`Area pronta · ${selected.tiles} ${selected.tiles===1?'tile incluso':'tile inclusi'}`;});
     }catch(error){if(error.message!=='Selezione annullata.')this.error=error.message;}finally{this.selecting=false;this.opened=true;await this.onSelected?.();this.emit();}
+  }
+  async improve(){return this.act(async()=>{
+    if(!this.selection||this.job||this.pending)throw new Error('Seleziona prima un’area da modificare.');
+    const {epoch,details,selection}=this;
+    if(!details.trim())throw new Error('Descrivi la modifica desiderata.');
+    const result=await this.client.request('image-prompt',{kind:'tile',limit:1500,direction:details.trim(),
+      context:this.references.map((ref,i)=>'Riferimento '+(i+2)+' '+(ref.note||'')).join('\n').slice(0,8000)});
+    if(this.epoch!==epoch||this.selection!==selection||this.details!==details||!this.opened)return;
+    if(!result.prompt?.trim()||result.prompt.length>4000)throw new Error('Proposta non valida.');
+    this.beforeAstra={selection,details};
+    this.details=result.prompt;this.focusRequest=true;this.deferDraftSave();
+    this.notice='Rivedi il prompt di Astra. La mappa sarà inviata solo quando generi il tile.';
+  });}
+  restorePrompt(){
+    if(!this.busy&&!this.job&&!this.pending&&this.beforeAstra?.selection===this.selection){
+      this.details=this.beforeAstra.details;this.beforeAstra=null;this.notice='';this.deferDraftSave();this.emit();
+    }
   }
   async generate(){return this.act(async()=>{
     if(!this.enabled)throw new Error('La generazione immagini non è attiva sul sito.');

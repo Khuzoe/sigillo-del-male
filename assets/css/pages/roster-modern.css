@@ -1,24 +1,22 @@
 /* Modern NPC and player roster */
 .roster-page {
-    --roster-gold: #dfc36f;
-    --roster-gold-bright: #f4dea0;
-    --roster-ink: #f3ead5;
-    --roster-muted: rgba(225, 213, 188, .62);
-    --roster-accent: #b58bd4;
-    --roster-accent-rgb: 181, 139, 212;
+    --roster-gold: var(--campaign-metal);
+    --roster-gold-bright: var(--campaign-ink);
+    --roster-ink: var(--campaign-ink);
+    --roster-muted: var(--campaign-muted);
+    --roster-accent: var(--campaign-glow);
+    --roster-accent-rgb: var(--campaign-glow-rgb);
 }
 
 body.roster-page .main-content {
     min-height: 100vh;
-    background:
-        radial-gradient(circle at 78% -8%, rgba(var(--roster-accent-rgb), .12), transparent 31rem),
-        radial-gradient(circle at 8% 32%, rgba(91, 31, 68, .17), transparent 36rem),
-        linear-gradient(180deg, #0d0c10, #121015 42%, #09090c);
+    background: var(--campaign-wash);
+    background-attachment: fixed;
 }
 
 body.page-players {
-    --roster-accent: #86aedc;
-    --roster-accent-rgb: 134, 174, 220;
+    --roster-accent: var(--campaign-metal);
+    --roster-accent-rgb: var(--campaign-metal-rgb);
 }
 
 
@@ -223,7 +221,8 @@ body.page-players {
     transition: border-color .18s, box-shadow .18s;
 }
 .roster-search:focus-within { border-color: rgba(223, 195, 111, .5); box-shadow: 0 0 0 3px rgba(223, 195, 111, .065); }
-.roster-search i { color: rgba(223, 195, 111, .62); }
+.roster-search i { color: var(--campaign-metal); }
+.roster-search input::placeholder { color: var(--campaign-muted); opacity: .8; }
 .roster-search input {
     width: 100%;
     min-height: 42px;
@@ -255,13 +254,13 @@ body.page-players {
     border: 1px solid transparent;
     border-radius: 999px;
     background: transparent;
-    color: rgba(225, 213, 188, .52);
-    font: 700 .56rem var(--font-ui);
+    color: var(--roster-muted);
+    font: 700 .72rem var(--font-ui);
     cursor: pointer;
     transition: color .15s, border-color .15s, background .15s, transform .15s;
 }
 .roster-filter:hover { transform: translateY(-1px); border-color: rgba(223, 195, 111, .17); color: var(--roster-ink); background: rgba(223, 195, 111, .035); }
-.roster-filter.is-active { border-color: rgba(223, 195, 111, .3); background: rgba(223, 195, 111, .1); color: var(--roster-gold-bright); }
+.roster-filter.is-active { border-color: var(--campaign-line); background: var(--campaign-light); color: var(--roster-gold-bright); }
 .roster-primary-action {
     display: inline-flex;
     align-items: center;
@@ -491,6 +490,74 @@ body.page-players {
     border-color: rgba(244, 222, 160, .72);
     box-shadow: 0 19px 42px rgba(0, 0, 0, .48), 0 0 0 5px rgba(var(--roster-accent-rgb), .045);
 }
+/* NPC atlas — the paper and gilt follow the active campaign. */
+body.site-layout.page-npcs {
+    --page-top: clamp(12px, 1.35vw, 22px);
+}
+.page-npcs.roster-page .main-content {
+    --npc-paper: color-mix(in srgb, var(--campaign-base) 74%, #09090c);
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='164' height='164'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.032'/%3E%3C/svg%3E"),
+        linear-gradient(90deg, rgb(0 0 0 / .15), transparent 16% 84%, rgb(0 0 0 / .15)),
+        radial-gradient(ellipse 52rem 26rem at 22% 0, rgba(var(--campaign-glow-rgb), .13), transparent),
+        linear-gradient(color-mix(in srgb, var(--campaign-panel) 64%, #0c0b10), transparent) top / 100% 48rem no-repeat var(--npc-paper);
+}
+@media (min-width: 901px) and (pointer: fine) {
+    .page-npcs.roster-page .main-content { background-attachment: fixed; }
+}
+.page-npcs .npc-atlas-heading {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(12px, 1.3vw, 24px);
+    padding-inline-end: 112px;
+    margin-bottom: clamp(12px, 1.1vw, 18px);
+    color: var(--campaign-metal);
+}
+.page-npcs .npc-atlas-book {
+    width: clamp(54px, 4.7vw, 72px);
+    filter: drop-shadow(0 0 12px rgba(var(--campaign-metal-rgb), .2));
+}
+.page-npcs .npc-atlas-eyebrow,
+.page-npcs .npc-atlas-total span {
+    font: 600 .65rem/1.5 var(--font-ui);
+    letter-spacing: .18em;
+    text-transform: uppercase;
+}
+.page-npcs .npc-atlas-heading h1 {
+    margin: 0;
+    font: 600 clamp(2.1rem, 3.2vw, 3.15rem)/1.04 var(--campaign-display);
+    letter-spacing: -.025em;
+    text-transform: none;
+    color: var(--campaign-ink);
+}
+.page-npcs .npc-atlas-rule {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: rgba(var(--campaign-metal-rgb), .8);
+}
+.page-npcs .npc-atlas-rule::before,
+.page-npcs .npc-atlas-rule::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(var(--campaign-metal-rgb), .44));
+}
+.page-npcs .npc-atlas-rule::after { transform: scaleX(-1); }
+.page-npcs .npc-atlas-total {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+}
+.page-npcs .npc-atlas-total b {
+    font: 600 1.6rem/1.1 var(--campaign-display);
+    font-variant-numeric: tabular-nums;
+}
+.page-npcs .npc-atlas-total span {
+    font-size: .59rem;
+    color: var(--campaign-muted);
+}
 .page-npcs.roster-page {
     --npc-medallion-brass: #b39565;
     --npc-category-tone: var(--npc-category-accent, var(--roster-accent));
@@ -501,37 +568,46 @@ body.page-players {
 .page-npcs.roster-page .npc-list { gap: clamp(1.1rem, 2vw, 1.8rem); }
 .page-npcs.roster-page .npc-category-header {
     justify-content: flex-start;
+    align-items: center;
     gap: .75rem;
-    padding-bottom: .8rem;
+    min-height: 36px;
+    padding: 0;
     border-bottom: 0;
 }
 .page-npcs.roster-page .npc-category-header::after {
     content: "";
     flex: 1;
-    height: 1px;
-    background: linear-gradient(90deg, color-mix(in srgb, var(--npc-category-tone) 55%, #312633), transparent);
+    height: 7px;
+    background: linear-gradient(90deg, currentColor, transparent);
+    clip-path: polygon(0 50%, 3.5px 0, 7px 3px, 100% 3px, 100% 4px, 7px 4px, 3.5px 100%);
+    color: color-mix(in srgb, var(--npc-category-tone) 62%, var(--campaign-metal));
+    opacity: .62;
 }
 .page-npcs.roster-page .npc-category-count {
     flex: none;
-    min-width: 1.75rem;
-    padding: .22rem .4rem;
-    color: #d4c6b3;
+    min-width: 1.65rem;
+    padding: .14rem .36rem;
+    border-color: var(--campaign-line);
+    background: transparent;
+    color: var(--campaign-muted);
+    font-size: .68rem;
     font-variant-numeric: tabular-nums;
 }
 .page-npcs.roster-page .npc-category-title {
-    gap: .72rem;
-    color: #f1e4ca;
+    gap: .55rem;
+    color: var(--campaign-metal);
+    overflow-wrap: anywhere;
+    text-wrap: balance;
 }
 .page-npcs.roster-page .npc-category-title > i {
     display: inline-grid;
-    width: 36px;
-    height: 36px;
+    flex: none;
+    width: 30px;
+    height: 30px;
     place-items: center;
-    border: 1px solid color-mix(in srgb, var(--npc-category-tone) 60%, #756250);
-    border-radius: 8px 8px 13px 13px;
-    background: linear-gradient(160deg, color-mix(in srgb, var(--npc-category-tone) 35%, #2b222c), #241c25);
-    color: #ead2a4;
-    font-size: .95rem;
+    color: color-mix(in srgb, var(--npc-category-tone) 50%, var(--campaign-ink));
+    text-shadow: 0 0 16px color-mix(in srgb, var(--npc-category-tone) 64%, transparent);
+    font-size: 1.04rem;
 }
 .page-npcs.roster-page .npc-card[data-roster-card="npc"]:not(.npc-card--pending, .npc-card--dm-hidden) {
     background: #19151c;
@@ -559,7 +635,7 @@ body.page-players {
 .page-npcs.roster-page .npc-card[data-roster-card="npc"] .npc-title-row .npc-name {
     flex: 0 1 auto;
     max-width: 100%;
-    color: #f1e4ca;
+    color: var(--campaign-ink);
     font-size: clamp(1.05rem, 1.55vw, 1.48rem);
     line-height: 1.18;
 }
@@ -583,17 +659,16 @@ body.page-players {
 }
 .page-npcs .npc-atlas-masthead {
     display: grid;
-    gap: 10px;
-    padding: clamp(12px, 2vw, 22px);
-    border: 1px solid #45353c;
-    border-radius: 14px;
-    background: radial-gradient(ellipse at top right, #33232e, transparent 65%), #1b171e;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding-block: 4px;
+    border-block: 1px solid var(--campaign-line);
 }
 .page-npcs .npc-atlas-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 14px;
+    gap: 6px 14px;
 }
 .page-npcs .npc-atlas-toolbar .roster-directory-tabs,
 .page-npcs .npc-atlas-masthead .roster-tools {
@@ -606,6 +681,7 @@ body.page-players {
     padding: 0;
     margin: 0;
     border: 0;
+    border-radius: 0;
     background: none;
     box-shadow: none;
     backdrop-filter: none;
@@ -621,11 +697,18 @@ body.page-players {
     background: none;
 }
 .page-npcs .npc-atlas-toolbar .roster-search {
-    flex: 1 1 230px;
+    flex: 1 1 195px;
     min-height: 40px;
-    border-radius: 8px;
+    border-radius: 6px;
+    border-color: var(--campaign-line);
+    background: rgb(0 0 0 / .32);
+    box-shadow: inset 0 2px 6px rgb(0 0 0 / .2);
 }
-.page-npcs .npc-atlas-toolbar .roster-search input { min-height: 38px; }
+.page-npcs .npc-atlas-toolbar .roster-search:focus-within {
+    border-color: var(--campaign-metal);
+    box-shadow: 0 0 0 3px var(--campaign-light);
+}
+.page-npcs .npc-atlas-toolbar .roster-search input { min-width: 0; min-height: 38px; }
 .page-npcs .npc-atlas-toolbar .roster-search > span { display: none; }
 .page-npcs .npc-atlas-toolbar .npc-edit-toggle {
     flex: 0 0 auto;
@@ -641,22 +724,82 @@ body.page-players {
     background: #b99a4526;
     color: #f0dfb8;
 }
-.page-npcs .npc-atlas-masthead .roster-tools {
-    padding-top: 8px;
-    border-top: 1px solid #3a2e36;
-}
 .page-npcs .npc-atlas-masthead .roster-tools .roster-filter-group {
     flex-wrap: wrap;
     overflow: visible;
 }
 .page-npcs .npc-atlas-masthead .npc-sort-switch {
+    margin-left: auto;
+    width: auto;
+    padding: 0;
     min-height: 34px;
     border-color: transparent;
     background: none;
     box-shadow: none;
 }
-.page-npcs .npc-atlas-masthead .roster-tools :is(.roster-filter, .npc-sort-switch button) { min-height: 34px; }
+.page-npcs .npc-atlas-masthead .npc-sort-switch button { flex: 0 0 auto; }
+.page-npcs .npc-atlas-masthead .roster-tools :is(.roster-filter, .npc-sort-switch button) { min-height: 36px; }
 .page-npcs .npc-atlas-masthead [hidden] { display: none; }
+.page-npcs .npc-view-switch {
+    display: flex;
+    border-radius: 6px;
+    background: rgb(0 0 0 / .2);
+    box-shadow: inset 0 0 0 1px var(--campaign-line);
+}
+.page-npcs .npc-atlas-masthead .npc-view-switch button {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: .4rem;
+    min-width: 42px;
+    min-height: 40px;
+    background: transparent;
+    border: 1px solid transparent;
+    cursor: pointer;
+}
+.page-npcs .npc-atlas-masthead :is(.npc-view-switch button,.npc-sort-switch button,.roster-filter) {
+    padding: 0 .58rem;
+    font: 600 .73rem var(--font-ui);
+    color: var(--campaign-muted);
+    border-radius: 5px;
+    letter-spacing: normal;
+}
+.page-npcs .npc-atlas-masthead :is(.npc-view-switch,.npc-sort-switch,.roster-filter-group) button:hover {
+    color: var(--campaign-ink);
+    border-color: transparent;
+    background: transparent;
+    transform: none;
+}
+.page-npcs .npc-atlas-masthead :is(.npc-view-switch,.npc-sort-switch,.roster-filter-group) button[aria-pressed=true] {
+    color: var(--campaign-metal);
+    border-color: transparent;
+    background: var(--campaign-light);
+}
+.page-npcs .npc-atlas-masthead .npc-view-switch button[aria-pressed=true] {
+    border-color: var(--campaign-line);
+    background: rgba(var(--campaign-metal-rgb), .14);
+}
+.page-npcs .npc-atlas-toolbar .roster-directory-tabs .roster-filter {
+    min-height: 42px;
+    font-size: .79rem;
+    border: 0;
+    border-radius: 0;
+}
+.page-npcs .npc-atlas-toolbar .roster-directory-tabs .roster-filter[aria-pressed=true] {
+    background: linear-gradient(transparent, var(--campaign-light));
+    box-shadow: inset 0 -2px var(--campaign-metal);
+}
+.page-npcs .npc-atlas-toolbar .roster-directory-tabs .roster-filter i { color: inherit; }
+@media (pointer: coarse) {
+    .page-npcs .npc-atlas-masthead .roster-tools :is(.roster-filter, .npc-sort-switch button) { min-height: 42px; }
+}
+.page-npcs .npc-atlas-masthead button:focus-visible {
+    outline: 2px solid var(--campaign-metal);
+    outline-offset: -2px;
+}
+@media (max-width: 1300px) {
+    .npc-view-switch span { display: none; }
+}
 .roster-page .npc-img-pop {
     transition: transform .54s cubic-bezier(.16, 1, .3, 1), opacity .46s ease, filter .32s ease;
 }
@@ -665,12 +808,6 @@ body.page-players {
 }
 .roster-page .npc-card:not(.npc-card--main-ready):not(.npc-card--main-unavailable) .npc-avatar-container {
     animation: roster-avatar-await 1.15s ease-in-out infinite alternate;
-}
-.roster-page .npc-card.npc-card--main-ready:not(.npc-card--hover-ready):hover:not(.npc-card--no-avatar-swap) .img-main {
-    opacity: 1;
-}
-.roster-page .npc-card:not(.npc-card--hover-ready):hover:not(.npc-card--no-avatar-swap) .img-hover {
-    opacity: 0;
 }
 .roster-page .npc-card--main-unavailable .npc-avatar-container {
     animation: none;
@@ -693,9 +830,6 @@ body.page-players {
     transition: opacity .56s cubic-bezier(.22, .61, .36, 1), transform .62s cubic-bezier(.16, 1, .3, 1), filter .4s ease;
     will-change: opacity, transform;
 }
-.roster-page .npc-avatar-container[data-frame-circle-host='true'] .img-hover[data-frame-circle='1'] { transform: scale(.85) !important; }
-.roster-page .npc-card:hover:not(.npc-card--no-avatar-swap) .npc-avatar-container[data-frame-circle-host='true'] .img-hover[data-frame-circle='1'] { transform: scale(1) !important; }
-.roster-page .npc-card--no-avatar-swap:hover .npc-img-pop[data-frame-circle='1'] { transform: scale(1) !important; }
 .roster-page .npc-info { min-width: 0; align-self: center; }
 .roster-page .npc-header {
     display: grid;
@@ -712,7 +846,7 @@ body.page-players {
     -webkit-text-fill-color: currentColor;
     color: var(--roster-ink);
     filter: none;
-    font: 700 clamp(1.08rem, 1.5vw, 1.42rem)/1.08 var(--font-heading);
+    font: 600 clamp(1.35rem, 2vw, 1.7rem)/1.08 var(--campaign-display);
     letter-spacing: -.015em;
     text-transform: none;
     text-wrap: balance;
@@ -737,8 +871,8 @@ body.page-players {
     display: -webkit-box;
     margin: 0;
     overflow: hidden;
-    color: rgba(225, 213, 188, .57);
-    font-size: .84rem;
+    color: var(--roster-muted);
+    font-size: .95rem;
     line-height: 1.42;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
@@ -799,67 +933,314 @@ body.page-players {
 }
 .roster-empty-state[hidden] { display: none; }
 .roster-empty-state i { margin-bottom: .25rem; color: var(--roster-gold); font-size: 1.35rem; }
-.roster-empty-state strong { color: var(--roster-ink); font: 700 1.05rem var(--font-heading); }
-.roster-empty-state span { font-size: .76rem; }
-/* Player-specific density */
-.roster-page .player-card {
-    min-height: 238px;
-    grid-template-columns: 150px minmax(0, 1fr) 34px;
+.roster-empty-state strong { color: var(--roster-ink); font: 600 1.55rem/1.1 var(--campaign-display); }
+.roster-empty-state span { font: 500 .85rem/1.5 var(--font-ui); color: var(--campaign-muted); }
+.roster-page .roster-empty-state:not([hidden]) {
+    align-content: center;
+    gap: .6rem;
+    background: radial-gradient(ellipse at center, var(--campaign-light), transparent 78%);
+    border-radius: 9px;
 }
-.roster-page .player-card-meta {
-    display: flex;
-    flex-direction: row;
+/* Party directory. The portrait and identity share the first row. Live data
+   has the full card width even when a companion or a long name is present. */
+.page-players :is(.roster-shell, .roster-collection--players) {
+    grid-template-columns: minmax(0, 1fr);
+}
+.page-players .roster-collection--players {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+}
+.page-players .roster-collection-header {
+    min-height: 36px;
+    padding: 0;
+    gap: 1rem;
     align-items: center;
-    flex-wrap: wrap;
-    gap: .28rem;
+    border: 0;
 }
-.roster-page .player-card-meta .npc-role { order: -2; }
-.roster-page .player-status-badge,
-.roster-page .player-sync-stamp {
+.page-players .roster-collection-header::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--campaign-line), var(--campaign-light));
+}
+.page-players .roster-collection-header > span {
+    font: 600 1.8rem/1.1 var(--campaign-display);
+    color: var(--campaign-ink);
+    text-transform: none;
+    letter-spacing: -.02em;
+}
+.page-players .roster-collection-header i { color: var(--campaign-metal); font-size: .95rem; }
+.page-players .roster-collection-header small {
+    order: 1;
+    padding: 0;
+    background: none;
+    border: none;
+    color: var(--campaign-muted);
+    font-size: .65rem;
+}
+.page-players.roster-page .roster-player-list {
+    min-width: 0;
+    width: 100%;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+    gap: clamp(1.15rem, 1.65vw, 2rem);
+    max-width: 106rem;
+    margin-inline: auto;
+}
+@media (min-width: 1260px) {
+    .page-players.roster-page .roster-player-list:has(> .player-card:nth-child(4):last-child) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+.page-players.roster-page .player-card {
+    container: player-card / inline-size;
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    align-items: stretch;
+    border-radius: 9px;
+    min-height: 0;
+    overflow: hidden;
+    gap: 0;
+    padding: 0;
+    box-shadow: 0 12px 26px #0002;
+}
+.page-players .player-card:not(.player-card--inactive) {
+    background: radial-gradient(ellipse at 42% 0, rgba(var(--campaign-glow-rgb), .14), transparent 70%),
+        linear-gradient(120deg, var(--campaign-panel), var(--campaign-base));
+    border-color: var(--campaign-line);
+}
+.page-players .player-card::before { content: none; }
+.page-players .player-card:is(:hover, :focus-visible) {
+    transform: none;
+    border-color: var(--campaign-metal);
+    box-shadow: 0 10px 24px #0003;
+}
+.page-players .player-card:focus-visible { outline: 2px solid var(--campaign-metal); outline-offset: 3px; }
+.player-art {
+    position: relative;
+    min-height: clamp(210px, 58cqw, 415px);
+    border-right: 1px solid var(--campaign-line);
+}
+.player-illustration {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    inset: 0;
+    isolation: isolate;
+    overflow: hidden;
+    background: radial-gradient(ellipse, rgba(var(--campaign-glow-rgb), .25), transparent 72%), var(--campaign-base);
+}
+.player-illustration::after {
+    content: "";
+    position: absolute;
+    z-index: 3;
+    inset: 5px;
+    border: 1px solid rgba(var(--campaign-metal-rgb), .28);
+    border-radius: 5px 0 0;
+    pointer-events: none;
+}
+.page-players .player-illustration .npc-avatar-container {
+    width: min(81%, var(--medallion-size, 100%));
+    aspect-ratio: 1;
+    height: auto;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    transform: none;
+    z-index: 2;
+}
+.page-players .npc-avatar-container::after { content: none; }
+.page-players .npc-avatar-container .npc-img-pop:not([data-frame-circle]) { object-fit: scale-down; }
+.page-players .npc-card--main-unavailable .player-illustration:not(.is-illustrated)::before {
+    content: attr(data-initial);
+    position: absolute;
+    color: var(--campaign-metal);
+    font: italic 500 3.2rem/1 var(--campaign-display);
+}
+.page-players .player-companion-badges {
+    inset: auto 4px 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    pointer-events: auto;
+}
+.page-players .player-companion-badge {
+    width: clamp(32px, 10.5cqw, 52px);
+    height: auto;
+    aspect-ratio: 1;
+    margin-left: -.4rem;
+    border: 1px solid var(--campaign-metal);
+    box-shadow: 0 0 0 2px #150f11, 0 4px 14px #0008;
+}
+.page-players .player-card .npc-info {
+    align-self: center;
+    min-width: 0;
+    margin: 0;
+    padding: clamp(14px, 4cqw, 26px);
+    overflow-wrap: anywhere;
+}
+.page-players .npc-header { border: 0; margin: 0; padding: 0; gap: .45rem; }
+.page-players .player-card .npc-name {
+    font: 600 clamp(1.52rem, 7cqw, 2.8rem)/1.04 var(--campaign-display);
+    text-wrap: balance;
+    color: var(--campaign-ink);
+    padding-right: .9rem;
+}
+.page-players .player-card-meta { display: flex; flex-flow: row wrap; align-items: center; gap: .45rem; }
+.page-players .player-card .npc-role {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--campaign-metal);
+    font: italic 400 clamp(1rem, 3.9cqw, 1.25rem)/1.2 "Crimson Text", Georgia, serif;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: normal;
+    overflow: visible;
+}
+.page-players .player-status-badge, .page-players .player-sync-stamp {
     display: inline-flex;
     align-items: center;
-    gap: .26rem;
-    min-height: 22px;
-    padding: .18rem .4rem;
-    border-radius: 999px;
-    font: 700 .49rem var(--font-ui);
+    gap: .4rem;
+    font: 600 .65rem/1.4 var(--font-ui);
+    color: var(--campaign-muted);
+}
+.page-players .player-card .npc-desc {
+    margin-top: 1rem;
+    color: var(--campaign-ink);
+    font: 400 clamp(1.08rem, 3.6cqw, 1.23rem)/1.4 "Crimson Text", Georgia, serif;
+    -webkit-line-clamp: 4;
+}
+.page-players .npc-desc:empty { display: none; }
+.page-players .player-card .arrow-icon {
+    position: absolute;
+    inset: 1rem .75rem auto auto;
+    margin: 0;
+    padding: 0;
+    width: 1rem;
+    height: 1rem;
+    border: none;
+    background: none;
+    color: var(--campaign-metal);
+}
+.page-players .player-card .player-live-panel {
+    grid-column: 1 / -1;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border: none;
+    border-top: 1px solid var(--campaign-line);
+    border-radius: 0;
+    background: color-mix(in srgb, var(--campaign-base) 78%, transparent);
+}
+.page-players .player-live-stats {
+    align-items: center;
+    justify-content: space-between;
+    padding: .9rem clamp(.85rem, 4cqw, 1.5rem);
+    gap: .55rem .85rem;
+    border-bottom: 1px solid var(--campaign-line);
+    background: var(--campaign-light);
+}
+.page-players .player-live-stats span {
+    padding: 0;
+    font: 600 clamp(.84rem, 2.85cqw, .96rem)/1.42 var(--font-ui);
+    color: var(--campaign-ink);
+    font-variant-numeric: tabular-nums;
+    border: 0;
+    background: none;
+}
+.page-players .player-live-stats span i { color: var(--campaign-metal); }
+.page-players .player-live-stats .fa-heart-pulse { color: #ee9d95; }
+.page-players .player-live-stats .is-warning i { color: #ffac74; }
+.page-players .player-live-lists {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.75rem), 1fr));
+    align-items: start;
+    margin: 0;
+    padding: 1.1rem clamp(.85rem, 4cqw, 1.5rem) 1.25rem;
+    gap: 1rem 1.5rem;
+}
+.page-players .player-live-lists:not(:has(.player-live-items)) { display: none; }
+.page-players .player-live-items {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+.page-players .player-live-items strong {
+    display: flex;
+    align-items: center;
+    min-height: 1.35rem;
+    gap: .52rem;
+    margin-bottom: .6rem;
+    color: var(--campaign-metal);
+    font: 600 .78rem/1.4 var(--font-ui);
     letter-spacing: .045em;
     text-transform: uppercase;
 }
-.roster-page .player-sync-stamp {
-    border: 1px solid rgba(255, 255, 255, .045);
-    background: rgba(255, 255, 255, .018);
-    color: rgba(225, 213, 188, .38);
+.page-players .player-live-items strong::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--campaign-line), transparent);
 }
-.roster-page .player-live-panel {
-    margin-top: .64rem;
-    padding: .58rem;
-    border-color: rgba(var(--roster-accent-rgb), .11);
-    border-radius: 12px;
-    background: linear-gradient(135deg, rgba(var(--roster-accent-rgb), .05), rgba(0, 0, 0, .13)), rgba(0, 0, 0, .14);
+.page-players .player-live-items small {
+    padding: .08rem .4rem;
+    border: 1px solid var(--campaign-line);
+    border-radius: 2rem;
+    background: var(--campaign-light);
+    color: var(--campaign-metal);
+    font-size: .75rem;
+    letter-spacing: 0;
 }
-.roster-page .player-live-stats,
-.roster-page .player-live-lists { gap: .3rem; }
-.roster-page .player-live-lists { margin-top: .38rem; }
-.roster-page .player-live-stats span,
-.roster-page .player-live-items {
-    min-height: 24px;
-    padding: .18rem .36rem;
-    border-color: rgba(255, 255, 255, .06);
-    background: rgba(0, 0, 0, .18);
-    color: rgba(238, 230, 212, .72);
-    font-size: .56rem;
+.page-players .player-live-items ul {
+    display: grid;
+    gap: .25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
-.roster-page .player-live-stats span i,
-.roster-page .player-live-items strong { color: var(--roster-accent); }
-.roster-page .player-live-items em:nth-of-type(n+3) { display: none; }
-.roster-page .player-live-panel--empty { min-height: 32px; font-size: .62rem; }
-.roster-page .player-companion-badges { right: -.2rem; bottom: -.2rem; }
-.roster-page .player-companion-badge {
-    width: 3.55rem;
-    height: 3.55rem;
-    border-width: 1px;
-    box-shadow: 0 0 0 3px rgba(0, 0, 0, .55), 0 10px 22px rgba(0, 0, 0, .55);
+.page-players .player-live-items li {
+    display: flex;
+    align-items: baseline;
+    gap: .58rem;
+    color: var(--campaign-ink);
+    font: 400 1.09rem/1.26 "Crimson Text", Georgia, serif;
+    overflow-wrap: anywhere;
+}
+.page-players .player-live-items li::before {
+    content: "";
+    position: relative;
+    bottom: .17em;
+    width: 4px;
+    height: 4px;
+    transform: rotate(45deg);
+    flex: none;
+    background: var(--campaign-metal);
+    opacity: .7;
+}
+.page-players .player-card .player-live-panel--empty {
+    padding: .85rem 1rem;
+    color: var(--campaign-muted);
+    font: 500 .88rem/1.5 var(--font-ui);
+}
+@container player-card (max-width: 495px) {
+    .page-players .player-live-stats { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .page-players .player-live-stats span { white-space: normal; }
+    .page-players .player-live-lists { grid-template-columns: 1fr; }
+    .page-players .player-card .npc-desc { -webkit-line-clamp: 3; }
+}
+@container player-card (max-width: 380px) {
+    .page-players .player-live-stats:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+    .page-players .player-card .npc-desc { font-size: 1rem; }
+    .page-players .player-card .npc-name { padding-right: .3rem; font-size: clamp(1.3rem, 7.3cqw, 1.52rem); }
+    .page-players .player-card .arrow-icon { right: .7rem; top: .5rem; }
 }
 .roster-page .player-card--inactive {
     --card-accent: #9398a3;
@@ -868,7 +1249,7 @@ body.page-players {
     opacity: .78;
 }
 .roster-page .player-card--inactive:hover {
-    transform: translateY(-2px);
+    transform: none;
     border-color: rgba(155, 160, 170, .3);
     box-shadow: 0 18px 42px rgba(0, 0, 0, .26);
 }
@@ -920,19 +1301,14 @@ body.page-players {
     }
     .roster-page .npc-avatar-container { width: 90px; height: 90px; }
     .roster-page .npc-avatar-container::before { inset: -4px; }
-    .roster-page .npc-name { font-size: 1rem; }
+    .roster-page .npc-name { font-size: 1.3rem; }
     .roster-page .npc-role { max-width: 15rem; }
-    .roster-page .npc-desc { font-size: .72rem; -webkit-line-clamp: 2; }
+    .roster-page .npc-desc { font-size: .87rem; -webkit-line-clamp: 2; }
     .roster-page .arrow-icon { width: 30px; height: 30px; }
     .roster-page .npc-status-badge,
     .roster-page .npc-player-visibility-badge { top: .42rem; padding: .18rem .35rem; font-size: .44rem; }
     .roster-page .npc-status-badge { right: .42rem; }
     .roster-page .npc-player-visibility-badge { left: .42rem; }
-    .roster-page .player-live-panel { padding: .4rem; }
-    .roster-page .player-live-stats span:nth-child(n+3),
-    .roster-page .player-live-lists { display: none; }
-    .roster-page .player-companion-badge { width: 2.65rem; height: 2.65rem; }
-    .roster-page .player-sync-stamp { display: none; }
     .roster-page .npc-category-header,
     .roster-collection-header { align-items: flex-start; }
 }
@@ -1501,48 +1877,96 @@ body.has-managed-dialog{overflow:hidden}.managed-npc-create-overlay{position:fix
     max-height: calc(100dvh - 32px);
     overflow: auto;
     scrollbar-width: thin;
-    padding: 14px 12px;
-    border-inline-end: 1px solid #44343c;
+    padding: 10px 4px 4px;
+    scrollbar-color: var(--campaign-metal) transparent;
 }
+.page-npcs .npc-atlas-index[hidden], .page-npcs .npc-atlas-index .npc-index-toggle { display: none; }
 .page-npcs .npc-atlas-index h2 {
     margin: 0 0 12px;
-    color: #d9bd8e;
+    color: var(--campaign-metal);
     font: 600 .72rem/1.4 var(--font-ui);
     letter-spacing: .1em;
     text-transform: uppercase;
 }
-.page-npcs .npc-atlas-index nav { display: grid; gap: 4px; }
+.page-npcs .npc-atlas-index nav {
+    display: grid;
+    counter-reset: chapter;
+}
 .page-npcs .npc-atlas-index button {
-    display: flex;
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(1.7rem, max-content) minmax(0, 1fr) max-content;
     align-items: center;
-    gap: 9px;
+    gap: 7px;
     width: 100%;
-    min-height: 44px;
-    padding: 8px;
-    border: 1px solid transparent;
-    border-radius: 7px;
+    min-height: 40px;
+    padding: 7px;
+    border: 0;
     background: transparent;
-    color: #ded0bc;
+    color: var(--campaign-muted);
     font: 500 .76rem/1.4 var(--font-ui);
     overflow-wrap: anywhere;
     text-align: left;
     cursor: pointer;
 }
+.page-npcs .npc-atlas-index nav button {
+    counter-increment: chapter;
+    border-inline-start: 1px solid var(--campaign-line);
+}
+.page-npcs .npc-atlas-index nav button::before {
+    content: counter(chapter, upper-roman);
+    text-align: center;
+    font: 600 .84rem var(--campaign-display);
+    color: var(--campaign-metal);
+}
+.page-npcs .npc-atlas-index nav button::after {
+    content: attr(data-count);
+    font-size: .68rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--campaign-muted);
+}
 .page-npcs .npc-atlas-index button[hidden] { display: none; }
-.page-npcs .npc-atlas-index button:is(:hover, [aria-current]) { background: #2b222b; border-color: #5e4b53; }
-.page-npcs .npc-atlas-index button i { flex: none; width: 16px; color: #cfb282; text-align: center; }
+.page-npcs .npc-atlas-index button:is(:hover, [aria-current]) {
+    background: linear-gradient(90deg, var(--campaign-light), transparent);
+    color: var(--campaign-ink);
+}
+.page-npcs .npc-atlas-index nav button[aria-current] span::before {
+    content: "";
+    position: absolute;
+    left: -3.5px;
+    top: calc(50% - 3px);
+    width: 6px;
+    height: 6px;
+    transform: rotate(45deg);
+    background: var(--campaign-metal);
+    box-shadow: 0 0 8px rgba(var(--campaign-metal-rgb), .45);
+}
+.page-npcs .npc-atlas-index button i { flex: none; width: 16px; color: var(--campaign-metal); text-align: center; }
 .page-npcs .npc-atlas-index button:focus-visible,
-.page-npcs .npc-category-title:focus-visible { outline: 2px solid #dfc58c; outline-offset: 2px; }
+.page-npcs .npc-category-title:focus-visible { outline: 2px solid var(--campaign-metal); outline-offset: 2px; }
 .page-npcs .npc-atlas-workspace .npc-list { min-width: 0; }
 .page-npcs .npc-atlas-workspace .npc-category-group {
-    gap: 14px;
-    padding: 0 0 16px;
+    gap: 11px;
+    padding: 0 0 10px;
     border: 0;
-    border-bottom: 1px solid #44343c;
     border-radius: 0;
     background: none;
     box-shadow: none;
     scroll-margin-top: 20px;
+}
+.page-npcs .npc-atlas-workspace .npc-category-header {
+    position: relative;
+    isolation: isolate;
+}
+.page-npcs .npc-atlas-workspace .npc-category-header::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -18px 0 -12px -12px;
+    background: radial-gradient(ellipse min(100%, 30rem) 50% at 20% 50%,
+        color-mix(in srgb, var(--npc-category-tone) 10%, transparent), transparent);
+    mask-image: linear-gradient(90deg, transparent, black 44px);
+    pointer-events: none;
 }
 .page-npcs .npc-atlas-workspace .npc-list.is-category-dragging .npc-category-group {
     outline: 1px dashed #806856;
@@ -1553,14 +1977,14 @@ body.has-managed-dialog{overflow:hidden}.managed-npc-create-overlay{position:fix
     outline-offset: 4px;
 }
 .page-npcs .npc-atlas-workspace .npc-category-title {
-    font-size: clamp(1.1rem, 2vw, 1.55rem);
-    letter-spacing: .025em;
+    font: 600 clamp(1.4rem, 2.2vw, 1.95rem)/1.1 var(--campaign-display);
+    letter-spacing: -.01em;
     text-transform: none;
 }
 body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) {
     --npc-atlas-column-gap: 14px;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, max(176px, calc((100% - 6 * var(--npc-atlas-column-gap)) / 7))), 1fr));
-    gap: 28px var(--npc-atlas-column-gap);
+    gap: 18px var(--npc-atlas-column-gap);
 }
 .page-npcs .npc-atlas-plate { display: contents; }
 .page-npcs.roster-page .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) > .npc-card[data-roster-card="npc"] {
@@ -1571,25 +1995,38 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
     min-height: 0;
     padding: 0;
     border: 0;
+    border-top: 1px solid var(--campaign-line);
     border-radius: 0;
-    background: none;
+    background: linear-gradient(var(--campaign-panel), transparent);
     box-shadow: none;
     transform: none;
 }
 .page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) > .npc-card::before { content: none; }
 .page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) > .npc-card:focus-visible { outline: 2px solid #dfc58c; outline-offset: 4px; }
 .page-npcs :is(.npc-category-list, .npc-updated-list) .npc-atlas-plate {
+    position: relative;
     display: grid;
     place-items: center;
     width: 100%;
-    aspect-ratio: 5 / 6;
+    aspect-ratio: 1;
     overflow: hidden;
     isolation: isolate;
-    border: 1px solid color-mix(in srgb, var(--npc-category-tone) 12%, #252126);
-    border-radius: 8px;
-    background: radial-gradient(ellipse at 50% 43%,
-        color-mix(in srgb, var(--npc-category-tone) 9%, #302a30),
-        #211d22 56%, #151318);
+    border: 0;
+    border-radius: 0;
+    background: radial-gradient(circle, color-mix(in srgb, var(--npc-category-tone) 23%, var(--campaign-glow)), transparent 69%);
+}
+.page-npcs .npc-atlas-plate:not(.npc-atlas-plate--token)::before {
+    content: "";
+    position: absolute;
+    inset: 9%;
+    z-index: -1;
+    border-radius: 50%;
+    border: 1px solid var(--campaign-line);
+    pointer-events: none;
+}
+.page-npcs .npc-card:is(:hover, :focus-visible) .npc-atlas-plate::before {
+    border-color: var(--campaign-metal);
+    box-shadow: 0 0 25px var(--campaign-light);
 }
 .page-npcs :is(.npc-category-list, .npc-updated-list) .npc-card:is(:hover, :focus-visible) .npc-atlas-plate {
     border-color: color-mix(in srgb, var(--npc-category-tone) 36%, #393238);
@@ -1620,12 +2057,6 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
 .page-npcs :is(.npc-category-list, .npc-updated-list) .npc-atlas-plate .img-main:not([data-frame-circle]) {
     transform: translate(var(--img-x), var(--img-y)) scale(var(--img-scale-rest));
 }
-.page-npcs :is(.npc-category-list, .npc-updated-list) .npc-atlas-plate .img-hover:not([data-frame-circle]) {
-    transform: translate(var(--img-x), var(--img-y)) scale(var(--img-scale-hover));
-}
-.page-npcs :is(.npc-category-list, .npc-updated-list) .npc-card:not(.npc-card--no-avatar-swap) .npc-atlas-plate .npc-avatar-container .img-hover[data-frame-circle="1"] {
-    transform: scale(.85) !important;
-}
 @media (prefers-reduced-motion: reduce) {
     .page-npcs :is(.npc-category-list, .npc-updated-list) .npc-atlas-plate .npc-img-pop { transition: none; }
 }
@@ -1635,12 +2066,97 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
     overflow: hidden;
     border-radius: 50%;
 }
-.page-npcs :is(.npc-category-list, .npc-updated-list) .npc-atlas-plate--token .npc-avatar-container { border: 1px solid #967a59; }
+.page-npcs :is(.npc-category-list, .npc-updated-list) .npc-atlas-plate--token .npc-avatar-container { border: 0; }
+
+/* Illustrated gallery. Keep the compact directory independent of the art layer. */
+.npc-atlas-plate .npc-portrait { display: none; }
+.page-npcs.roster-page .npc-atlas-workspace .npc-list[data-view="gallery"] .npc-card[data-roster-card="npc"] {
+    container-type: inline-size;
+    border-top: 0;
+    background: none;
+}
+.page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate {
+    /* Keep the arch height at 40% of the width as the frame grows taller. */
+    aspect-ratio: 3 / 5;
+    border-radius: 50% 50% 4px 4px / 24% 24% 4px 4px;
+    border: 1px solid rgba(var(--campaign-metal-rgb), .36);
+    background:
+        radial-gradient(circle closest-side, transparent 82%, var(--campaign-line) 83%, transparent 84%),
+        radial-gradient(circle closest-side, transparent 89%, var(--campaign-light) 90%, transparent 91%),
+        radial-gradient(ellipse at 50% 47%, rgba(var(--campaign-glow-rgb), .4), transparent 68%),
+        linear-gradient(150deg, var(--campaign-panel), var(--campaign-base));
+    box-shadow: inset 0 0 35px #0005, 0 8px 18px #0003;
+}
+.page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate::before {
+    content: "✦";
+    position: absolute;
+    z-index: -1;
+    inset: auto auto 5%;
+    color: var(--campaign-metal);
+    font-size: .85rem;
+    border: none;
+    box-shadow: none;
+}
+.page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate::after {
+    content: "";
+    position: absolute;
+    z-index: 3;
+    inset: 5px;
+    border: 1px solid rgba(var(--campaign-metal-rgb), .35);
+    border-radius: inherit;
+    pointer-events: none;
+}
+.page-npcs .npc-list[data-view="gallery"] .npc-card:is(:hover, :focus-visible) .npc-atlas-plate,
+.page-npcs .npc-list[data-view="gallery"] .npc-card:is(:hover, :focus-visible) .npc-atlas-plate::after {
+    border-color: var(--campaign-metal);
+}
+.page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate .npc-avatar-container {
+    z-index: 2;
+    max-width: min(80%, var(--medallion-size, 100%));
+}
+.page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate .npc-img-pop:not([data-frame-circle]) {
+    object-fit: scale-down;
+}
+.roster-page .npc-card .npc-avatar-container:has(.img-main.is-rectangular:not([data-frame-circle])),
+.roster-page .npc-card .img-main.is-rectangular:not([data-frame-circle]) {
+    border-radius: 0;
+}
+.page-npcs .npc-list[data-view="gallery"] .npc-avatar-placeholder { display: none; }
+.page-npcs .npc-list[data-view="gallery"] .npc-card--main-unavailable .npc-atlas-plate:not(.is-illustrated)::before,
+.page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate:has(.npc-avatar-placeholder)::before {
+    content: attr(data-initial);
+    inset: auto;
+    font: italic 500 clamp(3rem, 5vw, 5rem)/1 var(--campaign-display);
+}
+.roster-page :is(.npc-list[data-view="gallery"], .roster-player-list) .npc-portrait {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+    pointer-events: none;
+    opacity: 0;
+}
+.roster-page :is(.npc-list[data-view="gallery"], .roster-player-list) .is-illustrated .npc-portrait { opacity: 1; }
+.roster-page :is(.npc-list[data-view="gallery"], .roster-player-list) .npc-portrait.is-framed {
+    object-fit: scale-down;
+    object-position: center;
+    padding: 8%;
+}
+.roster-page :is(.npc-list[data-view="gallery"], .roster-player-list) .is-illustrated .npc-avatar-container { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+    .roster-page :is(.npc-list[data-view="gallery"], .roster-player-list) .npc-avatar-container { transition: opacity .25s ease; }
+    .roster-page :is(.npc-list[data-view="gallery"], .roster-player-list) .npc-portrait { transition: opacity .25s ease; }
+}
 .page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) .npc-info {
     align-self: stretch;
-    margin-top: 7px;
-    padding: 8px 5px 4px;
-    border-top: 1px solid color-mix(in srgb, var(--npc-category-tone) 24%, transparent);
+    margin: 0;
+    padding: 12px 4px 8px;
+    text-align: center;
+    border: 0;
 }
 .page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) .npc-header {
     gap: 4px;
@@ -1648,10 +2164,41 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
     padding: 0;
     border: 0;
 }
-.page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) .npc-title-row .npc-status-badge {
-    position: absolute;
-    inset: .45rem .45rem auto auto;
-    z-index: 12;
+.page-npcs .npc-list[data-view="gallery"] .npc-info {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+.page-npcs .npc-list[data-view="gallery"] .npc-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.page-npcs .npc-list[data-view="gallery"] .npc-title-row .npc-name {
+    flex: none;
+    max-width: 100%;
+}
+.page-npcs .npc-atlas-workspace .npc-list[data-view="gallery"] .npc-title-row .npc-status-badge:not(.npc-life-state-control) {
+    --status-alive: #83cda5;
+    --status-dead: #ed9187;
+    --status-unknown: #e3b87c;
+    margin-block-start: auto;
+    padding-inline: 1.8rem;
+    background:
+        linear-gradient(90deg, transparent, var(--campaign-line)) left center / 1.35rem 1px no-repeat,
+        linear-gradient(90deg, var(--campaign-line), transparent) right center / 1.35rem 1px no-repeat;
+}
+.page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) .npc-title-row .npc-status-badge:not(.npc-life-state-control) {
+    position: static;
+    padding: 4px 0;
+    font-size: .64rem;
+    letter-spacing: .1em;
+    border: none;
+    background: none;
+}
+.page-npcs .npc-atlas-workspace .npc-title-row .npc-status-badge::before {
+    border-radius: 0;
+    transform: rotate(45deg);
+    box-shadow: none;
 }
 .page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) .npc-card:has(.npc-status-badge, .npc-player-visibility-badge) .npc-sync-badge {
     top: 2.1rem;
@@ -1660,18 +2207,38 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
     top: 3.8rem;
 }
 .page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) .npc-card[data-roster-card="npc"] .npc-name {
-    font-size: clamp(1rem, 1.4vw, 1.25rem);
-    line-height: 1.22;
+    font: 600 clamp(1.25rem, 10.8cqw, 1.65rem)/1.1 var(--campaign-display);
+    color: var(--campaign-ink);
+    text-transform: none;
+    letter-spacing: -.015em;
+    overflow-wrap: anywhere;
     text-wrap: balance;
 }
+.page-npcs .npc-atlas-workspace .npc-list[data-view="gallery"] .npc-card[data-roster-card="npc"] .npc-name.is-long-name {
+    font-size: clamp(1rem, 9.1cqw, 1.45rem);
+    letter-spacing: -.025em;
+}
 .page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) .npc-title-row {
-    align-items: flex-start;
+    display: contents;
+}
+.page-npcs .npc-atlas-workspace .npc-title-row .npc-status-badge {
+    order: 2;
+    justify-self: center;
 }
 .page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) .npc-card[data-roster-card="npc"] .npc-role {
     overflow: visible;
+    overflow-wrap: anywhere;
     text-overflow: clip;
-    color: #c8b8a6;
-    font: italic 400 .94rem/1.35 var(--font-body, Georgia, serif);
+    color: var(--campaign-muted);
+    font: italic 400 1.05rem/1.28 var(--font-body, Georgia, serif);
+    white-space: normal;
+    text-wrap: balance;
+    letter-spacing: 0;
+    text-transform: none;
+}
+.page-npcs .npc-atlas-workspace .npc-list[data-view="gallery"] .npc-role {
+    justify-self: center;
+    text-align: center;
 }
 .page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) :is(.npc-desc, .npc-kind-badge, .arrow-icon) { display: none; }
 .page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) .npc-card-actions {
@@ -1708,6 +2275,10 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
     color: #b5a89a;
     font: 500 .66rem/1.4 var(--font-ui);
     overflow-wrap: anywhere;
+}
+.page-npcs .npc-atlas-workspace .npc-list[data-view="gallery"] .npc-updated-meta {
+    justify-items: center;
+    color: var(--campaign-muted);
 }
 /* Direct category and life-state controls for the DM. */
 .page-npcs .npc-bulk-actions {
@@ -1899,13 +2470,153 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
 .npc-roster-picker-options [data-life-state="unknown"] > i:first-child { color: var(--status-unknown, #e9b55f); }
 .npc-roster-picker-options [data-life-state="dead"] > i:first-child { color: var(--status-dead, #e77a75); }
 .npc-roster-picker > p { margin: 12px 4px 4px; color: #c4b8aa; }
+/* Compact view preserves the original card link, order and image adjustments. */
+body.page-npcs.site-layout .npc-atlas-workspace .npc-list[data-view="list"] :is(.npc-category-list,.npc-updated-list) {
+    grid-template-columns: minmax(0,1fr);
+    gap: 0;
+}
+.page-npcs.roster-page .npc-atlas-workspace .npc-list[data-view="list"] :is(.npc-category-list,.npc-updated-list) > .npc-card[data-roster-card="npc"] {
+    grid-template-columns: clamp(64px, 7vw, 92px) minmax(0, 1fr);
+    grid-template-rows: auto;
+    align-items: center;
+    gap: .7rem;
+    padding: 5px;
+    background: transparent;
+}
+.page-npcs.roster-page .npc-atlas-workspace .npc-list[data-view="list"] :is(.npc-category-list,.npc-updated-list) > .npc-card[data-roster-card="npc"]:is(:hover,:focus-visible) {
+    background: linear-gradient(90deg, var(--campaign-light), transparent);
+}
+.page-npcs .npc-atlas-workspace .npc-list[data-view="list"] .npc-card .npc-info {
+    text-align: left;
+    align-self: center;
+    padding: 5px 0;
+}
+.page-npcs .npc-list[data-view="list"] .npc-header { grid-template-columns: minmax(0,1fr) auto; }
+.page-npcs .npc-atlas-workspace .npc-list[data-view="list"] .npc-card[data-roster-card="npc"] .npc-name {
+    font-size: clamp(1.2rem, 1.65vw, 1.48rem);
+    text-wrap: pretty;
+}
+.page-npcs .npc-list[data-view="list"] .npc-card .npc-role { max-width: 100%; }
+.page-npcs .npc-list[data-view="list"] .npc-header > * { grid-column: 1; }
+.page-npcs .npc-list[data-view="list"] .npc-title-row .npc-status-badge {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+}
+@media (min-width: 901px) and (max-width: 1060px) {
+    .page-npcs .npc-atlas-toolbar { gap: 8px; }
+    .page-npcs .npc-atlas-toolbar .roster-directory-tabs .roster-filter {
+        padding-inline: .4rem;
+        font-size: .73rem;
+    }
+    .page-npcs .npc-atlas-toolbar .roster-search { flex-basis: 174px; }
+}
+@media (min-width: 761px) and (max-width: 1200px) {
+    .page-npcs .npc-atlas-toolbar:has(.npc-edit-toggle:not([hidden])) .roster-directory-tabs { flex-basis: 100%; }
+}
+@media (max-width: 900px) {
+    .page-npcs .npc-atlas-heading { padding-inline-end: 0; }
+    .page-npcs:not(.is-embed) .npc-atlas-index {
+        top: calc(var(--sidebar-mobile-height) + 10px);
+        max-height: calc(100dvh - var(--sidebar-mobile-height) - 20px);
+    }
+    .page-npcs:not(.is-embed) .npc-atlas-workspace .npc-category-group {
+        scroll-margin-top: calc(var(--sidebar-mobile-height) + 10px);
+    }
+}
 @media (max-width: 760px) {
     .page-npcs .npc-atlas-workspace:has(> .npc-atlas-index:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
-    .page-npcs .npc-atlas-index { position: static; max-height: none; padding: 8px 0; border-inline-end: 0; }
-    .page-npcs .npc-atlas-index nav { display: flex; flex-wrap: wrap; }
-    .page-npcs .npc-atlas-index button { width: auto; max-width: 100%; }
+    .page-npcs .npc-atlas-workspace .npc-atlas-index { position: static; max-height: none; padding: 0 4px; }
+    .page-npcs .npc-atlas-index h2,
+    .page-npcs .npc-index-toggle[aria-expanded=false] + nav { display: none; }
+    .page-npcs .npc-atlas-index .npc-index-toggle {
+        display: flex;
+        width: 100%;
+        padding-inline: 2px;
+        color: var(--campaign-metal);
+        font-weight: 600;
+    }
+    .page-npcs .npc-index-toggle i:last-child { margin-left: auto; }
+    .page-npcs .npc-index-toggle[aria-expanded=true] i:last-child { transform: rotate(180deg); }
+    .page-npcs .npc-atlas-index nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+    .page-npcs .npc-atlas-index button { min-height: 44px; }
+    .page-npcs .npc-atlas-masthead { padding-block: 0 3px; }
+    .page-npcs .npc-atlas-toolbar { gap: 4px; }
+    .page-npcs .npc-atlas-toolbar .roster-directory-tabs { width: 100%; flex-direction: row; gap: 2px; }
+    .page-npcs .npc-atlas-toolbar :is(.roster-directory-primary,.roster-directory-secondary) {
+        display: contents;
+    }
+    .page-npcs .npc-atlas-toolbar .roster-directory-tabs .roster-filter,
+    .page-npcs .npc-atlas-masthead .roster-tools .roster-filter {
+        width: auto;
+        flex: 1;
+        min-height: 40px;
+        padding: 0 4px;
+        font-size: .69rem;
+    }
+    .page-npcs .npc-atlas-toolbar .roster-search { flex: 1 1 150px; }
+    .page-npcs .npc-atlas-toolbar .roster-search input { font-size: 1rem; min-width: 0; }
+    .page-npcs .npc-atlas-masthead .roster-tools { gap: 3px; }
+    .page-npcs .npc-atlas-masthead .roster-context-filters { flex: 1; padding: 0; gap: 0; }
+    .page-npcs .roster-context-filters[hidden] + .npc-sort-switch { width: 100%; }
+    .page-npcs .roster-context-filters[hidden] + .npc-sort-switch button { flex: 1; }
+    .page-npcs .npc-atlas-masthead .roster-tools .npc-sort-switch button { min-height: 40px; }
+    .page-npcs .npc-atlas-workspace { gap: 6px; }
+    .page-npcs .roster-shell { gap: 6px; }
     body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) {
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr));
         gap: 24px 10px;
     }
+}
+@media (max-width: 640px) {
+    .page-npcs .npc-atlas-heading {
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 4px 10px;
+        margin-bottom: 10px;
+    }
+    .page-npcs .npc-atlas-book {
+        width: 42px;
+        grid-row: span 2;
+    }
+    .page-npcs .npc-atlas-heading h1 { font-size: clamp(1.48rem, 7.3vw, 1.94rem); }
+    .page-npcs .npc-atlas-eyebrow,
+    .page-npcs .npc-atlas-rule { display: none; }
+    .page-npcs .npc-atlas-total {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: 8px;
+    }
+    .page-npcs .npc-atlas-total b { font: 600 .75rem/1.35 var(--font-ui); }
+    .page-npcs .npc-atlas-total span { letter-spacing: .1em; }
+    .page-npcs .npc-atlas-total span::before { content: "✦"; margin-inline-end: 8px; color: var(--campaign-metal); }
+    .page-npcs .npc-atlas-workspace .npc-category-group { gap: 8px; }
+    .page-npcs .npc-atlas-workspace .npc-category-header { min-height: 30px; gap: 8px; }
+    .page-npcs.roster-page .npc-category-title > i { width: 24px; }
+}
+@media (max-width: 570px) {
+    /* A long name gets the full text column, with its life state underneath. */
+    .page-npcs .npc-list[data-view="list"] .npc-header { grid-template-columns: minmax(0, 1fr); }
+    .page-npcs .npc-atlas-workspace .npc-list[data-view="list"] .npc-title-row .npc-status-badge {
+        grid-area: auto / 1;
+        justify-self: start;
+    }
+    .page-npcs .npc-atlas-workspace .npc-list[data-view="list"] .npc-card .npc-header { gap: .25rem; }
+    .page-npcs .npc-atlas-workspace .npc-list[data-view="list"] .npc-card .npc-header .npc-role { font-size: 1rem; }
+    /* Keep an isolated search match centered without enlarging one-item chapters. */
+    .page-npcs .npc-atlas-workspace:has(> .npc-atlas-index[hidden]) .npc-list[data-view="gallery"]
+      :is(.npc-category-list,.npc-updated-list):not(:has(> .npc-card:not([hidden]) ~ .npc-card:not([hidden]))) > .npc-card:not([hidden]) {
+        grid-column: 1 / -1;
+        justify-self: center;
+        width: min(100%, 240px);
+    }
+    .page-npcs .npc-atlas-masthead .roster-filter i { display: none; }
+    .page-npcs .roster-context-filters:not([hidden]) + .npc-sort-switch button span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .page-npcs .roster-context-filters:not([hidden]) + .npc-sort-switch button { width: 40px; padding: 0; }
 }

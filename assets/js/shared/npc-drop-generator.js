@@ -20,6 +20,7 @@
                     <textarea data-names rows="4" maxlength="605" placeholder="Piastra di Ferro&#10;Nucleo del Golem&#10;Occhio del golem"></textarea>
                 </label>
                 <p class="npc-avatar-generator__hint">Da 1 a 5 nomi, uno per riga. L’avatar salvato viene usato come riferimento per le icone a 1024 × 1024.</p>
+                <label class="npc-avatar-generator__direction">Prompt per le immagini del bottino (facoltativo)<textarea data-direction rows="2" maxlength="1500" placeholder="Materiali, colori e dettagli da riprendere in ogni oggetto"></textarea></label>
                 <div data-items></div>
             </div>
             <footer><span>Ogni generazione usa il budget API. La conferma aggiunge i drop selezionati a Materiali e all’inventario dell’NPC.</span><div>
@@ -28,6 +29,8 @@
             </div></footer>`;
         document.body.append(dialog);
         const get = selector => dialog.querySelector(selector);
+        window.CriptaImagePrompt?.attach(get("[data-direction]"), {actor,token,kind:"drop-art",
+            title:"Bottino",context:() => get("[data-names]").value});
         const controller = new AbortController();
         const drafts = new Map();
         const previews = new Map();
@@ -51,6 +54,7 @@
         };
 
         function updateControls() {
+            get("[data-direction]").disabled = busy || working() || publishing();
             get("[data-generate]").disabled = !enabled || busy || working() || publishing();
             get("[data-generate]").textContent = job ? "Genera nuova lista" : "Genera anteprime";
             get("[data-confirm]").disabled = busy || !job?.items.some(item =>
@@ -171,11 +175,13 @@
         get("[data-refresh]").addEventListener("click", refresh);
         get("[data-generate]").addEventListener("click", () => run(async () => {
             const names = get("[data-names]").value.split(/\r?\n/).map(name => name.trim()).filter(Boolean);
-            if (!requestId || JSON.stringify(names) !== lastNames) {
+            const direction = get("[data-direction]").value.trim();
+            const signature = JSON.stringify([names,direction]);
+            if (!requestId || signature !== lastNames) {
                 requestId = crypto.randomUUID();
-                lastNames = JSON.stringify(names);
+                lastNames = signature;
             }
-            const result = await (await request("", { names, requestId })).json();
+            const result = await (await request("", { names, direction, requestId })).json();
             requestId = null;
             return result;
         }));

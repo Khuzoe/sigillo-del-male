@@ -137,7 +137,7 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
         await page.waitForSelector(selector + ".npc-card--main-ready");
         const sources = await page.$$eval(selector + " .npc-img-pop", images =>
             images.map(image => new URL(image.src).pathname.split("/").pop()));
-        assert.deepEqual(sources, [expectedFile, expectedFile], "the idle and hover images use the visible form’s token");
+        assert.deepEqual(sources, [expectedFile], "the single roster image uses the visible form token");
         assert.ok(await page.$(selector + " .npc-atlas-plate--token"), "use the token framing on the card");
     }
     try {
@@ -385,7 +385,19 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
             const folder = 'media/campaigns/test/managed-actors/world/human/lore/decoration/';
             const decoration = {paper:folder + 'paper-first.webp', engraving:folder + 'engraving-first.webp'};
             assert.equal((await call(route,{expectedRevision:current.revision,data:{decoration}})).status,200);
+            const formsRoute = '/api/managed-actors/world/human/forms';
+            assert.equal((await call(formsRoute,{action:'link',key:'world:angel',label:'Angelica',expectedRevision:0})).status,200);
+            const {group} = await call(formsRoute);
+            assert.equal((await call(formsRoute,{action:'current',key:'world:angel',expectedRevision:group.revision})).status,200);
+            await page.goto(dossier + '&form=world:human');
+            await page.waitForSelector('.nf-slide[data-form-key="world:human"]');
+            await page.$eval('[data-managed-ai-tools]', button=>button.click());
+            await page.click('[data-ai-tool="dossier"]');
+            await page.waitForSelector('[data-dossier-writer][open]');
+            await page.select('[data-target]', ':engraving');
+            assert.equal(await page.$eval('[data-write]', button=>button.disabled),false,'the base form can engrave with its own avatar');
             await page.goto(dossier);
+            await page.waitForSelector('.nf-slide[data-form-key="world:angel"]');
             await page.waitForSelector('.is-reading-dossier.has-dossier-paper .has-dossier-engraving');
             assert.match(await page.$eval('.has-dossier-engraving', node => getComputedStyle(node,'::after').maskImage),/engraving-first/);
             const paper = () => page.$eval('main', main => getComputedStyle(main).backgroundImage);
@@ -407,6 +419,7 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
             await page.$eval('[data-dossier-ai]', button=>button.click());
             await page.waitForSelector('[data-dossier-writer][open]');
             await page.select('[data-target]', ':engraving');
+            assert.equal(await page.$eval('[data-write]', button=>button.disabled),false,'the alternate form can engrave with the dossier owner’s avatar');
             await page.click('[data-write]');
             await page.waitForSelector('.dossier-engraving-preview');
             assert.equal(writerRequests.at(-1).paperColor,'#1a1617');
@@ -416,7 +429,10 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
             await page.click('[data-apply]');
             const savedDecoration = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/human/profile'));
             await page.$eval('[data-managed-save]', button=>button.click());
-            assert.equal((await savedDecoration).status(),200);
+            const savedTheme = await savedDecoration;
+            assert.equal(savedTheme.status(),200);
+            assert.equal(JSON.parse(savedTheme.request().postData()).data.media.avatar.path,
+                group.forms.find(form=>form.key === 'world:human').media.avatar.path);
             const themed = (await call(route)).data;
             assert.match(themed.decoration.paper.slice(folder.length),/^paper-[a-f0-9]{24}\.webp$/);
             assert.match(themed.decoration.engraving.slice(folder.length),/^engraving-alpha-[a-f0-9]{24}\.webp$/);

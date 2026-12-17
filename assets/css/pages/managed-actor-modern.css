@@ -267,21 +267,6 @@ body.page-managed-actor .main-content{background:radial-gradient(circle at 74% -
     transition: opacity .38s ease, transform .45s cubic-bezier(.2,.75,.2,1), filter .3s ease;
     filter: drop-shadow(0 25px 28px rgba(0,0,0,.62));
 }
-.managed-actor-avatar .managed-actor-avatar-layer.is-idle,
-.managed-actor-avatar .managed-actor-avatar-layer.is-hover {
-    object-position: var(--managed-layer-x, 50%) var(--managed-layer-y, 50%);
-    transform: scale(var(--managed-layer-scale, 1));
-    opacity: 0;
-}
-.managed-avatar-button.has-idle .managed-actor-avatar-layer.is-base { opacity: 0; }
-.managed-avatar-button.has-idle .managed-actor-avatar-layer.is-idle { opacity: 1; }
-.managed-avatar-button.has-hover:hover .managed-actor-avatar-layer.is-base,
-.managed-avatar-button.has-hover:hover .managed-actor-avatar-layer.is-idle,
-.managed-avatar-button.has-hover:focus-visible .managed-actor-avatar-layer.is-base,
-.managed-avatar-button.has-hover:focus-visible .managed-actor-avatar-layer.is-idle { opacity: 0; }
-.managed-avatar-button.has-hover:hover .managed-actor-avatar-layer.is-hover,
-.managed-avatar-button.has-hover:focus-visible .managed-actor-avatar-layer.is-hover { opacity: 1; }
-.managed-avatar-button.has-hover:hover .managed-actor-avatar-layer.is-hover { filter: drop-shadow(0 30px 32px rgba(0,0,0,.7)); }
 .managed-avatar-button:focus-visible,
 .managed-token-button:focus-visible {
     outline: 2px solid var(--ma-gold-bright);
@@ -345,7 +330,7 @@ body.page-managed-actor .main-content{background:radial-gradient(circle at 74% -
     display: grid;
     border-radius: 17px;
 }
-.managed-actor-token .managed-token-button img {
+.managed-actor-token .managed-token-button :is(img, video) {
     width: 120px;
     height: 120px;
 }
@@ -400,7 +385,7 @@ body.managed-image-lightbox-open { overflow: hidden; }
     background: radial-gradient(circle, rgba(138,40,52,.18), transparent 68%);
     box-shadow: 0 0 90px rgba(138,40,52,.13);
 }
-.managed-image-lightbox img {
+.managed-image-lightbox :is(img, video) {
     display: block;
     max-width: min(88vw, 1080px);
     max-height: 84vh;
@@ -447,27 +432,20 @@ body.managed-image-lightbox-open { overflow: hidden; }
     .managed-actor-art { min-height: 440px; }
     .managed-actor-avatar { height: 440px; padding-inline: .35rem; }
     .managed-actor-aura { width: min(84%, 395px); }
-    .managed-actor-token .managed-token-button img { width: 96px; height: 96px; }
+    .managed-actor-token .managed-token-button :is(img, video) { width: 96px; height: 96px; }
 }
 @media (max-width: 560px) {
     .managed-actor-art { min-height: 380px; }
     .managed-actor-avatar { height: 380px; padding-inline: .15rem; }
     .managed-actor-aura { width: min(88%, 350px); }
     .managed-actor-token { right: .55rem; bottom: .55rem; }
-    .managed-actor-token .managed-token-button img { width: 84px; height: 84px; }
+    .managed-actor-token .managed-token-button :is(img, video) { width: 84px; height: 84px; }
     .managed-avatar-animation-label { left: .25rem; bottom: .6rem; }
     .managed-image-zoom-hint { opacity: .72; transform: none; }
     .managed-image-lightbox { padding: .7rem; }
-    .managed-image-lightbox img { max-width: 94vw; max-height: 82vh; }
+    .managed-image-lightbox :is(img, video) { max-width: 94vw; max-height: 82vh; }
 }
-@media (hover: none) {
-    .managed-avatar-button.has-hover:not(.has-idle) .managed-actor-avatar-layer.is-base,
-    .managed-avatar-button.has-hover.has-idle .managed-actor-avatar-layer.is-idle { animation: managed-touch-rest 5s ease-in-out infinite; }
-    .managed-avatar-button.has-hover .managed-actor-avatar-layer.is-hover { animation: managed-touch-hover 5s ease-in-out infinite; }
-    @keyframes managed-touch-rest { 0%,42%,100% { opacity: 1; } 55%,88% { opacity: 0; } }
-    @keyframes managed-touch-hover { 0%,42%,100% { opacity: 0; } 55%,88% { opacity: 1; } }
-}
-/* Separate living portrait */
+/* Medaglione */
 .managed-actor-site-animation {
     position: absolute;
     z-index: 4;
@@ -483,12 +461,11 @@ body.managed-image-lightbox-open { overflow: hidden; }
     background: linear-gradient(145deg, rgba(37, 28, 46, .84), rgba(8, 8, 11, .88));
     box-shadow: 0 18px 38px rgba(0, 0, 0, .52), inset 0 1px rgba(255, 255, 255, .035);
     backdrop-filter: blur(11px);
-    transition: transform .25s ease, border-color .25s ease;
+    transition: border-color .25s ease;
 }
 .managed-actor-site-animation:hover,
 .managed-actor-site-animation:focus-within {
-    transform: translateY(-4px) rotate(1deg);
-    border-color: rgba(188, 146, 223, .58);
+    border-color: var(--campaign-metal);
 }
 .managed-site-animation-button {
     position: relative;
@@ -528,11 +505,6 @@ body.managed-image-lightbox-open { overflow: hidden; }
     filter: drop-shadow(0 9px 12px rgba(0, 0, 0, .48));
 }
 .managed-site-animation-layer.is-rest { opacity: 1; }
-.managed-site-animation-layer.is-hover { opacity: 0; }
-.managed-actor-site-animation.has-hover:hover .managed-site-animation-layer.is-rest,
-.managed-actor-site-animation.has-hover:focus-within .managed-site-animation-layer.is-rest { opacity: 0; }
-.managed-actor-site-animation.has-hover:hover .managed-site-animation-layer.is-hover,
-.managed-actor-site-animation.has-hover:focus-within .managed-site-animation-layer.is-hover { opacity: 1; }
 .managed-actor-site-animation figcaption {
     display: inline-flex;
     align-items: center;
@@ -564,10 +536,6 @@ body.managed-image-lightbox-open { overflow: hidden; }
     .managed-actor-site-animation { left: .55rem; bottom: .55rem; padding: .32rem .32rem .24rem; border-radius: 15px; }
     .managed-site-animation-stack { width: 76px; height: 76px; border-radius: 12px; }
     .managed-actor-site-animation figcaption { font-size: .45rem; }
-}
-@media (hover: none) {
-    .managed-actor-site-animation.has-hover .managed-site-animation-layer.is-rest { animation: managed-touch-rest 5s ease-in-out infinite; }
-    .managed-actor-site-animation.has-hover .managed-site-animation-layer.is-hover { animation: managed-touch-hover 5s ease-in-out infinite; }
 }
 /* Compact hero media controls */
 .managed-actor-hero:has(.managed-actor-title .managed-actor-media-dock) {
@@ -615,7 +583,7 @@ body.managed-image-lightbox-open { overflow: hidden; }
     padding: .3rem;
     border-radius: 15px;
 }
-.managed-actor-title .managed-actor-token .managed-token-button img {
+.managed-actor-title .managed-actor-token .managed-token-button :is(img, video) {
     width: 112px;
     height: 112px;
 }
@@ -641,14 +609,6 @@ body.managed-image-lightbox-open { overflow: hidden; }
     opacity: 1;
     transition: opacity .42s ease, filter .35s ease;
 }
-.managed-image-lightbox-stage .managed-image-lightbox-layer.is-hover { opacity: 0; }
-.managed-image-lightbox.has-hover .managed-image-lightbox-stage:hover .managed-image-lightbox-layer.is-rest,
-.managed-image-lightbox.has-hover.is-pointer-hover .managed-image-lightbox-layer.is-rest { opacity: 0; }
-.managed-image-lightbox.has-hover .managed-image-lightbox-stage:hover .managed-image-lightbox-layer.is-hover,
-.managed-image-lightbox.has-hover.is-pointer-hover .managed-image-lightbox-layer.is-hover { opacity: 1; }
-.managed-image-lightbox.has-hover .managed-image-lightbox-layer.is-hover {
-    filter: drop-shadow(0 34px 46px rgba(0, 0, 0, .74));
-}
 @media (max-width: 860px) {
     .managed-actor-hero:has(.managed-actor-title .managed-actor-media-dock) {
         min-height: 0;
@@ -656,7 +616,7 @@ body.managed-image-lightbox-open { overflow: hidden; }
     }
     .managed-actor-title .managed-actor-media-dock { margin-top: .65rem; }
     .managed-actor-title .managed-site-animation-stack { width: 88px; height: 88px; }
-    .managed-actor-title .managed-actor-token .managed-token-button img { width: 96px; height: 96px; }
+    .managed-actor-title .managed-actor-token .managed-token-button :is(img, video) { width: 96px; height: 96px; }
 }
 @media (max-width: 560px) {
     .managed-actor-title .managed-actor-media-dock {
@@ -666,16 +626,7 @@ body.managed-image-lightbox-open { overflow: hidden; }
         border-radius: 15px;
     }
     .managed-actor-title .managed-site-animation-stack { width: 66px; height: 66px; }
-    .managed-actor-title .managed-actor-token .managed-token-button img { width: 74px; height: 74px; }
-}
-@media (hover: none) {
-    .managed-image-lightbox.has-hover .managed-image-lightbox-layer.is-rest { animation: managed-lightbox-rest 5s ease-in-out infinite; }
-    .managed-image-lightbox.has-hover .managed-image-lightbox-layer.is-hover { animation: managed-lightbox-hover 5s ease-in-out infinite; }
-    @keyframes managed-lightbox-rest { 0%, 42%, 100% { opacity: 1; } 55%, 88% { opacity: 0; } }
-    @keyframes managed-lightbox-hover { 0%, 42%, 100% { opacity: 0; } 55%, 88% { opacity: 1; } }
-}
-@media (prefers-reduced-motion: reduce) {
-    .managed-image-lightbox.has-hover .managed-image-lightbox-layer { animation: none !important; transition: none; }
+    .managed-actor-title .managed-actor-token .managed-token-button :is(img, video) { width: 74px; height: 74px; }
 }
 /* Spell preparation states */
 .managed-spell-preparation {
@@ -1630,20 +1581,6 @@ body.managed-image-lightbox-open { overflow: hidden; }
     .managed-companion-vitals { grid-template-columns: 1fr 1fr; }
 }
 
-.managed-companion-stage .is-hover {
-    opacity: 0;
-}
-
-.managed-companion-card:hover .managed-companion-stage .is-idle:has(+ .is-hover) {
-    opacity: 0;
-    transform: scale(1.035);
-}
-
-.managed-companion-card:hover .managed-companion-stage .is-hover {
-    opacity: 1;
-    transform: scale(1.035);
-}
-
 /* Companion autosufficiente: immagini, riepilogo e scheda completa restano nella pagina. */
 .managed-companion-portrait-zoom {
     position: absolute;
@@ -2388,13 +2325,13 @@ body.managed-image-lightbox-open { overflow: hidden; }
     backdrop-filter: blur(12px);
 }
 
-.managed-actor-art > .managed-actor-token .managed-token-button img {
+.managed-actor-art > .managed-actor-token .managed-token-button :is(img, video) {
     width: 142px;
     height: 142px;
 }
 
 @media (max-width: 860px) {
-    .managed-actor-art > .managed-actor-token .managed-token-button img {
+    .managed-actor-art > .managed-actor-token .managed-token-button :is(img, video) {
         width: 116px;
         height: 116px;
     }
@@ -2402,7 +2339,7 @@ body.managed-image-lightbox-open { overflow: hidden; }
 
 @media (max-width: 560px) {
     .managed-actor-art > .managed-actor-token { right: .7rem; bottom: .7rem; }
-    .managed-actor-art > .managed-actor-token .managed-token-button img {
+    .managed-actor-art > .managed-actor-token .managed-token-button :is(img, video) {
         width: 94px;
         height: 94px;
     }
@@ -4014,3 +3951,6 @@ body.managed-image-lightbox-open { overflow: hidden; }
     .managed-media-strip .managed-card-slot { grid-template-columns: minmax(0, 1fr); }
     .managed-media-strip .managed-card-slot > * { grid-column: 1; grid-row: auto; }
 }
+
+.managed-image-lightbox img[hidden] { display: none; }
+.managed-variant-preview cripta-token-video video { max-width: 120px; max-height: 120px; aspect-ratio: 1; }

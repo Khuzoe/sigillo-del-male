@@ -40,23 +40,28 @@ export async function handleNpcSheetAi(request,route,campaignId,env,services){
   if(route.action==='stop')return generationStopResponse(await call('stop',{id:route.jobId,attemptId:body.attemptId}));
   if(!route.action){
    if(!env.OPENAI_API_KEY)return fail('Il generatore deve essere attivato dall’amministratore.',503);
-   const statblock=body.mode==='statblock';
-   if(!/^[a-f0-9-]{36}$/i.test(body.requestId||'')||!['general','translate','statblock'].includes(body.mode)||typeof body.details!=='string')return fail('Richiesta di modifica della scheda non valida.');
+   const statblock=body.mode==='statblock',audit=body.mode==='automate';
+   if(!/^[a-f0-9-]{36}$/i.test(body.requestId||'')||!['general','translate','statblock','automate'].includes(body.mode)||typeof body.details!=='string')return fail('Richiesta di modifica della scheda non valida.');
    if(statblock&&body.details.length>STATBLOCK_TEXT_LIMIT)return fail(`Lo statblock può contenere fino a ${STATBLOCK_TEXT_LIMIT} caratteri.`);
-   if(!statblock&&(!body.details.trim()||body.details.length>8000))return fail('Descrivi le modifiche entro 8000 caratteri.');
+   if(!statblock&&((!audit&&!body.details.trim())||body.details.length>8000))return fail('Descrivi le modifiche entro 8000 caratteri.');
    const existing=await call('public-job',{id:body.requestId});if(existing.status!==404)return existing;
+   if(audit&&latest.nativeSheetAutomate!==1)return fail('Aggiorna il Worker per automatizzare la scheda. Nessuna generazione avviata.',503);
    if(statblock&&!latest.nativeSheetStatblock)return fail('Il servizio sta aggiornando la conversione degli statblock. Riprova tra poco.',503);
    if(latest.nativeSheetVisualInput!==NPC_SHEET_VISUAL_INPUT_VERSION)return fail('Il generatore si sta aggiornando per usare il riferimento visivo. Nessuna chiamata AI è stata avviata. Riprova tra poco.',503);
    const options=npcSheetAiOptions(record,actor,body.mode),{source,context:sheetContext}=npcSheetAiContext(record,actor,options);
+   if(audit&&!sheetContext.contract.abilityIds.some(id=>!sheetContext.contract.manualActionIds.includes(id)))return fail('Nessuna capacità da automatizzare. Aggiungi prima una capacità o un incantesimo. Il multiattacco resta manuale.',409);
+   const capability=actor.definition?.editor?.automation;
+   if(options.mode!=="translate"&&capability?.composition===1&&[2,3,4].includes(capability.catalog))sheetContext.catalogVersion=capability.catalog;
    const pending=await services.readNativeCommands(campaignId,route);if(pending.some(command=>command.status==='pending'))return fail('Attendi la sincronizzazione delle modifiche già inviate a questo NPC prima di avviare una nuova proposta.',409);
    let baseDraft=null;
    if(body.baseDraft){
     const previous=await call('job',{id:body.baseJobId||latest.job?.id});if(!previous.ok)return fail('La bozza precedente non è disponibile. Apri una nuova richiesta.',409);
     const {job}=await previous.json();if(job.format!==NPC_SHEET_AI_FORMAT)return fail('Bozza precedente non valida.',409);
+    if(job.options.mode!==options.mode)return fail('Avvia una nuova richiesta per cambiare modalità.',409);
     baseDraft=validateNpcSheetDraft(body.baseDraft,job.actorSource,job.options);
     npcSheetCommandPlan(baseDraft,job.actorSource,record.snapshot.actor,options,{forDelivery:false});
    }
-   const referenceKey=statblock?'':avatarReferenceKey(actor.media?.avatar?.path,campaignId);
+   const referenceKey=statblock||audit?'':avatarReferenceKey(actor.media?.avatar?.path,campaignId);
    let referenceEtag='';
    if(referenceKey){
     if(!env.MEDIA_BUCKET)return fail('L’archivio immagini non è disponibile. Nessuna chiamata AI è stata avviata.',503);

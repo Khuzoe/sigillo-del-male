@@ -1938,6 +1938,8 @@
             const distance = targetDate - now;
 
             if (distance < 0) {
+                const heading = root.querySelector('.next-title');
+                if (heading?.textContent.trim() === 'Prossima Sessione') heading.textContent = 'Appuntamento';
                 if (distance > -14400000) {
                     countdownEl.innerHTML = '<div class="session-live">SESSIONE IN CORSO!</div>';
                 } else {

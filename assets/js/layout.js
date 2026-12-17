@@ -406,6 +406,12 @@ function markInitialInlineHeadStyles() {
 async function applyCurrentCampaignConfig(basePath = getBasePath()) {
     currentCampaignConfig = await loadCampaignConfig(getCampaignId());
     document.documentElement.dataset.campaign = currentCampaignConfig.id || getCampaignId();
+    const name = currentCampaignConfig.name;
+    if (name) {
+        document.title = getCurrentPageId() === 'index'
+            ? `${name} - Home`
+            : document.title.replace(/ \| (?:Cripta di Sangue|Sigillo del Male)$/i, () => ` | ${name}`);
+    }
     loadCampaignTheme(currentCampaignConfig, basePath);
 }
 

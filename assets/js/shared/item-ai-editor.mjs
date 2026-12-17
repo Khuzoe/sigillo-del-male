@@ -1,4 +1,4 @@
-import { openSkillNodeGenerator } from './skill-node-generator.mjs?v=20261207-icone';
+import { openSkillNodeGenerator } from './skill-node-generator.mjs?v=20261217-astra';
 import { captureCatalogReview, catalogProposal } from './catalog-item-review.mjs?v=20261122-flag';
 import {addCatalogActions, catalogActionKey, catalogActionPlan, catalogMechanicsProposal, catalogMechanicsSource, describeCatalogAction} from './catalog-item-mechanics.mjs?v=20261207-armi';
 import {describeCatalogEffect} from './catalog-item-effects.mjs';

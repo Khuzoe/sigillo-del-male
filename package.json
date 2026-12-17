@@ -37,6 +37,7 @@
     "test:npc-visibility": "node --experimental-default-type=module scripts/test-npc-visibility.mjs",
     "test:npc-forms": "node --experimental-default-type=module scripts/test-npc-forms.mjs",
     "test:npc-banner-height": "node --experimental-default-type=module scripts/test-npc-banner-height.mjs",
+    "test:image-prompt": "node scripts/test-image-prompt.mjs",
     "test:ai-settings": "node --experimental-default-type=module scripts/test-ai-settings.mjs",
     "test:avatar-generation": "node --experimental-default-type=module scripts/test-avatar-generation.mjs",
     "test:token-generation": "node scripts/test-token-generation.mjs",

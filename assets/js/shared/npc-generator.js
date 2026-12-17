@@ -26,10 +26,14 @@
             <p class="npc-avatar-generator__status" data-status role="status" aria-live="polite">Caricamento della bozza…</p>
             <button type="button" data-refresh hidden>Controlla stato</button>
             <form data-form>
+                <p class="npc-avatar-generator__hint">Qui crei identità, immagini e scheda di base. Per i tiri e le abilità usa <strong>Strumenti AI</strong> sulla scheda sincronizzata.</p>
               <div class="npc-generator__identity">
                 <label>Nome<input name="name" required maxlength="180" autocomplete="off" aria-describedby="npc-generator-name-feedback" placeholder="Il nome del nuovo NPC"><small id="npc-generator-name-feedback" data-create-name-feedback aria-live="polite"></small></label>
                 <label>Categoria / sottocategoria<select name="categoryId"><option value="">Senza categoria</option></select></label>
                 <label class="npc-generator__wide">Breve descrizione <span data-description-hint hidden>Facoltativa con un concept del personaggio</span><textarea name="description" required maxlength="1500" rows="3" placeholder="Aspetto, abiti, personalità e dettagli che vuoi vedere nell’immagine."></textarea></label>
+                <div class="npc-art-direction"><label>Prompt avatar <span>(facoltativo)</span><textarea name="avatarDirection" maxlength="1500" rows="2" placeholder="Gesto, inquadratura e luce"></textarea></label></div>
+                <div class="npc-art-direction"><label>Prompt token <span>(facoltativo)</span><textarea name="tokenDirection" maxlength="1500" rows="2" placeholder="Espressione, colori e cornice"></textarea></label></div>
+                <small class="npc-generator__wide">I prompt guidano solo le immagini. La breve descrizione sarà usata nel dossier.</small>
               </div>
               <details class="npc-generator__references"><summary>Immagini di riferimento <span data-reference-count>0 / 3 · facoltative</span></summary>
                 <p>Allega un personaggio, un emblema o un oggetto, oppure scegli un NPC della campagna. Per ogni immagine puoi indicare cosa riprendere.</p>
@@ -45,7 +49,7 @@
                 <label>Qualità<select name="quality"><option value="medium">Media</option><option value="high" selected>Alta</option><option value="xhigh">Extra alta · alto costo</option></select></label>
                 <label class="npc-generator__wide">Risoluzione<select name="resolution"><option value="medium">Media · avatar lato lungo 1536 px · token 1024 × 1024</option><option value="high" selected>Alta · avatar lato lungo 2304 px · token 1536 × 1536</option><option value="2k">2K · avatar lato lungo 2560 px · token 2048 × 2048 · alto costo</option></select></label>
                 <label class="npc-avatar-generator__orientation npc-generator__wide"><input type="checkbox" name="landscape">Avatar orizzontale (16:9)</label>
-              </div><p>La descrizione viene salvata nel dossier. Foundry crea la scheda con le statistiche iniziali del flusso di creazione.</p></details>
+              </div><p>La descrizione va nel dossier. Foundry crea la scheda di base. Dopo la sincronizzazione, apri Strumenti AI → Modifica scheda NPC per preparare statistiche e abilità.</p></details>
               <details class="npc-generator__settings npc-generator__poses" data-poses hidden><summary>Pose per la scheda NPC · facoltative</summary>
                 <p>Prepara un ritratto senza cornice per la scheda. Passando sul ritratto si vedrà la seconda posa. Ogni posa generata richiede una chiamata AI.</p>
                 <label data-idle-direction-field hidden>Indicazioni per l’idle (facoltative)<textarea rows="2" maxlength="500" data-idle-direction placeholder="Ad esempio, tiene una mano sulla tesa del cappello e guarda di lato."></textarea></label>
@@ -96,6 +100,17 @@
         let job = null, busy = false, loaded = false, enabled = false, canStop = false, closed = false, applying = false;
         let timer, zoom, pendingRequest = null, storageKey = "", references = [];
         let resolutions = [], qualities = [], landscapeSupported = false, posesSupported = false, poseReferencesSupported = false;
+        const imageContext = () => [
+            field("name").value, field("description").value,
+            ...references.map(ref => [ref.purpose, ref.name, ref.note].filter(Boolean).join(" · "))
+        ];
+        const attachPrompt = (input, kind, title, extra) => window.CriptaImagePrompt?.attach(input, {
+            token, campaign, kind, title, context: () => [...imageContext(), extra?.()]
+        });
+        attachPrompt(field("avatarDirection"), "npc-avatar", "Avatar", () => selectedRatio());
+        attachPrompt(field("tokenDirection"), "npc-token", "Token", () => field("avatarDirection").value);
+        attachPrompt(el("[data-idle-direction]"), "npc-idle", "Posa a riposo", () => field("avatarDirection").value);
+        attachPrompt(el("[data-direction]"), "npc-hover", "Posa al passaggio del mouse", () => el("[data-idle-direction]").value);
         const selectedRatio = () => field("landscape").checked ? "16:9" : "9:16";
         let loadingReferences = false, referenceError = "", referencesPicker;
         let conceptSupported = false, checkingFiles = false;
@@ -276,6 +291,8 @@
                 }
             }
             field("landscape").checked = (input.aspectRatio ?? input.options?.aspectRatio) === "16:9";
+            field("avatarDirection").value = input.avatarDirection || "";
+            field("tokenDirection").value = input.tokenDirection || "";
             el("[data-idle-direction]").value = input.idleDirection || "";
             el("[data-direction]").value = input.poseDirection || input.direction || "";
             references = refs.map(reference => ({ ...reference })); renderReferences();
@@ -396,6 +413,7 @@
                     const picker = poseAction === 'generate-idle' ? posePickers.idle : poseAction === 'generate-hover' ? posePickers.hover : null;
                     const sources = picker ? await picker.upload(async image => (await request("/concepts", image)).json()) : {};
                     remember({ ...sources, requestId: crypto.randomUUID(), aspectRatio: reuse ? job.options?.aspectRatio || "9:16" : selectedRatio(), form: readForm(), references: refs, quality: field("quality").value, resolution: field("resolution").value,
+                        avatarDirection: field("avatarDirection").value.trim(), tokenDirection: field("tokenDirection").value.trim(),
                         ...(poseAction ? { poseAction, uploadId, idleRevision: previews.idle?.id } : {}),
                         ...(poseAction === "generate-idle" ? { idleDirection: el("[data-idle-direction]").value.trim() } : {}),
                         ...(poseAction === "generate-hover" ? { direction: el("[data-direction]").value.trim() } : {}),

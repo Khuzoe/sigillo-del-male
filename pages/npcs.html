@@ -8,32 +8,36 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&family=Montserrat:wght@400;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="../assets/css/abyssal.css?v=20260715-sidebar-visual2">
+    <link rel="stylesheet" href="../assets/css/abyssal.css?v=20261212-portrait-fit">
     <link rel="stylesheet" href="../assets/css/pages/managed-actors.css?v=20260713-frame-circle2" data-page-style>
-    <link rel="stylesheet" href="../assets/css/pages/roster-modern.css?v=20261125-npc-fondale" data-page-style>
+    <link rel="stylesheet" href="../assets/css/pages/roster-modern.css?v=20261216-gallery" data-page-style>
     <link rel="stylesheet" href="../assets/css/pages/npc-categories.css?v=20260805-npc-sections1" data-page-style>
-    <link rel="stylesheet" href="../assets/css/components/archive-hero.css?v=20260719-archive-hero2">
-    <link rel="stylesheet" href="../assets/css/components/page-layout.css?v=20260915-layout1" data-page-style>
+    <link rel="stylesheet" href="../assets/css/components/page-layout.css?v=20261212-gallery" data-page-style>
     <link rel="stylesheet" href="../assets/css/components/npc-avatar-generator.css?v=20261201-pose-refs" data-page-style>
     <link rel="stylesheet" href="../assets/css/components/npc-generator.css?v=20261123-poses" data-page-style>
+    <link rel="stylesheet" href="../assets/css/components/wiki-interface.css?v=20261212-wiki" data-page-style>
+    <link rel="stylesheet" href="../assets/css/components/image-prompt.css?v=20261217-astra" data-page-style>
 </head>
 <body class="page-npcs roster-page site-layout">
     <nav class="sidebar" id="sidebar-container"></nav>
     <main class="main-content">
         <div class="roster-page-inner page-frame">
-            <header class="roster-hero roster-hero--npcs archive-hero archive-hero--npcs">
-                <div class="roster-hero-copy archive-hero__copy">
-                    <div class="roster-hero-eyebrow archive-hero__eyebrow"><span></span>Volti della campagna</div>
+            <header class="npc-atlas-heading">
+                <svg class="npc-atlas-book" viewBox="0 0 72 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M36 58Q23 50 4 54V24l5-1m27 35q13-8 32-4V24l-5-1"/>
+                    <path d="M36 54Q26 46 9 49V18q16-2 27 9 11-11 27-9v31q-17-3-27 5V27Z" fill="currentColor" fill-opacity=".08"/>
+                    <path d="M15 25q9 0 15 5m-15 2q9 0 15 5m-15 2q7 0 11 3m31-17q-9 0-15 5m15 2q-9 0-15 5m15 2q-7 0-11 3" opacity=".6"/>
+                    <path d="M36 2q1 9 8 10-7 1-8 10-1-9-8-10 7-1 8-10Z" fill="currentColor" stroke="none"/>
+                    <path d="m22 8 3 5M50 8l-3 5M15 12l2 1m40-1-2 1M32 58l4 3 4-3"/>
+                </svg>
+                <div>
+                    <div class="npc-atlas-eyebrow">Volti della campagna</div>
                     <h1 id="npc-page-title">Atlante degli NPC</h1>
-
-                    <div class="roster-hero-meta archive-hero__meta">
-                        <span class="roster-count-pill"><i class="fas fa-masks-theater" aria-hidden="true"></i><b id="npc-count">0 NPC</b></span>
-                        <span><i class="fas fa-book-open" aria-hidden="true"></i>Dossier condivisi</span>
-                    </div>
                 </div>
-                <div class="roster-hero-sigil archive-hero__sigil" aria-hidden="true">
-                    <span class="roster-hero-orbit archive-hero__orbit"></span>
-                    <span class="roster-hero-emblem archive-hero__emblem"><i class="fas fa-masks-theater"></i></span>
+                <span class="npc-atlas-rule" aria-hidden="true">✦</span>
+                <div class="npc-atlas-total">
+                    <b id="npc-count">0 NPC</b>
+                    <span>Dossier condivisi</span>
                 </div>
             </header>
 
@@ -53,9 +57,13 @@
                         </div>
                         <label class="roster-search">
                             <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-                            <input id="npc-search" type="search" aria-label="Cerca NPC per nome, ruolo o categoria" placeholder="Cerca nome, ruolo, tipo o categoria..." autocomplete="off">
+                            <input id="npc-search" type="search" aria-label="Cerca per nome, ruolo, tipo o categoria" placeholder="Nome, ruolo, tipo…" autocomplete="off">
                             <span aria-hidden="true">Cerca</span>
                         </label>
+                        <div class="npc-view-switch" role="group" aria-label="Visualizzazione NPC">
+                            <button type="button" data-npc-view="gallery" aria-pressed="true" aria-label="Galleria" title="Galleria"><i class="fas fa-grip" aria-hidden="true"></i><span>Galleria</span></button>
+                            <button type="button" data-npc-view="list" aria-pressed="false" aria-label="Elenco" title="Elenco"><i class="fas fa-list" aria-hidden="true"></i><span>Elenco</span></button>
+                        </div>
                         <button class="roster-secondary-action npc-edit-toggle" type="button" data-npc-edit-toggle aria-pressed="false" hidden>
                             <i class="fas fa-pen" aria-hidden="true"></i><span>Modifica</span>
                         </button>
@@ -68,8 +76,8 @@
                             <button class="roster-filter" type="button" data-roster-filter="morto" aria-pressed="false"><i class="fas fa-skull"></i>Morti</button>
                         </div>
                         <div class="npc-sort-switch" data-npc-sort-switch role="group" aria-label="Ordina l'elenco NPC">
-                            <button class="is-active" type="button" data-npc-sort="categories" aria-pressed="true"><i class="fas fa-folder-tree" aria-hidden="true"></i><span>Categorie</span></button>
-                            <button type="button" data-npc-sort="updated" aria-pressed="false"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>Ultima modifica</span></button>
+                            <button class="is-active" type="button" data-npc-sort="categories" title="Categorie" aria-pressed="true"><i class="fas fa-folder-tree" aria-hidden="true"></i><span>Categorie</span></button>
+                            <button type="button" data-npc-sort="updated" title="Ultima modifica" aria-pressed="false"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>Ultima modifica</span></button>
                         </div>
                         <button class="roster-secondary-action" type="button" data-npc-category-manager data-npc-edit-action hidden>
                             <i class="fas fa-sliders" aria-hidden="true"></i><span>Gestisci categorie</span>
@@ -94,7 +102,11 @@
                 <div class="npc-atlas-workspace">
                     <aside class="npc-atlas-index" hidden>
                         <h2>Indice dei capitoli</h2>
-                        <nav data-npc-atlas-index aria-label="Categorie NPC"></nav>
+                        <button type="button" class="npc-index-toggle" aria-expanded="false" aria-controls="npc-chapters">
+                            <i class="fas fa-book-open" aria-hidden="true"></i>Indice dei capitoli
+                            <span data-chapter-count></span><i class="fas fa-chevron-down" aria-hidden="true"></i>
+                        </button>
+                        <nav id="npc-chapters" data-npc-atlas-index aria-label="Categorie NPC"></nav>
                     </aside>
                     <div class="npc-list" data-roster-list="npcs">
                         <div class="npc-card npc-card--loading" aria-hidden="true">
@@ -116,15 +128,16 @@
     </main>
 
     <script src="../assets/js/spoiler-policy.js"></script>
-    <script src="../assets/js/layout.js?v=20261130-resource-loading"></script>
+    <script src="../assets/js/layout.js?v=20261211-atlas"></script>
     <script src="../assets/js/shared/markdown.js"></script>
     <script src="../assets/js/shared/media-service.js"></script>
     <script src="../assets/js/shared/image-adjust.js?v=20260713-frame-circle6"></script>
-    <script src="../assets/js/shared/roster-media.js?v=20260714-roster-media1"></script>
+    <script src="../assets/js/shared/roster-media.js?v=20261216-gallery"></script>
     <script src="../assets/js/shared/character-normalize.js"></script>
     <script src="../assets/js/shared/npc-categories.js?v=20261107-uncategorized-campaigns1"></script>
     <script src="../assets/js/pages/npc-category-manager.js?v=20260805-npc-sections1"></script>
-    <script src="../assets/js/shared/npc-generator.js?v=20261201-pose-refs"></script>
-    <script src="../assets/js/pages/npcs.js?v=20261130-roster-loading"></script>
+    <script src="../assets/js/shared/image-prompt.js?v=20261217-astra"></script>
+    <script src="../assets/js/shared/npc-generator.js?v=20261217-astra"></script>
+    <script src="../assets/js/pages/npcs.js?v=20261212-atlas"></script>
 </body>
 </html>

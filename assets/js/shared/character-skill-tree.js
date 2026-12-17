@@ -1789,7 +1789,7 @@ function extendSkillGradeModel(node, model, count) {
     const levels = syncSkillNodeBaseLevel(node);
     if (count > levels.length) node.progressionMode = 'tiered';
     while (levels.length < count) {
-        levels.push({label: 'Livello ' + (levels.length + 1), title: levels.at(-1)?.title || node.title || '', icon: ''});
+        levels.push({label: 'Livello ' + (levels.length + 1), title: '', icon: ''});
         for (const field of model.fields) field.values.push(field.values.at(-1) ?? '');
         if (Array.isArray(model.originalNotes)) model.originalNotes.push(null);
     }
@@ -4675,6 +4675,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
     function renderNodeGradeSettings(node, levels, index) {
         if (!levels.length) return '';
         const grade = levels[index];
+        const alternateTitle = grade.title === node.title ? '' : grade.title || '';
         const requirements = getSkillTreeExternalRequirements(node);
         const rows = levels.map((level, i) => {
             const needs = requirements.filter(r => r.level === i + 1).map(r => r.label + (r.target > 1 ? ' × ' + r.target : ''));
@@ -4689,9 +4690,26 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                 `<option value="${i}" ${i === index ? 'selected' : ''}>Grado ${skillGradeNumber(i + 1)}</option>`).join('')}</select></label>` : ''}
             ${index ? `<details class="player-skill-guided-options" data-skill-editor-detail="grade-name"><summary>Nomi del grado</summary>
                 <label>Nome del grado<input maxlength="80" data-node-level-index="${index}" data-node-level-field="label" value="${escapeHtml(grade.label || '')}"></label>
-                <label>Titolo alternativo<input maxlength="120" data-node-level-index="${index}" data-node-level-field="title" value="${escapeHtml(grade.title || '')}"></label></details>` : ''}
+                <label>Titolo alternativo<input maxlength="120" data-node-level-index="${index}" data-node-level-field="title" placeholder="${escapeHtml(node.title || '')}" value="${escapeHtml(alternateTitle)}"></label></details>` : ''}
             ${index && !skillTreeSimpleEditorEnabled ? renderSkillLevelChangeNotesEditor(grade, index) : ''}
             ${renderNodeAiActions(node, index)}`;
+    }
+
+    function renameEditorNode(node, title) {
+        if (editingGradeModel?.node === node) {
+            // Older grades copied the node name. Identify those copies before typing
+            // can temporarily make the base name equal to an intentional alternate.
+            editingGradeModel.titleCopies ??= node.levels.slice(1)
+                .filter(grade => grade?.title && grade.title === node.title);
+            for (const grade of editingGradeModel.titleCopies) grade.title = title;
+            const alternate = editorPanel.querySelector('[data-node-level-field="title"]');
+            if (alternate) {
+                alternate.placeholder = title;
+                if (editingGradeModel.titleCopies.includes(node.levels[alternate.dataset.nodeLevelIndex])) alternate.value = '';
+            }
+        }
+        node.title = title;
+        if ('baseTitle' in node) node.baseTitle = title;
     }
 
     const updateSimpleEditorPreview = (node) => {
@@ -5407,7 +5425,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                 node.desc = readSkillLevelEditorHtml(target);
                 if ('baseDesc' in node) node.baseDesc = node.desc;
             } else if (isFormControl && baseField === 'title') {
-                node.title = String(target.value || '').replace(/[\r\n]+/g, ' ').trimStart();
+                renameEditorNode(node, String(target.value || '').replace(/[\r\n]+/g, ' ').trimStart());
             } else if (isFormControl && baseField === 'flavor') {
                 node.flavor = String(target.value || '')
                     .replace(/\r\n/g, '\n')
@@ -5428,6 +5446,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
             const index = Math.max(1, Math.round(Number(levelIndex) || 1));
             if (!levels[index]) levels[index] = { label: `Livello ${index + 1}`, title: '', flavor: '', desc: '', icon: '' };
             if (isFormControl) levels[index][levelField] = target.value;
+            if (levelField === 'title' && editingGradeModel) editingGradeModel.titleCopies = null;
             if (skillTreeSimpleEditorEnabled) updateSimpleEditorPreview(node);
             return;
         }
@@ -6025,8 +6044,8 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                     if (!editorPanel.isConnected || !editMode || !skillTreeCurrentUserIsDm || campaignId !== getCurrentCampaignId() ||
                         accountId !== getCurrentAccountId() || snapshotTreeDefinition() !== snapshot) throw new Error('L’albero o la sessione sono cambiati. Riapri la revisione sulla bozza aggiornata.');
                 };
-                const {openSkillTreeReview} = await import('./skill-tree-review.mjs?v=20261211-tree-icons');
-                const {formatSkillNodeDescription, skillNodeAvatarReference} = await import('./skill-node-generator.mjs?v=20261206-node-reference');
+                const {openSkillTreeReview} = await import('./skill-tree-review.mjs?v=20261217-astra');
+                const {formatSkillNodeDescription, skillNodeAvatarReference} = await import('./skill-node-generator.mjs?v=20261217-astra');
                 check();
                 const source = skillTreeReviewSource(workingTree);
                 await openSkillTreeReview({...source, treeKey, campaignId, accountId, token: readSharedAuthToken(), snapshot,
@@ -6075,7 +6094,7 @@ function buildPlayerSkillTreeCard(characterOrId, allSkillTrees, forcedTreeEntry 
                         throw new Error('Il livello è cambiato. Chiudi e riapri lo strumento per usare il contenuto aggiornato.');
                     }
                 }
-                const {openSkillNodeGenerator, formatSkillNodeDescription} = await import('./skill-node-generator.mjs?v=20261206-node-reference');
+                const {openSkillNodeGenerator, formatSkillNodeDescription} = await import('./skill-node-generator.mjs?v=20261217-astra');
                 checkTarget();
                 openSkillNodeGenerator({treeKey, treeName: workingTree.name || workingTree.title || treeKey, accountId,
                     campaignId, token: readSharedAuthToken(), examples, target, character, isSharedTree, async onApply({title, flavor, description, image, imageId}) {

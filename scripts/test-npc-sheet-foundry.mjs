@@ -263,4 +263,36 @@ const statCommand=sheetCommand(npcSheetCommandPlan(statDraft,statSource,statRaw,
 result=await apply(statCommand);eq(result.status,'applied',result.error);eq(actor.items.size,1);
 eq(actor.items.get(itemId).source.flags['cripta-wiki-sync'],{transferId:'keep',legendaryUse:{activityId:attackId,cost:2}});
 eq(actor.items.get(itemId).source.system.activities[attackId].activation.type,'action');eq(actor.items.get(itemId).source.system.activities[attackId].attack.bonus,'9');
+{
+ reset();
+ const mode={...options,capabilities:{...capabilities,npcCatalog:4}}, raw=actor.toJSON(), source=npcSheetAiSource(raw,mode);
+ const activity=nativeActivityTemplate("save","Doratura");activity.save={ability:["wis"],dc:{calculation:"",formula:"17"}};
+ const blocks={mode:"append",rules:[{activity:"gold",event:"failedSave",when:"always",compare:"",target:"target",action:"progressCurse",kind:"restrained",amount:"petrified",cap:0,rounds:0,once:false,ask:false}]};
+ const draft=compileNpcSheetProposal({summary:"Oro",balance:"",assumptions:[],unsupported:[],operations:[op("Item","moneta",[set("system.activities.gold",activity)],{operation:"create",itemType:"feat",name:"Doratura",blocks})]},source,mode);
+ const change=sheetCommand(npcSheetCommandPlan(draft,source,raw,mode));change.nativePermissions.npcCatalog=4;
+ const engine=globalThis.game.modules.get("khuzoe-automations");
+ engine.active=true;engine.api.composition={version:1,native:true,catalog:4};
+ const applied=await apply(change);eq(applied.status,"applied",applied.error);
+ const item=actor.items.get(change.document.operations[0].target.id).source;
+ const id=Object.keys(item.system.activities)[0];eq(id.length,16);
+ eq(item.flags["khuzoe-automations"].composition.rules[0].activity,id);
+ eq(item.system.activities[id].save.dc.formula,"17");
+ delete engine.api.composition;delete engine.active;reset();
+}
+{
+ reset();
+ const mode={...options,mode:"automate",capabilities:{...capabilities,npcCatalog:4}}, raw=actor.toJSON(), source=npcSheetAiSource(raw,mode);
+ const blocks={mode:"append",rules:[{activity:attackId,event:"hit",when:"always",compare:"",target:"target",action:"condition",kind:"poisoned",amount:"",cap:0,rounds:1,once:false,ask:false}]};
+ const draft=compileNpcSheetProposal({summary:"Automatizza",balance:"",assumptions:[],unsupported:[],coverage:[{targetId:itemId,manualRules:[]}],operations:[op("Item",itemId,[],{blocks})]},source,mode);
+ const change=sheetCommand(npcSheetCommandPlan(draft,source,raw,mode));change.nativePermissions.npcCatalog=4;
+ const engine=globalThis.game.modules.get("khuzoe-automations");
+ engine.active=true;engine.api.composition={version:1,native:true,catalog:4};
+ const before=actor.items.get(itemId).toJSON();
+ const applied=await apply(change);eq(applied.status,"applied",applied.error);
+ const after=actor.items.get(itemId).toJSON();
+ eq(after.flags["khuzoe-automations"].composition.rules[0].activity,attackId);
+ eq(after.system,before.system);eq(after.effects,before.effects);
+ eq(actor.items.size,1);const saved=writes();eq((await apply(change)).status,'applied');eq(writes(),saved);
+ delete engine.api.composition;delete engine.active;reset();
+}
 console.log(`Whole NPC Foundry: ${checks} checks passed: all-document preflight, real constructor ownership/defaults/pruning, precise creation errors, stable IDs, receipts, conflicts and rollback. No world data written.`);

@@ -16,10 +16,11 @@ export class TilesClient {
     if(!c.authenticated)throw new Error('Accedi alla wiki con il tuo account DM.');
     if(body!==undefined&&!c.remoteWrites)throw new Error('Wiki Sync è in modalità sola lettura. Abilita le scritture per generare un tile.');
     const context={campaignId:c.campaignId,worldId:c.worldId,sceneId:c.sceneId,levelId:c.levelId};
-    const url=new URL(`${WORKER}/api/tiles/generations${action?`/${encodeURIComponent(jobId)}/${action}`:''}`);
+    const improve=action==='image-prompt';
+    const url=improve?new URL(WORKER+'/api/ai/image-prompt'):new URL(`${WORKER}/api/tiles/generations${action?`/${encodeURIComponent(jobId)}/${action}`:''}`);
     Object.entries(context).forEach(([key,value])=>url.searchParams.set(key,value));
     const token=String(game.settings.get('cripta-wiki-sync','discordToken')||'').trim();
-    const response=await fetch(url,{method:body===undefined?'GET':'POST',cache:'no-store',signal:AbortSignal.timeout(45000),headers:{Authorization:`Bearer ${token}`,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify({...body,context})})});
+    const response=await fetch(url,{method:body===undefined?'GET':'POST',cache:'no-store',signal:AbortSignal.timeout(improve?100000:45000),headers:{Authorization:`Bearer ${token}`,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(improve?body:{...body,context})})});
     this.assert(origin);
     if(!response.ok){const result=await response.json().catch(()=>({}));throw Object.assign(new Error(result.error||(response.status===404?'Pubblica il Worker aggiornato per attivare Tiles Creator.':`Servizio non disponibile (${response.status}).`)),{status:response.status});}
     if(action==='preview'||action==='source'||/^reference-/.test(action))return response.blob();

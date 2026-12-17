@@ -34,91 +34,41 @@ window.CriptaApp.onPageReady("giocatori", async function() {
         return window.CriptaApp?.campaigns?.currentId?.() || "cripta-di-sangue";
     }
 
-    function getSyncedPlayerImagePath(player, variant = "avatar") {
+    function getSyncedPlayerImagePath(player, variant) {
         const playerId = slugify(player?.id || player?.name || "personaggio");
         const campaignId = getCurrentCampaignId();
-        const suffix = variant === "token"
-            ? "-token"
-            : variant === "hover"
-                ? "-hover"
-                : variant === "idle" || variant === "card"
-                    ? "-idle"
-                    : "-avatar";
+        const suffix = variant === "token" ? "-token" : "-idle";
         return `media/campaigns/${campaignId}/players/${playerId}${suffix}.webp`;
     }
 
-    function getLegacySyncedPlayerImagePath(player, variant = "avatar") {
-        const playerId = slugify(player?.id || player?.name || "personaggio");
-        const campaignId = getCurrentCampaignId();
-        if (campaignId !== "cripta-di-sangue") return "";
-        if (variant === "idle" || variant === "card") return `media/players/${playerId}.webp`;
-        if (variant === "hover") return `media/players/${playerId}_animation.webp`;
-        const suffix = variant === "token" ? "-token" : "-avatar";
-        return `media/players/${playerId}${suffix}.webp`;
-    }
-
-    function getLegacySyncedPlayerAvatarPath(player) {
-        const playerId = slugify(player?.id || player?.name || "personaggio");
-        const campaignId = getCurrentCampaignId();
-        if (campaignId !== "cripta-di-sangue") return "";
-        return `media/players/${playerId}.webp`;
+    function getLegacyPlayerIdle(player) {
+        const images = player.images || {};
+        return images.idle || images.card || images.list || images.showcase || getSyncedPlayerImagePath(player, "idle");
     }
 
     function getPlayerImages(player) {
-        const images = { ...(player?.images || {}) };
-        const fallbackAvatar = getSyncedPlayerImagePath(player, "avatar");
-        const syncedIdle = getSyncedPlayerImagePath(player, "idle");
-        const syncedHover = getSyncedPlayerImagePath(player, "hover");
-        const legacyIdle = getLegacySyncedPlayerImagePath(player, "idle") || getLegacySyncedPlayerAvatarPath(player);
-        const legacyHover = getLegacySyncedPlayerImagePath(player, "hover");
-        const legacyAvatar = getLegacySyncedPlayerAvatarPath(player);
-        images.idle = images.idle || images.card || images.list || images.showcase || syncedIdle;
-        if (!images.idleFallback && images.idle === syncedIdle) images.idleFallback = legacyIdle;
-        images.cardHover = images.cardHover || images.listHover || images.showcaseHover || syncedHover;
-        if (!images.cardHoverFallback && images.cardHover === syncedHover) images.cardHoverFallback = legacyHover || legacyIdle;
-        if (!images.avatar) images.avatar = fallbackAvatar;
-        if (!images.avatarFallback && images.avatar === fallbackAvatar) images.avatarFallback = legacyAvatar;
-        if (getCurrentCampaignId() === "cripta-di-sangue" && images.hover && images.hover.startsWith("media/players/")) {
-            images.hoverFallback = images.hover;
-            images.hover = syncedHover;
-        }
-        if (!images.hover) images.hover = images.avatar;
-        if (!images.hoverFallback && images.hover === fallbackAvatar) images.hoverFallback = legacyAvatar;
-        if (!images.portrait) images.portrait = images.avatar;
-        if (!images.token) images.token = getSyncedPlayerImagePath(player, "token");
-        if (!images.tokenFallback && images.token === getSyncedPlayerImagePath(player, "token")) images.tokenFallback = getLegacySyncedPlayerImagePath(player, "token");
-        const managedMedia = player?._managedActor?.media || null;
-        if (managedMedia) {
-            const idleDescriptor = managedMedia.idle || managedMedia.token || managedMedia.avatar || null;
-            const hoverDescriptor = managedMedia.hover || managedMedia.idle || managedMedia.token || managedMedia.avatar || null;
-            const tokenDescriptor = managedMedia.token || managedMedia.avatar || null;
-            if (idleDescriptor?.path) images.idle = idleDescriptor.path;
-            if (hoverDescriptor?.path) images.cardHover = hoverDescriptor.path;
-            if (tokenDescriptor?.path) images.token = tokenDescriptor.path;
-            images._managedIdleDescriptor = idleDescriptor;
-            images._managedHoverDescriptor = hoverDescriptor;
-            images._managedTokenDescriptor = tokenDescriptor;
-        }
-        return images;
+        const images = player.images || {};
+        const media = player._managedActor?.media;
+        const legacy = getCurrentCampaignId() === "cripta-di-sangue"
+            ? "media/players/" + slugify(player.id || player.name || "personaggio") : "";
+        const syncedToken = getSyncedPlayerImagePath(player, "token");
+        const token = media?.token?.path || media?.avatar?.path || images.token || syncedToken;
+        const idle = media ? media.idle?.path : player._hasIdleImage && getLegacyPlayerIdle(player);
+        const tokenFallback = images.tokenFallback || (legacy && token === syncedToken ? legacy + "-token.webp" : "");
+        return {
+            portrait: media?.avatar?.path || images.portrait || images.avatar,
+            main: idle || token,
+            fallback: idle && token !== idle ? token : tokenFallback,
+            dedicated: Boolean(idle),
+            adjust: images.idleAdjust || images.cardAdjust || images.listAdjust || images.tokenAdjust || images.avatarAdjust,
+            frameCircle: (idle ? media?.idle : media?.token || media?.avatar)?.presentation?.frameCircle
+        };
     }
 
     async function resolvePlayerCardImageAvailability(players) {
-        const list = Array.isArray(players) ? players : [];
-        await Promise.all(list.map(async (player) => {
-            const managedMedia = player?._managedActor?.media || null;
-            if (managedMedia) {
-                const idlePath = String(managedMedia.idle?.path || "").trim();
-                const hoverPath = String(managedMedia.hover?.path || "").trim();
-                player._hasDedicatedCardImages = Boolean(idlePath && hoverPath && idlePath !== hoverPath);
-                return;
-            }
-
-            const images = getPlayerImages(player);
-            const [hasCard, hasHover] = await Promise.all([
-                imageExists(resolvePlayerImageUrl(player, images.idle)),
-                imageExists(resolvePlayerImageUrl(player, images.cardHover))
-            ]);
-            player._hasDedicatedCardImages = Boolean(hasCard && hasHover);
+        await Promise.all(players.map(async (player) => {
+            if (player._managedActor?.media) return;
+            player._hasIdleImage = await imageExists(resolvePlayerImageUrl(player, getLegacyPlayerIdle(player)));
         }));
     }
 
@@ -308,18 +258,17 @@ window.CriptaApp.onPageReady("giocatori", async function() {
             const card = cards[index];
             if (!card) return;
             const images = getPlayerImages(player);
-            const animated = player._hasDedicatedCardImages === true && images.idle && images.cardHover && images.cardHover !== images.idle;
-            const idleDescriptor = animated ? images._managedIdleDescriptor : (images._managedTokenDescriptor || images._managedIdleDescriptor);
-            const hoverDescriptor = animated ? images._managedHoverDescriptor : idleDescriptor;
-            const idleCircle = window.CriptaImageAdjust?.normalizeFrameCircle?.(idleDescriptor?.presentation?.frameCircle);
-            const hoverCircle = window.CriptaImageAdjust?.normalizeFrameCircle?.(hoverDescriptor?.presentation?.frameCircle);
-            if (!idleCircle && !hoverCircle) return;
+            window.CriptaRosterMedia?.decoratePortrait?.(
+                card.querySelector(".player-illustration"),
+                images.portrait ? resolvePlayerImageUrl(player, images.portrait) : "",
+                player.name
+            );
+            const idleCircle = window.CriptaImageAdjust?.normalizeFrameCircle?.(images.frameCircle);
+            if (!idleCircle) return;
             const host = card.querySelector(".npc-avatar-container");
             const idleImage = card.querySelector(".img-main");
-            const hoverImage = card.querySelector(".img-hover");
             if (host) host.dataset.frameCircleHost = "true";
-            if (idleImage && idleCircle) window.CriptaImageAdjust.setFrameCircleDataset(idleImage, idleCircle);
-            if (hoverImage && hoverCircle) window.CriptaImageAdjust.setFrameCircleDataset(hoverImage, hoverCircle);
+            if (idleImage) window.CriptaImageAdjust.setFrameCircleDataset(idleImage, idleCircle);
         });
         window.CriptaImageAdjust?.initFrameCircleImages?.(root);
     }
@@ -511,23 +460,24 @@ window.CriptaApp.onPageReady("giocatori", async function() {
                     ${weight ? `<span class="${weight.encumbered ? "is-warning" : ""}"><i class="fas fa-weight-hanging" aria-hidden="true"></i> ${formatNumber(weight.carried)}/${formatNumber(weight.capacity)} kg</span>` : ""}
                 </div>
                 <div class="player-live-lists">
-                    ${renderCompactItemList("Equip", equipped)}
-                    ${renderCompactItemList("Sintonia", attuned)}
+                    ${renderCompactItemList("Equipaggiamento", "fa-shield-halved", equipped)}
+                    ${renderCompactItemList("Sintonia", "fa-link", attuned)}
                 </div>
             </div>
         `;
     }
 
-    function renderCompactItemList(label, items) {
+    function renderCompactItemList(label, icon, items) {
         const list = (Array.isArray(items) ? items : []).slice(0, 4);
         if (!list.length) return "";
-        const extra = items.length > list.length ? ` +${items.length - list.length}` : "";
+        const extra = items.length - list.length;
         return `
-            <span class="player-live-items">
-                <strong>${escapeHtml(label)}</strong>
-                ${list.map((item) => `<em>${escapeHtml(item.name || "Oggetto")}</em>`).join("")}
-                ${extra ? `<small>${escapeHtml(extra)}</small>` : ""}
-            </span>
+            <div class="player-live-items">
+                <strong><i class="fas ${icon}" aria-hidden="true"></i>${escapeHtml(label)}
+                    ${extra ? `<small aria-label="${extra} ${extra === 1 ? "altro oggetto" : "altri oggetti"}">+${extra}</small>` : ""}
+                </strong>
+                <ul>${list.map((item) => `<li>${escapeHtml(item.name || "Oggetto")}</li>`).join("")}</ul>
+            </div>
         `;
     }
 
@@ -542,31 +492,8 @@ window.CriptaApp.onPageReady("giocatori", async function() {
         const syncInfo = inventorySnapshot?.savedAt || inventorySnapshot?.generatedAt
             ? `<span class="player-sync-stamp" title="Ultimo sync Foundry"><i class="fas fa-rotate" aria-hidden="true"></i> ${escapeHtml(formatDateTime(inventorySnapshot.savedAt || inventorySnapshot.generatedAt))}</span>`
             : "";
-        const hasPlayerCardAnimation = player._hasDedicatedCardImages === true
-            && images.idle
-            && images.cardHover
-            && images.cardHover !== images.idle;
-        const tokenImage = images.token || "";
-        const listImage = hasPlayerCardAnimation
-            ? images.idle
-            : tokenImage;
-        const listHoverImage = hasPlayerCardAnimation
-            ? images.cardHover
-            : listImage;
-        const listFallbackPath = hasPlayerCardAnimation
-            ? (images.token || images.tokenFallback || images.idleFallback)
-            : (images.tokenFallback || images.token);
-        const hoverFallbackPath = hasPlayerCardAnimation
-            ? (images.token || images.tokenFallback || images.cardHoverFallback || listFallbackPath)
-            : listFallbackPath;
-        const listUrl = resolvePlayerImageUrl(player, listImage);
-        const hoverUrl = resolvePlayerImageUrl(player, listHoverImage);
-        const listFallback = resolvePlayerImageUrl(player, listFallbackPath);
-        const hoverFallback = resolvePlayerImageUrl(player, hoverFallbackPath);
-        const listAdjust = images.idleAdjust || images.cardAdjust || images.listAdjust || images.tokenAdjust || images.avatarAdjust;
-        const listHoverAdjust = images.cardHoverAdjust || images.listHoverAdjust || images.hoverAdjust || images.tokenHoverAdjust || listAdjust;
-        const shouldSwapAvatar = listHoverImage && listHoverImage !== listImage;
-        const cardClassWithSwap = `${cardClasses} ${shouldSwapAvatar ? "" : "npc-card--no-avatar-swap"}`.trim();
+        const listUrl = resolvePlayerImageUrl(player, images.main);
+        const listFallback = resolvePlayerImageUrl(player, images.fallback);
         const playerUrl = window.CriptaApp?.urls?.player?.(player, player._managedActor ? [player._managedActor] : [])
             || `../pages/characters/character.html?id=${encodeURIComponent(player.id)}&type=player`;
 
@@ -579,10 +506,13 @@ window.CriptaApp.onPageReady("giocatori", async function() {
         ].filter(Boolean).join(" "));
 
         return `
-            <a href="${escapeHtml(playerUrl)}" class="${cardClassWithSwap}" data-roster-card="player" data-roster-state="${isInactive ? "inactive" : "active"}" data-roster-search="${escapeHtml(rosterSearch)}">
-                <div class="npc-avatar-container">
-                    <img src="${escapeHtml(listUrl)}" data-original-src="${escapeHtml(listUrl)}" ${listFallback ? `data-fallback-src="${escapeHtml(listFallback)}"` : ""} data-media-dedicated="${hasPlayerCardAnimation ? "true" : "false"}" alt="${escapeHtml(player.name)}" class="npc-img-pop img-main" loading="eager" decoding="async" fetchpriority="auto" style="${buildImageStyle("avatar", listAdjust, listHoverAdjust)}">
-                    <img src="${escapeHtml(hoverUrl)}" data-original-src="${escapeHtml(hoverUrl)}" ${hoverFallback ? `data-fallback-src="${escapeHtml(hoverFallback)}"` : ""} data-media-dedicated="${hasPlayerCardAnimation ? "true" : "false"}" alt="${escapeHtml(player.name)}" class="npc-img-pop img-hover" loading="lazy" decoding="async" fetchpriority="low" style="${buildImageStyle("hover", listHoverAdjust, listAdjust)}">
+            <a href="${escapeHtml(playerUrl)}" class="${cardClasses}" data-roster-card="player" data-roster-state="${isInactive ? "inactive" : "active"}" data-roster-search="${escapeHtml(rosterSearch)}">
+                <div class="player-art">
+                    <div class="player-illustration">
+                        <div class="npc-avatar-container">
+                            <img src="${escapeHtml(listUrl)}" data-original-src="${escapeHtml(listUrl)}" ${listFallback ? `data-fallback-src="${escapeHtml(listFallback)}"` : ""} data-media-dedicated="${images.dedicated ? "true" : "false"}" alt="" class="npc-img-pop img-main" loading="eager" decoding="async" fetchpriority="auto" style="${buildImageStyle("avatar", images.adjust)}">
+                        </div>
+                    </div>
                     ${renderCompanionBadge(companions)}
                 </div>
                 <div class="npc-info">
@@ -595,9 +525,9 @@ window.CriptaApp.onPageReady("giocatori", async function() {
                         </div>
                     </div>
                     <p class="npc-desc">${escapeHtml(player.description)}</p>
-                    ${renderLiveStats(actor)}
                 </div>
-                <i class="fas fa-chevron-right arrow-icon"></i>
+                ${renderLiveStats(actor)}
+                <i class="fas fa-chevron-right arrow-icon" aria-hidden="true"></i>
             </a>
         `;
     }

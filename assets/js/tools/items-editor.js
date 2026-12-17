@@ -1203,7 +1203,7 @@
         const button = event.target.closest('[data-item-ai]');
         if (button) {
             try {
-                const {openItemAiEditor} = await import('../shared/item-ai-editor.mjs?v=20261207-icone');
+                const {openItemAiEditor} = await import('../shared/item-ai-editor.mjs?v=20261217-astra');
                 const {normalizeItemClassification, foundryTypeForClassification} = window.CriptaItemNormalize;
                 const documentType = () => item.foundry?.document?.type || item.foundryType || foundryTypeForClassification(normalizeItemClassification(item));
                 await openItemAiEditor({button, form: els.detailForm, item, token: readAuthToken(), campaignId: getCampaignId(),

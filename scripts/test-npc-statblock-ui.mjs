@@ -111,5 +111,55 @@ try {
  await page.waitForFunction(()=>!document.querySelector('[data-confirm]').disabled,{timeout:15000});
  assert.equal(await page.$eval('[data-sync-state]',el=>el.hidden),true);
  assert.equal(requests.length,6,'Only the two free repair requests and one draft save were posted');
- console.log('Verified the legendary-use editor, statblock dialog, free repair of attack choices, draft saving and live synchronization on the same proposal.');
+ await page.click('[data-close]');
+ {
+  const count=requests.length;
+  const opts={mode:'automate',sharedRuntime:true,capabilities:{legendaryUse:1}};
+  const newId='PassiveTrait0001';
+  const base=npcSheetAiSource({...actor,items:[editAbilityItem,{_id:newId,name:'Sguardo',type:'feat',system:{description:{value:'TS CD 16'},activities:{}},effects:[]}]},opts);
+  const op=(targetId,changes)=>({operation:'update',targetType:'Item',parentItemId:'',targetId,changes,name:'',itemType:''});
+  const data={summary:'Revisione',balance:'',assumptions:[],unsupported:[],coverage:[{targetId:itemId,manualRules:[]},{targetId:newId,manualRules:['Il DM valuta le eccezioni.']}],
+    operations:[op(itemId,[{legendaryUse:{activity:attackId,cost:1}}]),op(newId,[{activityType:{activity:'test',type:'save'}},{activitySave:{activity:'test',ability:'dex',dc:16}}])]};
+  const audit=compileNpcSheetProposal(data,base,opts);
+  const response={ok:true,job:null,enabled:true,canGenerate:true,canSync:true,canSyncLegendaryUse:true,sharedRuntime:true,nativeSheetAutomate:1};
+  const ready={status:'ready',id:'whole-audit',format:NPC_SHEET_AI_FORMAT,sheetOptions:opts,details:'',draft:audit};
+  repairReply=(url,body)=>{
+   if(!body)return response;
+   if(url.endsWith('/confirm')){response.job={...response.job,draft:body.draft,status:'accepted'};return {ok:true,command:{id:'queued'}};}
+   if(url.endsWith('/save'))return {...response,job:{...response.job,draft:body.draft}};
+   response.job={...ready,id:body.requestId};
+   return response;
+  };
+  const openAudit=id=>window.CriptaNpcSheetAi.open({actor:{name:'Karla',worldId:'world',actorId:'auto',foundryActorId:id},token:'test',initialMode:'automate',
+    editorAdapters:{descriptionHtml:value=>value||'',descriptionValue:el=>el.innerHTML,resolveMedia:value=>value}});
+  await page.evaluate(openAudit,actor._id);
+  assert.equal(await page.$eval('[data-mode]',el=>el.value),'automate');
+  assert.equal(requests.length,count);
+  await page.click('[data-generate]');
+  await page.waitForFunction(()=>document.querySelectorAll('[data-audit-item]').length===2,{timeout:4000});
+  assert.equal(requests.at(-1).mode,'automate');assert.equal(requests.at(-1).details,'');
+  await page.click('[data-audit-all]');
+  assert.equal(await page.$eval('[data-confirm]',b=>b.disabled),true);
+  await page.click('[data-audit-item="'+newId+'"]');
+  assert.equal(await page.$eval('[data-confirm]',b=>b.disabled),false);
+  assert.equal(await page.$eval('[data-audit-all]',c=>c.indeterminate),true);
+  await page.click('[data-save]');
+  await page.waitForFunction(()=>document.querySelector('[data-status]').textContent.includes('Bozza salvata'),{timeout:4000});
+  assert.equal(requests.at(-1).draft.items[0].data.flags['cripta-wiki-sync']?.legendaryUse?.cost,1);
+  await page.click('[data-close]');
+  await page.evaluate(openAudit,actor._id);
+  assert.equal(await page.$eval('[data-audit-item="'+itemId+'"]',b=>b.checked),false);
+  assert.equal(await page.$eval('[data-audit-item="'+newId+'"]',b=>b.checked),true);
+  await page.click('[data-confirm]');
+  await page.waitForFunction(()=>document.querySelector('[data-confirm]').hidden,{timeout:5000});
+  assert.equal(requests.length,count+3);assert.equal(requests.at(-1).draft.items[0].data.flags['cripta-wiki-sync']?.legendaryUse,undefined);
+  assert.equal(Object.values(requests.at(-1).draft.items[1].data.system.activities)[0].save.dc.formula,'16');
+  await page.click('[data-close]');
+  response.job={...ready,id:'empty',draft:compileNpcSheetProposal({...data,operations:[]},base,opts)};
+  await page.evaluate(openAudit,actor._id);
+  assert.equal(await page.$eval('[data-confirm]',b=>b.hidden),true);
+  assert.equal(await page.$eval('[data-review-title]',el=>el.textContent),'Nessuna modifica proposta');
+  assert.equal(requests.length,count+3);
+ }
+ console.log('Verified whole-sheet selection, reopening, confirmation, empty reviews, the legendary-use editor, statblock dialog, free repair of attack choices, draft saving and live synchronization on the same proposal.');
 } finally { await browser.close(); }

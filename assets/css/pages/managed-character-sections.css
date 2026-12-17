@@ -1,0 +1,468 @@
+/* Player and NPC reading views. Keep the tree editor's canvas and toolbox independent. */
+.managed-actor-page.is-viewing:is(.is-npc-folio, .is-player-folio) {
+    .managed-player-extension-loading {
+        padding: 1.15rem;
+        margin: 0;
+        background: var(--folio-wash);
+        border: 1px solid var(--campaign-line);
+        border-radius: 7px;
+        color: var(--campaign-muted);
+        text-transform: none;
+        font: italic 1.1rem/1.45 var(--folio-serif);
+        letter-spacing: normal;
+    }
+
+    .managed-effects-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .8rem; }
+    .managed-effect-card {
+        --effect-tone: #8ad9b0;
+        display: block;
+        min-width: 0;
+        padding: 1rem;
+        background: var(--folio-wash), var(--folio-well);
+        border: 1px solid var(--campaign-line);
+        border-radius: 6px;
+        overflow-wrap: anywhere;
+        &.is-inactive {
+            --effect-tone: var(--campaign-muted);
+            background: var(--folio-well);
+            border-style: dashed;
+        }
+        & > p {
+            margin: .75rem 0 0;
+            border-top: 1px solid var(--folio-hairline);
+            padding-top: .65rem;
+            color: var(--campaign-muted);
+            font: 400 .85rem/1.5 var(--font-ui);
+        }
+    }
+    .managed-effect-title {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: .85rem;
+        margin: 0;
+        & > i {
+            display: grid;
+            place-items: center;
+            flex: 0 0 2.65rem;
+            height: 2.65rem;
+            border: 1px solid var(--campaign-line);
+            border-radius: 50%;
+            background: var(--campaign-light);
+            color: var(--campaign-metal);
+        }
+        & > div { flex: 1 1 0; min-width: 0; }
+        & h3 { margin: 0; color: var(--campaign-ink); font: 600 1.36rem/1.14 var(--campaign-display); }
+        & span {
+            display: flex;
+            align-items: center;
+            gap: .4rem;
+            margin-top: .4rem;
+            font: 600 .72rem/1.3 var(--font-ui);
+            letter-spacing: .07em;
+            text-transform: uppercase;
+            color: var(--effect-tone);
+        }
+        & span::before { content: ""; width: .38rem; height: .38rem; background: currentColor; transform: rotate(45deg); }
+    }
+
+    .managed-player-skill-trees {
+        min-width: 0;
+        --gold: var(--campaign-metal);
+        .player-skill-tree-stack { gap: .9rem; }
+        .player-skill-tree-stack-toolbar {
+            border: 1px solid var(--campaign-line);
+            border-radius: 7px;
+            background: var(--folio-wash), var(--folio-well);
+            padding: .85rem 1rem;
+            gap: .75rem;
+            flex-wrap: wrap;
+        }
+        .player-skill-tree-nav-title { min-width: 0; overflow-wrap: anywhere; }
+        .player-skill-tree-nav-title > span {
+            color: var(--campaign-metal);
+            font: 600 .68rem/1.4 var(--font-ui);
+            text-transform: uppercase;
+            letter-spacing: .1em;
+        }
+        .player-skill-tree-nav-title-row strong {
+            color: var(--campaign-ink);
+            font: 600 1.65rem/1.15 var(--campaign-display);
+            white-space: normal;
+            text-transform: none;
+            letter-spacing: normal;
+        }
+        .player-skill-tree-nav-controls, .player-skill-tree-active-actions {
+            max-width: 100%;
+            min-width: 0;
+            flex-wrap: wrap;
+            border-color: var(--campaign-line);
+        }
+        .player-skill-tree-stack-toolbar button:not(.is-danger) {
+            color: var(--campaign-metal);
+            background: var(--campaign-light);
+            border-color: var(--campaign-line);
+            min-height: 42px;
+            white-space: normal;
+        }
+        .player-skill-tree-stack-toolbar button:is(:hover, :focus-visible) { border-color: var(--campaign-metal); }
+    }
+}
+
+.managed-actor-page.is-viewing:is(.is-npc-folio, .is-player-folio)
+.managed-player-skill-trees .player-skill-tree-card:not(.has-editor-workspace, .is-editing-skill-tree, .is-editing-tree-settings) {
+    background: transparent;
+    /* Override the global 2rem inset on .content-card. */
+    padding: 0 !important;
+    border: 0;
+    box-shadow: none;
+    .player-skill-tree-layout { gap: clamp(.9rem, 1.6vw, 1.6rem); align-items: start; }
+    .player-skill-tree-wrapper { border-color: var(--campaign-line); box-shadow: 0 9px 24px #0003; }
+    .player-skill-node:is(.is-unlockable, .is-selected) { border-color: var(--campaign-metal); }
+    .player-skill-node:focus-visible { outline: 2px solid var(--campaign-ink); outline-offset: 3px; }
+    .player-skill-progress {
+        background: var(--folio-well);
+        border-color: var(--campaign-line);
+        border-radius: 7px;
+        color: var(--campaign-ink);
+        font-variant-numeric: tabular-nums;
+    }
+    .player-skill-progress-label, .player-skill-progress-edit { color: var(--campaign-metal); }
+    .player-skill-progress-value small { color: var(--campaign-muted); font-size: .73rem; }
+    .player-skill-progress-meter {
+        border-color: var(--campaign-line);
+        background: var(--campaign-light);
+        & i { background: var(--campaign-metal); box-shadow: 0 0 12px rgba(var(--campaign-metal-rgb), .3); }
+    }
+    .skill-tree-progress-legend { color: var(--campaign-muted); font: 400 .8rem/1.45 var(--font-ui); }
+    .player-skill-info {
+        padding: clamp(1rem, 1.65vw, 1.75rem);
+        border-color: var(--campaign-line);
+        background: var(--folio-wash), var(--folio-well);
+        border-radius: 7px;
+        overflow-wrap: anywhere;
+    }
+    .player-skill-info-icon {
+        width: var(--skill-art, 86px);
+        height: var(--skill-art, 86px);
+        border: 1px solid var(--campaign-metal);
+        box-shadow: 0 0 0 3px var(--campaign-base), 0 0 0 4px var(--campaign-line);
+    }
+    .player-skill-info-title {
+        margin: 0;
+        min-width: 0;
+        font: 600 clamp(1.6rem, 2.1vw, 2.1rem)/1.1 var(--campaign-display);
+        color: var(--campaign-ink);
+        text-wrap: balance;
+        letter-spacing: -.015em;
+        text-transform: none;
+    }
+    .player-skill-info-state.is-unlockable, .skill-requirement-disclosure > summary {
+        border-color: var(--campaign-line);
+        background: var(--campaign-light);
+        color: var(--campaign-metal);
+    }
+    .skill-requirement-disclosure > summary { min-height: 44px; font-size: .85rem; }
+    .player-skill-info-flavor {
+        padding: .45rem .9rem;
+        border-left: 2px solid var(--campaign-metal);
+        color: var(--campaign-muted);
+        font: italic 1.16rem/1.46 var(--folio-serif);
+    }
+    .player-skill-info-desc {
+        color: var(--campaign-ink);
+        font: 400 1.16rem/1.55 var(--folio-serif);
+        & p { font: inherit; color: inherit; }
+        & strong { color: var(--campaign-metal); }
+    }
+    @container skill-tree (max-width: 48rem) {
+        .player-skill-tree-layout { grid-template-columns: minmax(0, 1fr); }
+        .player-skill-tree-column { width: min(100%, 34rem); justify-self: center; }
+    }
+    /* Put XP under the illustration without changing the configured progress
+       or node coordinates. The same CSS custom property drives both axes. */
+    @container skill-tree (max-width: 30rem) {
+        .player-skill-tree-stage.has-progress-track { grid-template-columns: minmax(0, 1fr); }
+        .player-skill-progress {
+            display: flex;
+            flex-flow: row wrap;
+            padding: .75rem;
+            gap: .55rem;
+            text-align: left;
+        }
+        .player-skill-progress-value { margin-left: auto; }
+        .player-skill-progress-value small { display: inline; }
+        .player-skill-progress-meter {
+            order: 2;
+            flex: 1 0 100%;
+            height: 9px;
+            min-height: 0;
+            & i { inset: 0 auto 0 0; width: var(--tree-progress); height: auto; }
+        }
+        .skill-point-wallet { width: auto; display: flex; gap: .5rem; }
+        .player-skill-info-header { --skill-art: 56px; gap: .9rem; }
+        .player-skill-info-title { font-size: 1.43rem; }
+        .player-skill-tree-wrapper .player-skill-node { min-width: 30px; }
+    }
+}
+
+/* Primary players use continuous sections. A sheet with no narrative has
+   its own cover above the jump links instead of an illustrated dossier. */
+.managed-actor-page.is-viewing.is-player-folio {
+    --read-bar-offset: 10px;
+    .managed-character-dossier {
+        --read-gold: var(--campaign-metal);
+        --read-muted: var(--campaign-muted);
+        --read-line: var(--campaign-line);
+        --npc-muted: var(--campaign-muted);
+    }
+    .managed-actor-panels > .managed-panel, .managed-player-extensions > .managed-panel {
+        border-radius: 9px;
+        background: var(--read-surface);
+        border-color: var(--campaign-line);
+        padding: clamp(1rem, 1.8vw, 1.75rem);
+    }
+    .managed-actor-panels .managed-panel-heading h2 {
+        font: 600 clamp(1.6rem, 2.25vw, 2.1rem)/1.13 var(--campaign-display);
+        text-transform: none;
+        letter-spacing: -.015em;
+        color: var(--campaign-ink);
+    }
+    .managed-command-bar { border-color: var(--campaign-line); }
+    .managed-section-nav a {
+        min-height: 42px;
+        font: 600 .8rem/1.35 var(--font-ui);
+        color: var(--campaign-muted);
+        border-radius: 4px;
+    }
+    .managed-section-nav a:is(.is-active, :hover, :focus-visible) {
+        color: var(--campaign-metal);
+        background: var(--campaign-light);
+        box-shadow: inset 0 -2px var(--campaign-metal);
+    }
+    .managed-section-nav > div { scrollbar-width: thin; scrollbar-color: var(--campaign-line) transparent; }
+    @media (min-width: 1180px) and (min-height: 720px) {
+        .managed-section-nav > div { flex-wrap: wrap; }
+        .managed-section-nav a { min-height: 36px; }
+    }
+    .managed-actor-hero:has(> .managed-actor-title):not(.managed-actor-hero--profile-only) {
+            grid-template-columns: minmax(0, 35%) minmax(0, 1fr) !important;
+        min-height: 0;
+        gap: clamp(1.4rem, 3vw, 3rem);
+        align-items: center;
+        border-radius: 9px;
+        padding: clamp(1.3rem, 2.3vw, 2.3rem);
+        border-color: var(--campaign-line);
+        background: radial-gradient(ellipse at 12% 0, rgba(var(--campaign-glow-rgb), .21), transparent 70%),
+            linear-gradient(125deg, var(--campaign-panel), var(--campaign-base));
+        .managed-actor-aura { display: none; }
+        .managed-actor-art {
+            padding: 0;
+            min-height: 0;
+            height: auto;
+            background: none;
+            border: 0;
+            overflow: visible;
+        }
+        .managed-actor-avatar {
+            padding: 0;
+            height: clamp(365px, 33vw, 500px);
+            min-height: 0;
+        }
+        .managed-actor-title {
+            min-width: 0;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: center;
+            gap: .6rem 1rem;
+            padding: 0;
+        }
+        .managed-actor-title > :is(h1, .managed-folio-family) { grid-column: 1; margin: 0; }
+        .managed-actor-title h1 {
+            color: var(--campaign-ink);
+            font: 600 clamp(2.2rem, 4vw, 4rem)/1.06 var(--campaign-display);
+            text-transform: none;
+            text-wrap: balance;
+            overflow-wrap: anywhere;
+            letter-spacing: -.02em;
+        }
+        .managed-actor-media-dock {
+            grid-area: 1 / 2 / 3;
+            position: static;
+            margin: 0;
+            border: 0;
+            background: none;
+            padding: 0;
+            box-shadow: none;
+        }
+        .managed-actor-site-animation { background: none; border: 0; padding: 0; box-shadow: none; }
+        :is(.managed-site-animation-button, .managed-site-animation-stack) {
+            width: var(--player-seal, 82px);
+            height: var(--player-seal, 82px);
+            border-radius: 50%;
+        }
+        .managed-hero-vitals, .managed-actor-chips { grid-column: 1 / -1; }
+    }
+    .managed-actor-art > .managed-actor-token {
+        inset: auto .35rem .35rem auto;
+        padding: 3px;
+        border: 1px solid var(--campaign-line);
+        border-radius: 50%;
+        background: var(--campaign-base);
+        & figcaption, & .managed-image-zoom-hint { display: none; }
+        & .managed-token-button img { width: var(--player-seal, 72px); height: var(--player-seal, 72px); }
+    }
+    .managed-hero-vitals {
+        display: grid;
+        gap: .9rem;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.7rem), 1fr));
+        padding-block: 1rem;
+        margin-block: .9rem;
+        border-block: 1px solid var(--campaign-line);
+    }
+    .managed-hero-vital {
+        min-width: 0;
+        padding: 0;
+        gap: .55rem;
+        border: 0;
+        background: none;
+        box-shadow: none;
+        & i { color: var(--campaign-metal); background: transparent; padding: 0; width: auto; }
+        & :is(small, strong) { text-transform: none; white-space: normal; letter-spacing: normal; overflow-wrap: anywhere; }
+        & small { font: 500 .78rem/1.4 var(--font-ui); color: var(--campaign-muted); }
+        & strong { font: 600 1.12rem/1.5 var(--font-ui); color: var(--campaign-ink); }
+    }
+    .managed-actor-chips .managed-chip {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        padding: .36rem .66rem;
+        font: 500 .78rem/1.3 var(--font-ui);
+        color: var(--campaign-muted);
+        background: var(--campaign-light);
+        border-color: var(--campaign-line);
+        text-transform: none;
+        & i { color: var(--campaign-metal); }
+    }
+    .managed-profile-panel:not(.is-dossier-reader *):has(.managed-profile-empty) {
+        padding-block: 1rem;
+        .managed-panel-heading { margin: 0; }
+        .managed-profile-empty {
+            display: flex;
+            justify-content: flex-start;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: .35rem .6rem;
+            padding: .75rem 0 0;
+            margin: 0;
+            min-height: 0;
+            background: transparent;
+            border: 0;
+            text-align: left;
+            & i { font-size: .9rem; color: var(--campaign-metal); }
+            & strong, & span { color: var(--campaign-muted); font: italic 1.07rem/1.4 var(--folio-serif); }
+            & strong::after { content: "."; }
+        }
+    }
+    .managed-stat > i { display: none; }
+    .managed-skill { border: 0; border-bottom: 1px solid var(--folio-hairline); background: none; box-shadow: none; border-radius: 0; }
+    .managed-skill-grid { gap: 0 1.4rem; }
+    .managed-trait { border: 0; border-bottom: 1px solid var(--folio-hairline); background: transparent; }
+    .managed-wallet-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .65rem; }
+    .managed-wallet-currency {
+        background: var(--folio-well);
+        border-color: var(--campaign-line);
+        border-radius: 6px;
+        & strong, & b { color: var(--campaign-ink); }
+        & small { color: var(--campaign-muted); }
+    }
+    .managed-companion-card, .managed-variant {
+        background: var(--folio-wash), var(--folio-well);
+        border-color: var(--campaign-line);
+        border-radius: 8px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .managed-companion-title strong, .managed-variant-body > strong {
+        color: var(--campaign-ink);
+        font: 600 1.55rem/1.15 var(--campaign-display);
+    }
+    .managed-companion-kicker { color: var(--campaign-metal); font-size: .69rem; }
+    .managed-companion-title strong { font-size: 1.8rem; }
+    .managed-companion-role { font: italic 1.15rem/1.3 var(--folio-serif); color: var(--campaign-muted); }
+    .managed-companion-chips small { font-size: .74rem; color: var(--campaign-muted); }
+    .managed-companion-vitals {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+        & > span { border-radius: 6px; background: var(--folio-well); border-color: var(--folio-hairline); }
+        & i { color: var(--campaign-metal); }
+        & small { font: 500 .74rem/1.4 var(--font-ui); color: var(--campaign-muted); text-transform: none; }
+        & strong { font: 600 1rem/1.4 var(--font-ui); color: var(--campaign-ink); }
+        & :is(small, strong) { white-space: normal; letter-spacing: normal; }
+    }
+    .managed-companion-toggle { min-height: 44px; font-size: .78rem; color: var(--campaign-metal); }
+    .managed-entry-media > .managed-entry-icon { width: 100%; height: 100%; background: none; border: 0; font-size: 1.45rem; }
+    .managed-collection:not(.managed-collection--inventory) {
+        .managed-entry-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: .85rem; }
+        .managed-entry-group { background: transparent; border: 0; padding: 0; }
+        .managed-entry-group > header { border-color: var(--campaign-line); color: var(--campaign-metal); }
+        .managed-entry-group > header span { font: 600 1.42rem/1.15 var(--campaign-display); letter-spacing: 0; text-transform: none; }
+        .managed-entry {
+            container: player-entry / inline-size;
+            background: var(--folio-wash), var(--folio-well);
+            border: 1px solid var(--campaign-line);
+            border-radius: 6px;
+            gap: .9rem;
+            padding: 1.1rem;
+            min-width: 0;
+            overflow-wrap: anywhere;
+            &:has(details[open]) { grid-column: 1 / -1; }
+        }
+        .managed-entry-title { display: grid; justify-items: start; gap: .45rem; }
+        .managed-entry-title h3 { font: 600 1.45rem/1.15 var(--campaign-display); color: var(--campaign-ink); }
+        .managed-entry-title > span { color: var(--campaign-muted); font: 400 .8rem/1.45 var(--font-ui); text-transform: none; }
+        .managed-effective-rolls { padding: .5rem; border-radius: 6px; border-color: var(--campaign-line); }
+        .managed-effective-roll-row, .managed-effective-roll-row > div { min-width: 0; }
+        :is(.managed-effective-damage, .managed-effective-save, .managed-effective-fact) {
+            flex-wrap: wrap;
+            max-width: 100%;
+            gap: .3rem .42rem;
+            border-radius: 5px;
+            padding: .32rem .48rem;
+            font-size: .79rem;
+            color: var(--campaign-ink);
+        }
+        :is(.managed-effective-damage-kind, .managed-effective-damage small, .managed-effective-save small, .managed-effective-roll-row > b) {
+            color: var(--campaign-muted);
+            font-size: .72rem;
+            text-transform: none;
+            letter-spacing: normal;
+        }
+        @container player-entry (max-width: 23rem) {
+            .managed-entry-copy { display: contents; }
+            .managed-entry-copy > :not(.managed-entry-title) { grid-column: 1 / -1; }
+        }
+        .managed-entry-disclosure > summary { min-height: 44px; color: var(--campaign-metal); font-size: .85rem; }
+        .managed-entry-disclosure > div { color: var(--campaign-ink); font: 400 1.12rem/1.55 var(--folio-serif); }
+        .managed-filter-chips { display: flex; gap: .4rem; flex-wrap: wrap; }
+        .managed-filter-chips button { min-height: 38px; font-size: .8rem; color: var(--campaign-muted); }
+        .managed-filter-chips button.is-active { color: var(--campaign-metal); background: var(--campaign-light); border-color: var(--campaign-line); }
+    }
+    @media (max-width: 740px) {
+        --player-seal: 52px;
+        .managed-actor-hero:has(> .managed-actor-title):not(.managed-actor-hero--profile-only) {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 6.7rem !important;
+            padding: 1rem;
+            gap: .6rem 1rem;
+            .managed-actor-title { display: contents; }
+            .managed-actor-title h1 { font-size: clamp(1.65rem, 8vw, 2.5rem); }
+            .managed-actor-art { grid-area: 3 / 1; width: 100%; }
+            .managed-actor-avatar { height: clamp(226px, 69vw, 335px); }
+            .managed-hero-vitals { grid-area: 3 / 2; grid-template-columns: 1fr; border: 0; gap: .65rem; margin: 0; padding-block: .4rem; }
+            .managed-actor-media-dock { justify-self: end; }
+            .managed-hero-vital i { display: none; }
+            .managed-actor-chips { grid-area: 4 / 1 / 5 / -1; display: flex; flex-wrap: wrap; gap: .4rem; }
+        }
+        .managed-section-nav a { min-height: 44px; }
+        .managed-collection:not(.managed-collection--inventory) .managed-entry { padding: .85rem; }
+    }
+}

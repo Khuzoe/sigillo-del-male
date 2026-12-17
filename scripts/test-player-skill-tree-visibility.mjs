@@ -116,8 +116,14 @@ for (const campaign of ['cripta-di-sangue', 'mago-folle', 'oltre-il-velo']) {
 // Exercise the profile renderer and its real extension loader together. Layout
 // helpers are unrelated to visibility and use a minimal DOM in this harness.
 const clone = value => JSON.parse(JSON.stringify(value));
-const element = () => ({ isConnected: true, children: [], dataset: {}, innerHTML: '',
-    classList: { add() {}, remove() {}, toggle() {} }, before() {},
+const element = (classes = new Set()) => ({ isConnected: true, children: [], dataset: {}, innerHTML: '',
+    classList: {
+        add(...names) { names.forEach(name => classes.add(name)); },
+        remove(...names) { names.forEach(name => classes.delete(name)); },
+        contains(name) { return classes.has(name); },
+        toggle(name, force) { if (force) classes.add(name); else classes.delete(name); }
+    }, before() {}, remove() {},
+    prepend(child) { this.children.unshift(child); }, setAttribute() {},
     append(...children) { this.children.push(...children); },
     appendChild(child) { this.children.push(child); }, querySelector() { return null; } });
 const host = element(), panel = element(), hero = element(), nav = element();
@@ -127,7 +133,7 @@ const root = { ...element(), querySelector(selector) {
 } };
 let rendered;
 const sandbox = { console, structuredClone, URL, URLSearchParams,
-    document: { createElement: element, querySelector: () => nav },
+    document: { createElement: () => element(), documentElement: { dataset: {} }, querySelector: () => nav },
     window: { location: { href: 'https://wiki.test/pages/characters/managed-actor.html', search: '?character=forged' },
         localStorage: { getItem() { return null; } },
         CriptaDiscordAuth: { getToken: () => jwt('bob'), verify: async () => ({ user: { accountId: 'bob' } }), isCurrentUserDm: async () => false },
@@ -165,6 +171,7 @@ sandbox.renderProfile(root, sample.profile, sample.actor);
 await Promise.all(mounts);
 assert.match(root.innerHTML, /href="#managed-player-skill-trees"/);
 assert.match(root.innerHTML, /Torna ai giocatori/);
+assert.ok(root.classList.contains('is-player-folio'));
 assert.equal(host.children[0].id, 'managed-player-skill-trees', 'The profile-only page mounts its tree section');
 assert.equal(rendered.character.id, sample.actor.ownerCharacterId, 'The server identity wins over the character URL parameter');
 assert.deepEqual(clone(rendered.entries.map(entry => entry.key)), [sample.tree.id]);
@@ -172,4 +179,11 @@ assert.deepEqual(clone(rendered.state.unlocked), ['first'], 'Other players see t
 sandbox.renderProfile(root, sample.profile);
 assert.equal(mounts.length, 1, 'Anonymous and NPC profiles do not mount player trees');
 assert.doesNotMatch(root.innerHTML, /data-managed-player-skill-trees/);
+assert.ok(root.classList.contains('is-npc-folio'));
+sandbox.document.documentElement.dataset.campaignSection = 'giocatori';
+sandbox.renderProfile(root, sample.profile);
+assert.ok(root.classList.contains('is-player-folio'));
+assert.ok(!root.classList.contains('is-npc-folio'));
+assert.doesNotMatch(root.innerHTML, /data-managed-player-skill-trees/);
+assert.equal(mounts.length, 1, 'The public player cover does not grant access to skill trees');
 console.log('Player tree visibility: authenticated readers, private dossiers, campaign isolation, progress permissions and profile rendering passed.');

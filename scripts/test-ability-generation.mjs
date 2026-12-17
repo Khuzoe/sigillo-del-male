@@ -89,6 +89,10 @@ const actorInput = {schemaVersion: 3, name: "Custode", actorType: "npc", ownerAc
     ]},
   media: {avatar: {path: `media/${ref}`, revision: 1}},
   contract: {name: "khuzoe-wiki-sync", version: 1, module: {id: "cripta-wiki-sync", version: "0.11.13"}, foundry: {generation: 14}, system: {id: "dnd5e", version: "5.3.3"}}};
+const useRules = process.argv.includes("--composition");
+const additional = {event:"hit", activity:"primary", when:"always", compare:"", target:"target", action:"invert", amount:"", kind:"necrotic", rounds:3, cap:0};
+const proposed = useRules ? {...draft, automations: [additional]} : draft;
+if (useRules) actorInput.definition.editor.automation = {version:1,profile:"khuzoe",composition:1};
 assert.equal((await req(path, actorInput, null, sync)).status, 200);
 const actorKey = `campaign:${campaign}:managed-actor:test-world:test-npc`;
 const baseline = kv.get(actorKey);
@@ -109,7 +113,7 @@ try {
   assert.equal(updating.status, 503); assert.equal((await updating.json()).code, "GENERATOR_UPDATING");
 } finally {env.ABILITY_GENERATOR = currentAbilityBinding;}
 const id = randomUUID();
-const creates = await Promise.all(Array.from({length: 4}, () => req(generation, {requestId: id, details: "Morso con cura dai danni necrotici", withIcon: true}, dm)));
+const creates = await Promise.all(Array.from({length: 4}, () => req(generation, {...(useRules ? {composerVersion:1}:{}), requestId: id, details: "Morso con cura dai danni necrotici", withIcon: true}, dm)));
 assert.ok(creates.every(r => r.ok));
 const month = new Date().toISOString().slice(0, 7);
 assert.equal(storage.values.get(`usage:text:${month}`), 1);
@@ -119,7 +123,7 @@ assert.equal(kv.get(actorKey), baseline);
 const originalFetch = globalThis.fetch;
 let textCalls = 0, imageCalls = 0, imageFailure = false, capturedText, capturedImage;
 globalThis.fetch = async (url, options) => {
-  if (url === "https://api.openai.com/v1/responses") { textCalls++; capturedText = JSON.parse(options.body); return Response.json({status: "completed", output: [{content: [{type: "output_text", text: JSON.stringify(draft)}]}]}); }
+  if (url === "https://api.openai.com/v1/responses") { textCalls++; capturedText = JSON.parse(options.body); return Response.json({status: "completed", output: [{content: [{type: "output_text", text: JSON.stringify(capturedText.text.format.schema.required.includes("automations") ? proposed : draft)}]}]}); }
   assert.equal(url, "https://api.openai.com/v1/images/edits"); imageCalls++; capturedImage = JSON.parse(options.body);
   return imageFailure ? new Response("provider error fake-secret", {status: 500}) : Response.json({data: [{b64_json: Buffer.from(image(1024)).toString("base64")}]});
 };
@@ -128,6 +132,7 @@ try {
   assert.equal(textCalls, 1); assert.equal(imageCalls, 0);
   assert.equal(storage.values.get(`job:${id}`).status, "icon-pending");
   assert.equal(capturedText.model, ABILITY_MODEL); assert.equal(capturedText.store, false);
+  assert.equal(capturedText.text.format.schema.required.includes("automations"),useRules);
   assert.equal(capturedText.text.format.strict, true); assert.ok(capturedText.input.includes("Multiattacco"));
   assert.ok(!capturedText.input.includes("never-send"));
   coordinator = new AbilityGenerationStore({storage}, env);
@@ -139,13 +144,15 @@ try {
   assert.equal((await req(`${generation}/${id}/preview`, undefined, dm)).status, 200);
   assert.equal((await req(`${generation}/${id}/preview`, undefined, player)).status, 403);
   assert.equal((await req(`media/_private/ai-abilities/${id}.webp`)).status, 400);
-  const edited = {...draft, range: 15, damage: {...draft.damage, formula: "3d8+5"}};
+  if(!useRules) assert.equal((await req(`${generation}/${id}/confirm`, {draft:{...draft,automations:[additional]}}, dm)).status,409,"no AI rules on legacy world");
+  const edited = {...proposed, range: 15, damage: {...draft.damage, formula: "3d8+5"}};
   assert.equal((await req(`${generation}/${id}/save`, {draft: edited}, dm)).status, 200);
   assert.equal(textCalls, 1, "manual edit does not call OpenAI");
   assert.equal((await req(`${generation}/${id}/confirm`, {draft: edited, icon: Buffer.from(image(1024)).toString("base64")}, dm)).status, 400, "wrong final icon size rejected before enqueue");
   const response = await req(`${generation}/${id}/confirm`, {draft: edited, icon: Buffer.from(image(512)).toString("base64")}, dm);
   assert.equal(response.status, 200, await response.clone().text());
   const {command} = await response.json();
+  assert.equal(command.document.flags["khuzoe-automations"].composition?.rules[0].activity, useRules ? "KhzAiPrimary0001" : undefined);
   assert.equal(command.kind, "item.create"); assert.equal(command.document.system.activities.KhzAiPrimary0001.range.value, "15");
   assert.equal(command.document.flags["khuzoe-automations"].npcRules.activities.KhzAiFollowup001.healing, 1, "creation pipeline retains approved declarative automation");
   assert.ok(command.document.img.startsWith("media/campaigns/"));

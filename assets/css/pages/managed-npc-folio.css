@@ -1,0 +1,1033 @@
+/* Shared presentation for character and NPC reading views. Keep editing and
+   custom dossier paper independent of the reading palette. */
+body.page-managed-actor.site-layout:has(.managed-actor-page:is(.is-npc-folio, .is-player-folio)) {
+    --page-top: clamp(10px, 1.25vw, 22px);
+}
+body.page-managed-actor .main-content:has(> :is(.is-npc-folio, .is-player-folio)):not(:has(> .has-dossier-paper:is(.is-reading-dossier, .is-profile-only))) {
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='164' height='164'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.032'/%3E%3C/svg%3E"),
+        radial-gradient(ellipse 52rem 36rem at 22% 0, rgba(var(--campaign-glow-rgb), .14), transparent),
+        linear-gradient(var(--campaign-panel), transparent) top / 100% 44rem no-repeat var(--campaign-base);
+}
+
+.managed-actor-page:is(.is-npc-folio, .is-player-folio).is-viewing {
+    --read-gold: var(--campaign-metal);
+    --read-muted: var(--campaign-muted);
+    --read-line: var(--campaign-line);
+    --read-surface: color-mix(in srgb, var(--campaign-panel) 64%, var(--campaign-base));
+    --npc-line: var(--campaign-line);
+    --npc-surface: var(--read-surface);
+    --npc-muted: var(--campaign-muted);
+    --folio-serif: "Crimson Text", Georgia, serif;
+    --folio-rule: linear-gradient(90deg, rgba(var(--campaign-metal-rgb), .48), transparent);
+    --folio-wash: linear-gradient(115deg, var(--campaign-light), transparent 82%);
+    --folio-well: color-mix(in srgb, var(--campaign-base) 70%, var(--campaign-panel));
+    --folio-hairline: color-mix(in srgb, var(--campaign-line) 58%, transparent);
+    color: var(--campaign-ink);
+
+    .managed-actor-breadcrumb { margin-bottom: 10px; }
+    .managed-actor-breadcrumb a { color: var(--campaign-muted); }
+    .managed-actor-breadcrumb a:hover { color: var(--campaign-metal); }
+    .managed-folio-family {
+        display: flex;
+        align-items: center;
+        gap: .6rem;
+        margin-bottom: .45rem;
+        font: 600 .7rem/1.5 var(--font-ui);
+        letter-spacing: .13em;
+        text-transform: uppercase;
+        color: var(--campaign-metal);
+        overflow-wrap: anywhere;
+    }
+    .managed-folio-family::after,
+    .managed-dossier-chapter-title::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: var(--folio-rule);
+    }
+    .managed-folio-family > i { flex: none; }
+    .managed-actor-site-animation .managed-image-zoom-hint { display: none; }
+    @media (max-width: 700px) {
+        .managed-avatar-button .managed-image-zoom-hint {
+            inset: auto .35rem .35rem auto;
+            width: 23px;
+            height: 23px;
+            font-size: .6rem;
+        }
+    }
+    .managed-dossier-opening:not(:has(> .managed-npc-portrait)) .managed-folio-family > i {
+        display: grid;
+        place-items: center;
+        width: 3rem;
+        height: 3rem;
+        font-size: 1.25rem;
+        background: var(--campaign-light);
+        border: 1px solid var(--campaign-line);
+        border-radius: 50%;
+    }
+}
+
+/* Cover. The frame surrounds the original, uncropped artwork. */
+.managed-actor-page:is(.is-npc-folio, .is-player-folio).is-viewing .is-dossier-reader {
+    .managed-dossier-opening:not(.has-dossier-engraving) {
+        --dossier-inset: clamp(22px, 2.25vw, 36px);
+        gap: clamp(22px, 3.2vw, 58px);
+        padding: var(--dossier-inset);
+        margin-bottom: 12px;
+        background: radial-gradient(ellipse at 12% 0, rgba(var(--campaign-glow-rgb), .19), transparent 70%),
+            linear-gradient(125deg, var(--campaign-panel), var(--campaign-base));
+        border-color: var(--campaign-line);
+        border-radius: 9px;
+    }
+    .managed-dossier-opening:not(.has-dossier-engraving)::before { content: none; }
+    .managed-dossier-opening .managed-npc-portrait .managed-actor-art {
+        max-width: 100%;
+        border-radius: 4px;
+        outline-color: rgba(var(--campaign-metal-rgb), .6);
+        box-shadow: 0 14px 34px rgb(0 0 0 / .34);
+    }
+    &[data-avatar-format="portrait"] .managed-avatar-stack::after {
+        content: "";
+        position: absolute;
+        inset: 5px;
+        border: 1px solid rgba(var(--campaign-metal-rgb), .4);
+        border-radius: 50% 50% 2px 2px / 30% 30% 2px 2px;
+        pointer-events: none;
+    }
+    .managed-npc-portrait:has(.is-portrait-cutout) {
+        background: radial-gradient(closest-side, rgba(var(--campaign-glow-rgb), .25), transparent);
+        /* Cast the shadow outside the frame that clips padded artwork. */
+        & .managed-actor-art { filter: drop-shadow(0 8px 12px rgb(0 0 0 / .36)); }
+        & .managed-actor-avatar { filter: none; }
+        & .managed-avatar-stack::after { content: none; }
+    }
+    .managed-npc-portrait:has(.is-portrait-cutout) :is(.managed-actor-art, .managed-actor-avatar, .managed-avatar-button, .managed-avatar-stack) {
+        background: transparent;
+        box-shadow: none;
+        border: 0;
+        outline: none;
+    }
+    .managed-dossier-details { gap: 1.05rem; }
+    .managed-dossier-identity { align-items: center; }
+    .managed-dossier-identity .managed-actor-title h1 {
+        font-size: clamp(2rem, 9.5cqw, 3.75rem);
+        line-height: 1.04;
+        text-wrap: balance;
+    }
+    .managed-dossier-identity .managed-profile-role {
+        margin: .25rem 0 0;
+        color: var(--campaign-metal);
+        font: italic 400 clamp(1.3rem, 1.7vw, 1.65rem)/1.16 var(--folio-serif);
+        letter-spacing: normal;
+        text-transform: none;
+    }
+    .managed-dossier-identity .managed-profile-quote {
+        margin: 1rem 0 0;
+        padding: 0 0 0 1rem;
+        font: italic 400 1.21rem/1.45 var(--folio-serif);
+        text-wrap: pretty;
+    }
+    .managed-dossier-identity > :is(.managed-actor-site-animation, .managed-actor-media-dock) {
+        flex: 0 0 76px;
+        width: 76px;
+        align-self: center;
+    }
+    .managed-dossier-identity .managed-actor-site-animation { --dossier-animation-size: 76px; width: 76px; }
+    .managed-dossier-identity .managed-site-animation-button {
+        width: var(--dossier-animation-size);
+        height: var(--dossier-animation-size);
+        box-shadow: 0 0 0 3px var(--campaign-base), 0 0 0 4px var(--campaign-line);
+    }
+    .managed-dossier-identity .managed-actor-site-animation figcaption {
+        margin-top: .6rem;
+        color: var(--campaign-muted);
+        font-size: .68rem;
+    }
+    .managed-dossier-opening .managed-profile-summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .8rem clamp(1.4rem, 2.4vw, 2.7rem);
+        margin: 0;
+        padding: .95rem 0 0;
+        border-color: var(--campaign-line);
+    }
+    .managed-profile-summary dt {
+        color: var(--campaign-muted);
+        font: 500 .73rem/1.4 var(--font-ui);
+        letter-spacing: .025em;
+        text-transform: none;
+    }
+    .managed-profile-summary dd {
+        color: var(--campaign-ink);
+        font: 600 1.13rem/1.25 var(--folio-serif);
+    }
+    .managed-dossier-opening summary { font-weight: 600; color: var(--campaign-metal); }
+    .managed-dossier-opening summary small { color: var(--campaign-muted); }
+    .managed-dossier-opening:not(.has-dossier-engraving) .managed-dossier-contents { max-width: none; }
+    .managed-dossier-contents nav:has(a:nth-child(4)) {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+        gap: 0 .85rem;
+    }
+    .managed-dossier-contents a {
+        grid-template-columns: minmax(1.9rem, max-content) minmax(0, 1fr);
+        gap: .55rem;
+        padding: .35rem;
+        color: var(--campaign-muted);
+        font: 400 1.12rem/1.3 var(--folio-serif);
+    }
+    .managed-dossier-contents a > span:first-child {
+        text-align: center;
+        color: var(--campaign-metal);
+        font: 600 .88rem/1 var(--campaign-display);
+    }
+    .managed-dossier-contents a:is(:hover, [aria-current]) {
+        color: var(--campaign-ink);
+        background: linear-gradient(90deg, var(--campaign-light), transparent);
+    }
+    .managed-dossier-contents a[aria-current] { box-shadow: inset 2px 0 var(--campaign-metal); }
+    .managed-dossier-details > .managed-profile-empty {
+        display: flex;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        gap: .35rem .65rem;
+        font: italic 400 1rem/1.35 var(--folio-serif);
+        padding: .9rem 0 0;
+    }
+    .managed-profile-empty i { font-size: .8rem; }
+    .managed-profile-empty :is(strong, span) { font: inherit; color: var(--campaign-muted); }
+    .managed-profile-empty strong { color: var(--campaign-ink); }
+    .managed-profile-empty strong::after { content: "."; }
+}
+
+/* A narrow cover puts the name first. With several facts the portrait
+   shares their row. A wide image always keeps the whole row. */
+.managed-actor-page:is(.is-npc-folio, .is-player-folio).is-viewing .is-dossier-reader.is-compact-dossier {
+    --portrait-limit: clamp(216px, 66vw, 320px);
+    .managed-dossier-opening {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem;
+        margin-bottom: .4rem;
+    }
+    .managed-dossier-opening:not(.has-dossier-engraving) { padding: 1rem; }
+    .managed-dossier-details { display: contents; }
+    .managed-dossier-opening .managed-dossier-identity,
+    .managed-dossier-opening .managed-dossier-identity:has(.managed-profile-quote) {
+        grid-area: 1 / 1 / auto / -1;
+        display: flex;
+        flex-direction: row;
+        gap: .75rem;
+    }
+    .managed-dossier-identity:has(.managed-profile-quote) .managed-actor-title { display: block; }
+    .managed-dossier-identity .managed-actor-title h1 {
+        font-size: clamp(1.7rem, 8.6vw, 2.5rem);
+        letter-spacing: -.025em;
+    }
+    .managed-dossier-identity .managed-profile-role { font-size: 1.24rem; }
+    .managed-dossier-identity .managed-profile-quote {
+        font-size: 1.08rem;
+        line-height: 1.32;
+        margin-top: .55rem;
+        padding: 0;
+        border: 0;
+    }
+    .managed-dossier-identity > :is(.managed-actor-site-animation, .managed-actor-media-dock) {
+        flex-basis: 60px;
+        width: 60px;
+        text-align: center;
+    }
+    .managed-dossier-identity .managed-actor-site-animation { --dossier-animation-size: 54px; width: 60px; }
+    .managed-dossier-identity .managed-actor-site-animation figcaption { font-size: .59rem; }
+    .managed-dossier-identity:not(:has(.managed-actor-site-animation)) {
+        text-align: center;
+        & .managed-folio-family::before { content: ""; flex: 1; background: var(--folio-rule); height: 1px; transform: scaleX(-1); }
+    }
+    .managed-folio-family { font-size: .67rem; letter-spacing: .085em; margin-bottom: .3rem; }
+    .managed-dossier-opening > .managed-npc-portrait {
+        grid-area: 2 / 1 / auto / -1;
+        justify-self: center;
+        width: 100%;
+        max-width: 100%;
+        margin-block: .3rem;
+    }
+    .managed-dossier-opening .managed-actor-avatar-layer.is-base { max-height: var(--portrait-limit); }
+    .managed-dossier-opening .managed-profile-summary {
+        gap: .6rem 1rem;
+        justify-content: center;
+        padding-top: .65rem;
+    }
+    &:is([data-avatar-format="portrait"], [data-avatar-format="square"])
+        .managed-dossier-opening:has(.managed-profile-summary > :nth-child(2)) {
+        grid-template-columns: minmax(0, 49%) minmax(0, 1fr);
+        & > .managed-npc-portrait { grid-column: 1; }
+        & .managed-profile-summary {
+            grid-area: 2 / 2;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            align-content: center;
+            padding: 0;
+            border: 0;
+            gap: .55rem;
+        }
+    }
+    .managed-profile-summary dt { font-size: .7rem; margin-bottom: .1rem; }
+    .managed-profile-summary dd { font-size: 1.03rem; line-height: 1.15; }
+    .managed-dossier-opening details { padding-top: 0; }
+    .managed-dossier-opening details + details { margin-top: -.85rem; }
+    .managed-dossier-opening summary, .managed-dossier-contents a { min-height: 44px; }
+    .managed-dossier-contents a { align-items: center; }
+    .managed-dossier-contents nav:has(a:nth-child(4)) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Bound the reading measure without resizing banners, paired illustrations
+   or the custom chapter layouts. */
+.managed-actor-page:is(.is-npc-folio, .is-player-folio).is-viewing .is-dossier-reader {
+    .managed-profile-block-grid > .managed-profile-block:not(.has-adaptive-image, .managed-profile-block--banner_box, .managed-profile-block--custom_box) {
+        width: min(100%, 44rem);
+        margin-inline: auto;
+    }
+    .managed-profile-block-grid > .managed-profile-block.has-adaptive-image:not(.managed-profile-block--banner_box) {
+        width: min(100%, 72rem);
+        margin-inline: auto;
+    }
+    .managed-profile-block-grid > .managed-profile-block:not(.managed-profile-block--custom_box) { border-top: 0; }
+    .managed-dossier-portrait-pair {
+        max-width: 76rem;
+        margin-inline: auto;
+        border-color: var(--folio-hairline);
+    }
+    .managed-dossier-chapter-title {
+        display: flex;
+        align-items: center;
+        font: 600 clamp(1.7rem, 2.45vw, 2.2rem)/1.14 var(--campaign-display);
+        color: var(--campaign-ink);
+        text-wrap: balance;
+        margin-bottom: 1rem;
+        overflow-wrap: anywhere;
+    }
+    .managed-dossier-chapter-title::after {
+        height: 7px;
+        background: linear-gradient(90deg, var(--campaign-metal) 6px, rgba(var(--campaign-metal-rgb), .48) 6px, transparent);
+        clip-path: polygon(0 50%, 3px 5%, 6px 3px, 100% 3px, 100% 4px, 6px 4px, 3px 95%);
+    }
+    .managed-dossier-chapter-number {
+        flex: none;
+        padding-right: .8rem;
+        border-right: 1px solid var(--campaign-line);
+        color: var(--campaign-metal);
+        font: 600 1.12rem/1.1 var(--campaign-display);
+        letter-spacing: .025em;
+    }
+    .managed-profile-markdown {
+        max-width: 72ch;
+        font: 400 1.22rem/1.68 var(--folio-serif);
+        text-wrap: pretty;
+        color: color-mix(in srgb, var(--campaign-ink) 88%, var(--campaign-muted));
+    }
+    .managed-profile-markdown :is(b, strong) { color: var(--campaign-ink); }
+    .managed-profile-markdown :is(a, .entity-link) {
+        color: var(--campaign-metal);
+        text-decoration-color: var(--campaign-line);
+        text-underline-offset: .17em;
+    }
+    .managed-profile-markdown :is(a, .entity-link):hover { text-decoration-color: currentColor; }
+    .managed-profile-markdown li::marker { color: var(--campaign-metal); }
+    .managed-profile-markdown :is(p, li) { overflow-wrap: anywhere; }
+    .managed-profile-markdown :is(h3, h4) {
+        color: var(--campaign-metal);
+        font: 600 1.32em/1.2 var(--campaign-display);
+        margin-block: 1em .45em;
+    }
+    .managed-profile-block--banner_box .managed-profile-markdown { margin-inline: auto; }
+    .managed-profile-block-grid > .managed-profile-block:first-child:not(.managed-profile-block--secret_dossier, .managed-profile-block--custom_box)
+        .managed-profile-markdown > p:first-child::first-letter {
+        float: left;
+        padding: .05em .09em 0 0;
+        font: 600 3.2em/.9 var(--campaign-display);
+        color: var(--campaign-metal);
+    }
+    .managed-profile-markdown blockquote {
+        color: var(--campaign-muted);
+        background: linear-gradient(90deg, var(--campaign-light), transparent);
+        border-inline-start: 2px solid var(--campaign-metal);
+        padding: .65rem 1.25rem;
+        font-style: italic;
+    }
+    .managed-profile-block-image {
+        border-radius: 3px;
+        box-shadow: 0 0 0 3px var(--campaign-base), 0 0 0 4px var(--campaign-line), 0 9px 24px rgb(0 0 0 / .24);
+    }
+    .managed-profile-block-image:is(:hover, :focus-visible) { outline: 1px solid var(--campaign-metal); outline-offset: 3px; }
+    &.is-compact-dossier .managed-profile-block { padding-block: 1.2rem; }
+    &.is-compact-dossier .managed-dossier-chapter-title { gap: .65rem; font-size: 1.65rem; }
+    &.is-compact-dossier .managed-dossier-chapter-number { padding-right: .65rem; font-size: 1rem; }
+    &.is-compact-dossier .managed-profile-markdown { font-size: 1.14rem; line-height: 1.6; }
+    &.is-compact-dossier .managed-profile-block.has-adaptive-image:not(.managed-profile-block--banner_box, .has-landscape-image, .is-image-only) {
+        .managed-profile-block-body { display: flex; flex-direction: column; gap: .75rem; }
+        .managed-dossier-brief-copy { display: contents; }
+        .managed-dossier-chapter-title { order: -3; margin-bottom: 0; }
+        /* Start reading before the illustration on narrow screens. */
+        .managed-profile-block-body > .managed-profile-markdown:has(> p:first-child) {
+            display: contents;
+            & > p { margin: 0; }
+            & > p:first-child { order: -2; }
+        }
+        .managed-profile-block-image {
+            order: -1;
+            float: none;
+            width: fit-content;
+            max-width: 100%;
+            align-self: center;
+            margin: .4rem 0;
+        }
+        .managed-profile-block-image img { width: auto; max-width: 100%; max-height: 19rem; object-fit: contain; }
+    }
+}
+
+/* Full character sheets. Keep the hero compact enough for the values and
+   the first section to be read together. */
+.managed-actor-page.is-npc-folio.is-npc.is-viewing:not(.is-reading-dossier):not(.is-profile-only) {
+    .managed-actor-hero {
+        --art-height: clamp(165px, 13vw, 198px);
+        grid-template-columns: minmax(0, 1fr) !important;
+        align-items: center;
+        padding: 1rem clamp(1rem, 1.7vw, 1.8rem);
+        gap: clamp(1rem, 2vw, 2rem);
+        border-radius: 9px;
+        border-color: var(--campaign-line);
+        background: radial-gradient(ellipse at 12% 0, rgba(var(--campaign-glow-rgb), .21), transparent 70%),
+            linear-gradient(125deg, var(--campaign-panel), var(--campaign-base));
+    }
+    &.has-npc-art .managed-actor-hero { grid-template-columns: clamp(135px, 13vw, 200px) minmax(0, 1fr) !important; }
+    .managed-actor-hero :is(.managed-actor-art, .managed-actor-avatar) {
+        height: var(--art-height);
+        background: none;
+        box-shadow: none;
+    }
+    .managed-actor-hero .managed-avatar-stack { background: transparent; }
+    .managed-actor-title { position: relative; }
+    .managed-actor-title:has(.managed-actor-media-dock) { padding-inline-end: 6rem; }
+    .managed-folio-family { margin-bottom: .2rem; }
+    .managed-actor-title h1 {
+        color: var(--campaign-ink);
+        font: 600 clamp(1.95rem, 3vw, 3rem)/1.07 var(--campaign-display);
+        text-transform: none;
+        letter-spacing: -.025em;
+        overflow-wrap: anywhere;
+        text-wrap: balance;
+    }
+    .managed-profile-role {
+        margin: 0;
+        color: var(--campaign-metal);
+        font: italic 1.23rem/1.16 var(--folio-serif);
+    }
+    .managed-hero-vitals { gap: .45rem clamp(1rem, 3vw, 3.25rem); }
+    .managed-hero-vital small { font-size: .75rem; }
+    .managed-hero-vital strong { font-size: 1.15rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+    .managed-actor-title .managed-actor-media-dock {
+        position: absolute;
+        inset-inline-end: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        border: 0;
+        padding: 0;
+        margin: 0;
+        background: none;
+        box-shadow: none;
+    }
+    .managed-actor-title .managed-actor-media-dock .managed-actor-site-animation {
+        background: none;
+        padding: 0;
+        border: 0;
+        box-shadow: none;
+    }
+    .managed-actor-title :is(.managed-site-animation-button, .managed-site-animation-stack) {
+        width: 72px;
+        height: 72px;
+        border-radius: 50%;
+    }
+    @media (max-width: 650px) {
+        .managed-actor-hero {
+            --art-height: 122px;
+            gap: .7rem .9rem;
+            padding: .8rem;
+            grid-template-rows: 1fr auto 1fr;
+        }
+        &.has-npc-art .managed-actor-hero { grid-template-columns: min(30%, 105px) minmax(0, 1fr) !important; }
+        .managed-actor-hero .managed-actor-art { grid-area: 1 / 1 / 4; }
+        .managed-actor-title { display: contents; }
+        .managed-actor-title > :is(.managed-folio-family, h1, .managed-profile-role) { grid-column: -2; margin: 0; }
+        .managed-folio-family { align-self: end; font-size: .66rem; }
+        .managed-actor-title h1 { font-size: clamp(1.55rem, 7vw, 2.1rem); }
+        .managed-profile-role { align-self: start; font-size: 1.1rem; }
+        .managed-hero-vitals {
+            grid-area: 4 / 1 / auto / -1;
+            margin: 0;
+            padding-top: .6rem;
+            border-top: 1px solid var(--campaign-line);
+            gap: .4rem 1.1rem;
+        }
+        .managed-hero-vital small { font-size: .7rem; }
+        .managed-actor-title .managed-actor-media-dock {
+            position: static;
+            transform: none;
+            grid-area: 5 / 1;
+        }
+        .managed-actor-title :is(.managed-site-animation-button, .managed-site-animation-stack) {
+            width: 52px;
+            height: 52px;
+        }
+        .managed-actor-chips { grid-area: 5 / 1 / auto / -1; margin: 0; }
+        .managed-actor-title:has(.managed-actor-media-dock) .managed-actor-chips { padding-inline-start: 4.6rem; }
+    }
+}
+
+.managed-actor-page:is(.is-npc-folio, .is-player-folio).is-viewing {
+    .managed-command-bar {
+        top: var(--read-bar-offset);
+        gap: .4rem;
+        padding: .35rem .5rem;
+        margin-bottom: .85rem;
+        border-radius: 7px;
+        border-color: var(--campaign-line);
+        background: color-mix(in srgb, var(--campaign-base) 96%, transparent);
+        box-shadow: 0 5px 16px rgb(0 0 0 / .15);
+    }
+    .managed-command-actions { flex-wrap: wrap; min-width: 0; }
+    .managed-npc-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px;
+        overflow: visible;
+    }
+    .managed-npc-tabs button {
+        min-height: 42px;
+        padding: .6rem .75rem;
+        border: 0;
+        border-radius: 0;
+        color: var(--campaign-muted);
+        font-size: .8rem;
+    }
+    .managed-npc-tabs button:hover { color: var(--campaign-ink); background: var(--campaign-light); }
+    .managed-npc-tabs button[aria-selected="true"] {
+        background: linear-gradient(transparent, var(--campaign-light));
+        box-shadow: inset 0 -2px var(--campaign-metal);
+        color: var(--campaign-metal);
+    }
+    .managed-panel:not(.managed-profile-panel), .npc-reader {
+        border-radius: 9px;
+        border-color: var(--campaign-line);
+        background: var(--read-surface);
+    }
+    .managed-panel-heading { margin-bottom: 1rem; }
+    .managed-panel-heading h2, .npc-reader-heading h2, .npc-reader-card .managed-entry-title h3 {
+        font: 600 clamp(1.55rem, 2.1vw, 2.15rem)/1.15 var(--campaign-display);
+        letter-spacing: -.01em;
+        text-transform: none;
+        color: var(--campaign-ink);
+    }
+    .managed-panel-heading h2 i, .managed-panel-eyebrow, .managed-panel-kicker,
+    .npc-reader-eyebrow, .npc-reader-list-group h3, .npc-reader-card :is(h4,h5) { color: var(--campaign-metal); }
+    :is(.managed-npc-pane--stats, .managed-npc-pane--inventory, .npc-reader, .managed-player-skill-trees, .managed-panel--effects, .is-player-folio > .managed-actor-panels) {
+        font-variant-numeric: tabular-nums;
+        & :is(.managed-panel-eyebrow, .npc-reader-eyebrow) {
+            color: var(--campaign-metal);
+            font: 600 .68rem/1.5 var(--font-ui);
+            letter-spacing: .13em;
+        }
+        & :is(.managed-count-badge, .npc-reader-count, .managed-entry-group > header b) {
+            width: auto;
+            min-width: 2rem;
+            height: auto;
+            text-align: center;
+            color: var(--campaign-metal);
+            font: 600 .8rem/1.3 var(--font-ui);
+            background: var(--campaign-light);
+            border: 1px solid var(--campaign-line);
+            padding: .3rem .65rem;
+            border-radius: 2rem;
+        }
+        & :is(.managed-panel-heading h2 i, .managed-rule-editor-heading > i) {
+            color: var(--campaign-metal);
+            background: var(--campaign-light);
+            border: 1px solid var(--campaign-line);
+            border-radius: 50%;
+            opacity: 1;
+        }
+        & :is(button, input, select, summary, a):focus-visible {
+            outline: 2px solid var(--campaign-metal);
+            outline-offset: 2px;
+        }
+    }
+
+    @media (max-width: 760px) {
+        .managed-command-bar { gap: 2px; padding: 4px; }
+        .managed-command-actions { padding-inline: .3rem; }
+        .managed-npc-tabs button { flex: 1 0 auto; padding: .4rem .5rem; min-height: 44px; font-size: .77rem; }
+        .managed-npc-tabs:has(> button:nth-child(5)) button { flex-basis: 30%; }
+        .managed-npc-tabs button small { display: none; }
+        .managed-panel:not(.managed-profile-panel), .npc-reader-heading { padding: .9rem; }
+    }
+    @media (min-width: 495px) and (max-width: 760px) {
+        .managed-npc-tabs:has(> button:nth-child(5)) button { flex-basis: auto; }
+    }
+}
+
+/* Character sheet. Keep the same reading order even if some values are absent. */
+.managed-actor-page:is(.is-npc-folio, .is-player-folio).is-viewing :is(.managed-npc-pane--stats, .is-player-folio > .managed-actor-panels) {
+    :is(.managed-panel--stats, .managed-panel--abilities, .managed-panel--traits) { container: folio-stats / inline-size; }
+    .managed-panel-heading { margin-bottom: 1.15rem; }
+    .managed-stat-layout { gap: .75rem; }
+    .managed-stat-grid { gap: .65rem; }
+    .managed-stat-grid--primary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .managed-stat, .managed-ability {
+        min-width: 0;
+        border: 1px solid var(--folio-hairline);
+        border-radius: 6px;
+        background: var(--folio-well);
+        overflow-wrap: anywhere;
+    }
+    .managed-stat {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        padding: .85rem 1rem;
+        min-height: 0;
+    }
+    .managed-stat > div { min-width: 0; display: grid; gap: .22rem; }
+    .managed-stat > div > span, .managed-ability > span {
+        font: 500 .81rem/1.35 var(--font-ui);
+        white-space: normal;
+        overflow-wrap: anywhere;
+        letter-spacing: normal;
+        text-transform: none;
+        color: var(--campaign-muted);
+    }
+    .managed-stat strong { color: var(--campaign-ink); font: 600 1.47rem/1.2 var(--font-ui); }
+    .managed-stat small { color: var(--campaign-muted); font: 400 .74rem/1.4 var(--font-ui); }
+    .managed-stat--health { --crest: #ec9990; }
+    .managed-stat--armor { --crest: var(--campaign-metal); }
+    :is(.managed-stat--health, .managed-stat--armor) {
+        background: linear-gradient(115deg, color-mix(in srgb, var(--crest) 10%, transparent), transparent), var(--folio-well);
+        border-top: 2px solid var(--crest);
+        & strong { font-size: 1.75rem; }
+        & > i {
+            display: grid;
+            position: absolute;
+            inset: auto .9rem .9rem auto;
+            background: none;
+            border: 0;
+            width: auto;
+            height: auto;
+            color: var(--crest);
+            font-size: 1.3rem;
+            opacity: .8;
+        }
+        & > div { padding-right: 1.6rem; }
+    }
+    .managed-stat-grid--context {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+        margin: 0;
+        border: 0;
+        padding: 0;
+        & .managed-stat { border: 0; background: var(--campaign-light); padding: .7rem 1rem; }
+        & strong { font: 600 1.1rem/1.4 var(--font-ui); }
+        & .managed-stat-fact { color: var(--campaign-ink); background: transparent; padding: 0; border: 0; font-size: .88rem; }
+        & .managed-stat-fact i { color: var(--campaign-metal); }
+    }
+    .managed-spell-editor { background: none; padding: 1rem 0 0; border: 0; border-top: 1px solid var(--campaign-line); border-radius: 0; }
+    .managed-rule-editor-heading strong { color: var(--campaign-ink); font: 600 1.4rem/1.2 var(--campaign-display); text-transform: none; }
+    .managed-spell-slot-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.9rem), 1fr)); gap: .5rem; }
+    .managed-spell-slot {
+        background: var(--folio-wash), var(--folio-well);
+        border: 1px solid var(--campaign-line);
+        border-radius: 5px;
+        padding: .6rem .25rem;
+        & span { color: var(--campaign-metal); font: 600 .69rem/1.4 var(--font-ui); }
+        & strong { color: var(--campaign-ink); font: 600 1.35rem/1.25 var(--font-ui); }
+        & small { color: var(--campaign-muted); font: 400 .76rem/1.3 var(--font-ui); }
+    }
+    .managed-ability-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(.4rem, 1cqi, .9rem); }
+    .managed-ability {
+        padding: .9rem .25rem;
+        gap: .38rem;
+        border-radius: 5px 5px 22px 22px;
+        background: linear-gradient(var(--campaign-light), transparent), var(--folio-well);
+        border-color: var(--campaign-line);
+        & > span { color: var(--campaign-metal); font-weight: 600; }
+        & > strong { color: var(--campaign-ink); font: 600 2.3rem/1 var(--campaign-display); }
+        & > b { color: var(--campaign-metal); font-size: 1.04rem; }
+        & > small { color: var(--campaign-muted); border-top: 1px solid var(--campaign-line); padding: .42rem .45rem 0; }
+    }
+    .managed-skill-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+    .managed-skill, .managed-trait {
+        display: grid;
+        align-items: center;
+        gap: .8rem;
+        border-color: var(--folio-hairline);
+        padding: .65rem 0;
+        min-height: 0;
+    }
+    .managed-skill { grid-template-columns: minmax(0, 1fr) max-content; }
+    .managed-skill-name { font: 500 .88rem/1.4 var(--font-ui); color: var(--campaign-ink); overflow-wrap: anywhere; }
+    .managed-skill-name small { color: var(--campaign-muted); font-size: .68rem; background: var(--campaign-light); }
+    .managed-skill strong { color: var(--campaign-metal); font: 600 1.02rem/1.3 var(--font-ui); text-align: right; }
+    .managed-trait { grid-template-columns: minmax(10rem, 24%) minmax(0, 1fr); }
+    .managed-trait strong { color: var(--campaign-metal); font: 600 .85rem/1.35 var(--font-ui); text-transform: none; letter-spacing: normal; }
+    .managed-trait > span { color: var(--campaign-ink); font: 400 1.14rem/1.45 var(--folio-serif); }
+    @container folio-stats (max-width: 48rem) {
+        .managed-stat { padding: .7rem; }
+        .managed-stat > div { padding: 0; }
+        .managed-stat > i { display: none; }
+    }
+    @container folio-stats (max-width: 39rem) {
+        .managed-stat-grid--primary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .managed-ability-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @container folio-stats (max-width: 28rem) {
+        .managed-stat-grid { gap: .5rem; }
+        .managed-stat { padding: .65rem; }
+        .managed-stat > div > span { font-size: .76rem; }
+        .managed-stat-grid--context { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.4rem), 1fr)); }
+        .managed-ability { padding: .7rem .12rem; }
+        .managed-ability > strong { font-size: 1.95rem; }
+        .managed-ability > span { font-size: clamp(.68rem, 3.75cqi, .81rem); }
+        .managed-trait { grid-template-columns: 1fr; gap: .2rem; }
+    }
+}
+
+/* Matching search and selection controls in both catalogues. */
+.managed-actor-page:is(.is-npc-folio, .is-player-folio).is-viewing :is(.npc-reader, .managed-collection--inventory) {
+    & :is(.managed-collection-search, .npc-reader-search input, .npc-reader-group-filter select) {
+        min-height: 44px;
+        background: var(--campaign-base);
+        border: 1px solid var(--campaign-line);
+        border-radius: 6px;
+        color: var(--campaign-ink);
+        font: 400 .86rem/1.4 var(--font-ui);
+    }
+    .managed-collection-search input { font: inherit; color: var(--campaign-ink); }
+    input[type=search]::placeholder { color: var(--campaign-muted); opacity: .9; }
+    & :is(.npc-read-button, .managed-filter-chips button) {
+        background: transparent;
+        color: var(--campaign-muted);
+        border: 1px solid var(--folio-hairline);
+        border-radius: 5px;
+        padding: .5rem .65rem;
+        min-height: 36px;
+        font: 500 .77rem/1.3 var(--font-ui);
+        text-transform: none;
+        letter-spacing: normal;
+        white-space: normal;
+    }
+    & :is(.npc-read-button, .managed-filter-chips button):not(:disabled):hover {
+        background: var(--campaign-light);
+        color: var(--campaign-ink);
+    }
+    & :is(.npc-read-button, .managed-filter-chips button):is([aria-selected=true], [aria-pressed=true]) {
+        background: var(--campaign-light);
+        border-color: var(--campaign-line);
+        color: var(--campaign-metal);
+        font-weight: 600;
+    }
+    @media (max-width: 760px), (pointer: coarse) {
+        & :is(.managed-collection-search, .npc-reader-search input, .npc-reader-group-filter select) { font-size: 1rem; }
+        & :is(.npc-read-button, .managed-filter-chips button) { min-height: 44px; }
+    }
+}
+
+/* The list, the selected action and its mechanics use the campaign palette. */
+.managed-actor-page.is-npc-folio.is-viewing .npc-reader {
+    .npc-reader-heading { background: var(--folio-wash); padding: 1.15rem 1.5rem; }
+    .npc-reader-workspace { grid-template-columns: clamp(18rem, 31%, 23rem) minmax(0, 1fr); }
+    .npc-reader-library { background: var(--folio-well); border-color: var(--campaign-line); }
+    .npc-reader-list { scrollbar-color: var(--campaign-line) transparent; }
+    .npc-reader-filters { gap: .25rem; }
+    .npc-read-button.is-filter { flex: auto; gap: .3rem; padding-inline: .33rem; }
+    .npc-read-button.is-filter small { font-size: .72rem; color: inherit; }
+    .npc-reader-prepared { color: var(--campaign-muted); font-size: .8rem; }
+    .npc-reader-list-group h3 {
+        display: flex;
+        align-items: center;
+        gap: .8rem;
+        font: 600 .7rem/1.4 var(--font-ui);
+        border: 0;
+        padding: .45rem .6rem;
+    }
+    .npc-reader-list-group h3::after, .npc-reader-card :is(h4,h5)::after {
+        content: "";
+        height: 1px;
+        flex: 1;
+        background: var(--folio-rule);
+    }
+    .npc-read-button.npc-reader-entry {
+        padding: .6rem;
+        border-color: transparent;
+        gap: .7rem;
+        min-height: 56px;
+        & > :is(img, .npc-reader-entry-icon) {
+            width: 38px;
+            height: 38px;
+            border: 1px solid var(--campaign-line);
+            border-radius: 6px;
+            background: var(--campaign-light);
+            color: var(--campaign-metal);
+        }
+        &[aria-selected=true] { border-color: var(--campaign-line); box-shadow: inset 3px 0 var(--campaign-metal); }
+        & small { font-size: .71rem; }
+    }
+    .npc-reader-document {
+        background: radial-gradient(ellipse 75% 19rem at 10% 0, rgba(var(--campaign-glow-rgb), .13), transparent);
+        padding: clamp(1.3rem, 2.4vw, 2.65rem);
+    }
+    .npc-reader-card {
+        max-width: 49rem;
+        margin-inline: auto;
+        & > .managed-npc-capability-heading > :is(img, .managed-entry-icon) {
+            width: var(--ability-icon, 74px);
+            height: var(--ability-icon, 74px);
+            min-width: 0;
+            flex-basis: var(--ability-icon, 74px);
+            border: 1px solid var(--campaign-line);
+            border-radius: 8px;
+            color: var(--campaign-metal);
+            background: var(--campaign-light);
+            box-shadow: 0 0 0 3px var(--folio-well), 0 0 0 4px var(--campaign-line);
+        }
+        .managed-entry-title h3 { font-size: clamp(1.85rem, 2.6vw, 2.6rem); line-height: 1.04; text-wrap: balance; }
+        .managed-entry-title > span { color: var(--campaign-muted); font-size: .78rem; text-transform: none; }
+        :is(h4,h5) { display: flex; align-items: center; gap: .85rem; margin-bottom: .75rem; }
+        .npc-reader-use dd { border-color: var(--campaign-line); color: var(--campaign-metal); background: var(--campaign-light); }
+        .npc-reader-rolls { margin-block: 1.15rem; }
+        .managed-effective-roll-row > b { color: var(--campaign-ink); }
+        :is(.managed-effective-fact, .managed-effective-save, .managed-effective-damage) {
+            background: var(--folio-well);
+            border: 1px solid var(--campaign-line);
+            border-radius: 5px;
+            color: var(--campaign-ink);
+            flex: 1 1 8rem;
+            min-width: 0;
+            overflow-wrap: anywhere;
+            padding: .7rem .85rem;
+            & > strong { color: var(--campaign-ink); }
+            & :is(i, .managed-effective-damage-kind) { color: var(--campaign-metal); }
+            & :is(small, .managed-effective-damage-average) { color: var(--campaign-muted); }
+        }
+        .managed-effective-fact { font-size: .84rem; }
+        :is(.managed-effective-save, .managed-effective-damage, .managed-effective-fact.is-attack) {
+            border-top: 2px solid var(--campaign-metal);
+            background: var(--folio-wash), var(--folio-well);
+            & > strong { font: 600 1.23rem/1.3 var(--font-ui); }
+        }
+        .npc-reader-story, .npc-reader-rules { padding: 0; border: 0; margin-top: 1.45rem; }
+        .managed-npc-ability-description {
+            font: 400 1.22rem/1.58 var(--folio-serif);
+            color: var(--campaign-ink);
+            overflow-wrap: anywhere;
+            & :is(a, .managed-preview-link) { color: var(--campaign-metal); }
+        }
+        .npc-reader-rule-activity {
+            & dl > div { border-color: var(--folio-hairline); padding-block: .6rem; }
+            & dt { color: var(--campaign-muted); font-size: .82rem; }
+            & dd { color: var(--campaign-ink); font-size: .89rem; line-height: 1.55; }
+            & h6 { font-size: .9rem; color: var(--campaign-metal); }
+        }
+        .managed-linked-effects li { background: var(--folio-well); border-color: var(--campaign-line); color: var(--campaign-ink); }
+    }
+    .npc-reader-empty h3 { color: var(--campaign-metal); font: 600 1.6rem/1.2 var(--campaign-display); }
+    .npc-reader-pagination { background: var(--folio-well); }
+    &.is-compact {
+        --ability-icon: 52px;
+        --picker-height: 4rem;
+        /* Leave the ability picker reachable below the sticky tabs after selection. */
+        .npc-reader-card { scroll-margin-top: calc(var(--managed-command-bar-height, 70px) + var(--read-bar-offset) + var(--picker-height)); }
+        .npc-reader-heading, .npc-reader-document { padding: 1.1rem; }
+        .npc-reader-library > summary {
+            background: var(--folio-well);
+            color: var(--campaign-muted);
+            padding: .6rem 1rem;
+            min-height: var(--picker-height);
+            gap: .6rem;
+            & strong {
+                color: var(--campaign-metal);
+                white-space: normal;
+                overflow-wrap: anywhere;
+                display: -webkit-box;
+                -webkit-box-orient: vertical;
+                -webkit-line-clamp: 2;
+            }
+        }
+        .npc-reader-list { max-height: min(38dvh, 22rem); }
+        .npc-reader-card .managed-entry-title h3 { font-size: 1.65rem; }
+        .managed-npc-ability-description { font-size: 1.14rem; }
+        .npc-reader-pagination { padding: .75rem; gap: .35rem; }
+        .npc-reader-pagination .npc-read-button { padding-inline: .45rem; font-size: .73rem; }
+    }
+}
+
+/* Inventory. Size the summary and cards by the space left by the site sidebar. */
+.managed-actor-page:is(.is-npc-folio, .is-player-folio).is-viewing .managed-collection--inventory {
+    .managed-collection-body { container: folio-inventory / inline-size; }
+    .managed-collection-summary-meta > i, .managed-collection-search i { color: var(--campaign-metal); opacity: 1; }
+    .managed-inventory-overview {
+        gap: 0;
+        grid-template-columns: minmax(0, 1fr);
+        margin-bottom: 1rem;
+        background: var(--folio-wash), var(--folio-well);
+        border: 1px solid var(--campaign-line);
+        border-radius: 6px;
+    }
+    .managed-inventory-overview-stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0;
+        padding-block: .35rem;
+        & > div {
+            flex: 1 1 9.5rem;
+            min-width: 0;
+            grid-template-columns: auto minmax(0, 1fr);
+            gap: .75rem;
+            border: 0;
+            background: none;
+            padding: .6rem .9rem;
+            overflow-wrap: anywhere;
+        }
+        & i { background: none; color: var(--campaign-metal); font-size: 1rem; width: auto; }
+        & span { font: 400 .78rem/1.3 var(--font-ui); color: var(--campaign-muted); }
+        & strong { font: 600 1.4rem/1.15 var(--font-ui); color: var(--campaign-ink); }
+        .needs-attunement i { color: #d3b3ff; }
+    }
+    .managed-inventory-weight {
+        background: transparent;
+        border-top: 1px solid var(--folio-hairline);
+        border-radius: 0;
+        padding: .7rem 1rem;
+        & > div { color: var(--campaign-muted); }
+        & strong { color: var(--campaign-ink); }
+        &.is-encumbered strong { color: #ffaaa1; }
+        .managed-inventory-weight-track { height: 5px; background: var(--campaign-light); }
+        &:not(.is-encumbered) .managed-inventory-weight-track i { background: var(--campaign-metal); }
+    }
+    .managed-collection-tools { gap: .65rem; margin-bottom: .85rem; }
+    .managed-collection-result, .managed-collection-result strong, .managed-filter-label { color: var(--campaign-muted); }
+    .managed-filter-chips { gap: .4rem; align-items: center; }
+    .managed-filter-chips button { justify-content: center; }
+    .managed-collection-result [data-managed-visible-count] { color: var(--campaign-metal); }
+    .managed-filter-label { font: 600 .68rem/1.35 var(--font-ui); letter-spacing: .1em; }
+    .managed-filter-chips button b { color: inherit; background: var(--campaign-light); font-size: .72rem; }
+    .managed-entry-group > header {
+        margin: 0 0 .75rem;
+        padding: .6rem 0;
+        gap: .7rem;
+        color: var(--campaign-metal);
+        border: 0;
+        & span { color: inherit; font: 600 1.42rem/1.15 var(--campaign-display); letter-spacing: 0; text-transform: none; }
+        &::after { content: ""; height: 1px; background: var(--folio-rule); flex: 1; }
+        & b { order: 1; margin: 0; }
+    }
+    .managed-entry-grid {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+        gap: .9rem;
+        align-items: start;
+    }
+    .managed-entry--inventory {
+        --npc-entry-icon: 74px;
+        padding: 1rem;
+        gap: .85rem 1.05rem;
+        background: var(--folio-well);
+        border: 1px solid var(--campaign-line);
+        border-radius: 7px;
+        overflow-wrap: anywhere;
+        &.is-equipped { background: var(--folio-wash), var(--folio-well); }
+        &:has(.managed-entry-disclosure[open], .managed-inventory-container[open]) {
+            grid-column: 1 / -1;
+            border-color: color-mix(in srgb, var(--campaign-metal) 65%, transparent);
+        }
+        & > .managed-entry-media {
+            padding: 3px;
+            border: 1px solid var(--campaign-line);
+            border-radius: 7px;
+            background: var(--campaign-base);
+            color: var(--campaign-metal);
+        }
+        .managed-entry-media img { border-radius: 4px; }
+        .managed-entry-title h3 {
+            font: 600 1.48rem/1.12 var(--campaign-display);
+            margin: 0 0 .55rem;
+            letter-spacing: -.01em;
+            text-wrap: pretty;
+            color: var(--campaign-ink);
+        }
+    }
+    .managed-inventory-badge {
+        font-size: .74rem;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        border-radius: 4px;
+        & i { color: inherit; }
+        &.is-type { color: var(--campaign-muted); background: transparent; padding-left: 0; border-color: transparent; }
+        &.is-equipped { color: var(--campaign-metal); border-color: var(--campaign-line); background: var(--campaign-light); }
+        &.is-attuned { color: #9de0c9; }
+        &.needs-attunement { color: #d3b3ff; }
+    }
+    .managed-inventory-facts {
+        gap: .7rem 1.6rem;
+        padding: .7rem 0 0;
+        & dt { color: var(--campaign-muted); font-size: .78rem; }
+        & dd { color: var(--campaign-ink); font-size: .93rem; }
+        & a { color: var(--campaign-metal); }
+    }
+    :is(.managed-entry-disclosure--inventory, .managed-inventory-container) > summary {
+        padding: .7rem 0 0;
+        min-height: 44px;
+        border-width: 1px 0 0;
+        border-color: var(--campaign-line);
+        color: var(--campaign-metal);
+        background: none;
+        font: 500 .85rem/1.35 var(--font-ui);
+        & i { color: inherit; }
+        &:hover { color: var(--campaign-ink); }
+    }
+    .managed-entry-disclosure--inventory > div {
+        margin: .55rem 0 0;
+        padding: 1rem 0 .5rem;
+        color: var(--campaign-ink);
+        border: 0;
+        border-top: 1px solid var(--folio-hairline);
+        background: none;
+        max-height: none;
+        overflow-wrap: anywhere;
+        font: 400 1.15rem/1.58 var(--folio-serif);
+    }
+    .managed-inventory-description { max-width: 72ch; }
+    .managed-inventory-properties section:not(.is-genial, .is-negative), .managed-inventory-notes {
+        background: var(--campaign-light);
+        border-color: var(--campaign-line);
+        color: var(--campaign-ink);
+    }
+    @container folio-inventory (min-width: 73rem) {
+        .managed-inventory-overview { grid-template-columns: minmax(0, 1fr) 25%; align-items: center; }
+        .managed-inventory-weight { border-top: 0; border-left: 1px solid var(--folio-hairline); }
+    }
+    @container folio-inventory (max-width: 51rem) {
+        .managed-inventory-overview-stats > div { flex-basis: 6rem; display: block; padding: .45rem .12rem; text-align: center; }
+        .managed-inventory-overview-stats i { display: none; }
+        .managed-inventory-overview-stats span { font-size: .72rem; }
+        .managed-inventory-overview-stats strong { font-size: 1.19rem; }
+        .managed-filter-label { flex-basis: 100%; margin: .15rem 0 0; }
+        .managed-filter-chips button { padding-inline: .5rem; }
+    }
+    @container folio-inventory (max-width: 24rem) {
+        .managed-entry--inventory { --npc-entry-icon: 52px; padding: .8rem; gap: .6rem .8rem; }
+        .managed-entry--inventory .managed-entry-title h3 { font-size: 1.31rem; }
+        .managed-inventory-badges { gap: .3rem; }
+        .managed-inventory-badge { font-size: .72rem; min-height: 22px; padding-block: .15rem; }
+        .managed-filter-chips { gap: .3rem; }
+        .managed-filter-chips button { flex: auto; }
+        .managed-inventory-facts { gap: .6rem 1rem; }
+    }
+    @container folio-inventory (max-width: 18rem) {
+        .managed-filter-chips button[data-managed-entry-filter] { flex: 1 1 44%; }
+    }
+}

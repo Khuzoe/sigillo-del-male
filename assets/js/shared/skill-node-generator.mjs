@@ -177,6 +177,13 @@ export function openSkillNodeGenerator({treeKey, treeName, accountId, campaignId
         card.insertBefore(body, footer);
     }
     const avatarInput = el('[data-use-avatar]');
+    window.CriptaImagePrompt?.attach(el('[data-field="direction"]'), {
+        token, campaign:campaignId, kind:effectIcon ? 'item-effect-icon' : itemArt ? 'item-art' : 'skill-icon',
+        title:effectIcon ? 'Icona effetto' : itemArt ? 'Illustrazione oggetto' : 'Icona del nodo',
+        actor:() => avatarInput?.checked && reference?.worldId ? reference : null,
+        context:() => [target?.name ?? draft.name, target?.description ?? draft.description, draft.flavor,
+            draft.conceptName, treeName]
+    });
     if (avatarInput) {
         el('[data-avatar-label]').textContent = 'Usa l’avatar di ' + (character.name || 'questo personaggio') + ' come riferimento';
         avatarInput.checked = draft.useAvatar !== false;

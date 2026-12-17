@@ -3,6 +3,155 @@
   min-width: 0;
 }
 
+.next-session-area:not(:has(.next-session-card-poll)) {
+  container: schedule / inline-size;
+}
+
+/* Scheduled and unscheduled sessions. The poll editor keeps its own layout. */
+.next-session-area .next-session-card:not(.next-session-card-poll) {
+  display: grid;
+  grid-template-columns: minmax(146px, 1fr) minmax(0, auto) auto auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: .35rem clamp(.8rem, 2.1cqw, 2.6rem);
+  min-width: 0;
+  margin: 0;
+  padding: 1.15rem clamp(18px, 3cqw, 44px);
+  border: 1px solid var(--campaign-line);
+  border-radius: var(--schedule-radius, 8px);
+  background: linear-gradient(115deg, var(--campaign-panel), var(--campaign-base));
+  box-shadow: 0 10px 24px #0002;
+  text-align: left;
+}
+.next-session-area .next-session-card:not(.next-session-card-poll)::before,
+.next-session-area .next-session-card:not(.next-session-card-poll)::after { content: none; }
+.next-session-area .next-session-card:not(.next-session-card-poll) .next-session-card-controls {
+  position: static;
+  grid-area: 1 / 4 / 3;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: .4rem;
+}
+.next-session-area .next-session-card:not(.next-session-card-poll) .next-label {
+  margin: 0;
+  color: var(--campaign-metal);
+  font: 600 .65rem/1.4 var(--font-ui);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.next-session-area .next-session-card:not(.next-session-card-poll) .next-label {
+  grid-area: 1 / 1;
+  align-self: end;
+  text-align: left;
+}
+.next-session-area .next-session-card:not(.next-session-card-poll) .next-title {
+  grid-area: 2 / 1;
+  align-self: start;
+  margin: 0;
+  background: none;
+  color: var(--campaign-ink);
+  -webkit-text-fill-color: currentColor;
+  filter: none;
+  font: 600 clamp(1.5rem, 2.6cqw, 2rem)/1.07 var(--campaign-display);
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+  text-align: left;
+  text-shadow: none;
+  text-transform: none;
+}
+.next-session-area .next-session-card:not(.next-session-card-poll) :is(.next-details, .tbd-message) {
+  grid-area: 1 / 2 / 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem clamp(.65rem, 2cqw, 1.5rem);
+  margin: 0;
+}
+.next-session-area .next-session-card:not(.next-session-card-poll) :is(.detail-item, .countdown-box) {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+.next-session-area .next-session-card:not(.next-session-card-poll) :is(.detail-label, .count-label) {
+  display: block;
+  margin: 0 0 .32rem;
+  color: var(--campaign-muted);
+  font: 600 .59rem/1.1 var(--font-ui);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.next-session-area .next-session-card:not(.next-session-card-poll) .detail-value {
+  display: flex;
+  align-items: center;
+  color: var(--campaign-ink);
+  font: 600 clamp(.76rem, 2.85cqw, .83rem)/1.35 var(--font-ui);
+}
+.next-session-area .next-session-card:not(.next-session-card-poll) .detail-value i { color: var(--campaign-metal) !important; }
+.next-session-area .next-session-card:not(.next-session-card-poll) .countdown-container {
+  grid-area: 1 / 3 / 3;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  gap: 1.05rem;
+  margin: 0;
+  padding: 0 0 0 2cqw;
+  border: none;
+  border-left: 1px solid var(--campaign-line);
+}
+.next-session-area .next-session-card:not(.next-session-card-poll) .count-number {
+  display: block;
+  color: var(--campaign-ink);
+  text-align: center;
+  font: 600 1.5rem/1 "Crimson Text", Georgia, serif;
+  font-variant-numeric: tabular-nums;
+}
+.next-session-area .next-session-card:not(.next-session-card-poll) .count-label { margin: .35rem 0 0; text-align: center; }
+.next-session-area .session-live {
+  color: var(--campaign-metal);
+  font: 600 .69rem/1.4 var(--font-ui);
+  letter-spacing: .08em;
+}
+.next-session-area .next-session-card:not(.next-session-card-poll) .next-session-card-controls button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--campaign-line);
+  background: transparent;
+  color: var(--campaign-metal);
+}
+.next-session-area .next-session-card:not(.next-session-card-poll) .next-session-card-controls button:is(:hover, :focus-visible) {
+  background: var(--campaign-light);
+  border-color: var(--campaign-metal);
+}
+
+@container schedule (max-width: 865px) {
+  .next-session-area .next-session-card:not(.next-session-card-poll) {
+    grid-template-columns: minmax(140px, 1fr) minmax(0, auto) auto;
+  }
+  .next-session-area .next-session-card:not(.next-session-card-poll) .next-session-card-controls { grid-column: 3; }
+  .next-session-area .next-session-card:not(.next-session-card-poll) .countdown-container {
+    grid-area: 3 / 1 / 4 / -1;
+    border-left: none;
+    border-top: 1px solid var(--campaign-line);
+    padding: .8rem 0 0;
+    margin-top: .5rem;
+  }
+}
+@container schedule (max-width: 605px) {
+  .next-session-area .next-session-card:not(.next-session-card-poll) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 1rem;
+  }
+  .next-session-area .next-session-card:not(.next-session-card-poll) .next-session-card-controls { grid-column: 2; }
+  .next-session-area .next-session-card:not(.next-session-card-poll) :is(.next-details, .tbd-message) {
+    grid-area: 3 / 1 / 4 / -1;
+    margin-top: .6rem;
+    justify-content: space-between;
+  }
+  .next-session-area .next-session-card:not(.next-session-card-poll) .countdown-container { grid-row: 4; }
+}
+
 .next-session-card.next-session-card-poll {
   --poll-accent: #e1c379;
   --poll-accent-rgb: 225, 195, 121;

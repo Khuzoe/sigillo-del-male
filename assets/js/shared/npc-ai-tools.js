@@ -13,12 +13,13 @@
         ] },
         { id: 'abilities', name: 'Abilità', tools: [
             { id: 'translate-abilities', name: 'Traduci abilità', icon: 'fa-language', description: 'Traduci in italiano nomi e descrizioni, conservando le regole.' },
-            { id: 'create-ability', name: 'Crea abilità', icon: 'fa-burst', description: 'Descrivi un nuovo attacco, incantesimo o tratto.' },
-            { id: 'edit-ability', name: 'Modifica abilità', icon: 'fa-pen-to-square', description: 'Scegli una capacità esistente e descrivi cosa cambiare.' }
+            { id: 'create-ability', name: 'Crea abilità', icon: 'fa-burst', description: 'Descrivi una mossa. L’AI propone tiri, danni ed effetti per una nuova abilità.' },
+            { id: 'edit-ability', name: 'Modifica abilità', icon: 'fa-pen-to-square', description: 'Scegli un’abilità e indica cosa cambiare. Confronta il prima e il dopo.' }
         ] },
         { id: 'sheet', name: 'Scheda NPC', tools: [
-            { id: 'sheet', name: 'Modifica scheda NPC', icon: 'fa-scroll', description: 'Modifica o traduci la scheda e trasforma uno statblock in capacità giocabili.' },
-            { id: 'suggestions', name: 'Suggerisci miglioramenti', icon: 'fa-lightbulb', description: 'Consulta l’analisi salvata o trova nuove idee da avatar e scheda.' }
+            { id: 'sheet', name: 'Modifica scheda NPC', icon: 'fa-scroll', description: 'Prepara o ribilancia l’intero NPC, oppure converti un blocco di statistiche.' },
+            { id: 'automate', name: 'Automatizza scheda', icon: 'fa-wand-magic-sparkles', description: 'Controlla le abilità, gli incantesimi e gli oggetti già presenti. Scegli quali automazioni aggiungere.' },
+            { id: 'suggestions', name: 'Suggerisci miglioramenti', icon: 'fa-lightbulb', description: 'Valuta idee dalla scheda e dal ritratto. Scegli tu se svilupparne una.' }
         ] },
         { id: 'loot', name: 'Bottino', tools: [
             { id: 'drop', name: 'Genera bottino', icon: 'fa-gem', description: 'Prepara oggetti e ricompense per questo NPC.' }
@@ -56,10 +57,10 @@
         dialog.className = 'npc-avatar-generator npc-ai-tools'; dialog.dataset.npcAiTools = '';
         dialog.setAttribute('aria-labelledby', 'npc-ai-tools-title');
         dialog.innerHTML = `<header><div><small data-ai-actor></small><h2 id="npc-ai-tools-title">Strumenti AI</h2></div><button type="button" data-close aria-label="Chiudi strumenti AI">×</button></header>
-            <div class="npc-avatar-generator__body"><p class="npc-ai-tools__intro">Scegli uno strumento per questo personaggio.</p><p id="npc-ai-tools-notice" data-ai-notice role="status" hidden></p><p data-ai-error role="alert" hidden></p>
+            <div class="npc-avatar-generator__body"><p class="npc-ai-tools__intro">Scegli cosa preparare. Potrai rivedere la proposta prima di confermare.</p><p id="npc-ai-tools-notice" data-ai-notice role="status" hidden></p><p data-ai-error role="alert" hidden></p>
             <div data-ai-catalog class="npc-ai-tools__catalog"></div>
             <section data-ai-abilities hidden><button type="button" data-ai-back class="npc-ai-tools__back">← Tutti gli strumenti</button><h3>Quale abilità vuoi modificare?</h3><label class="npc-ai-tools__search">Cerca abilità<input type="search" data-ai-search placeholder="Nome o tipo di capacità" autocomplete="off"></label><div data-ai-ability-list class="npc-ai-tools__ability-list"></div></section></div>
-            <footer><span>Ogni strumento ti permette di rivedere la proposta prima di applicarla.</span><button type="button" data-ai-done>Chiudi</button></footer>`;
+            <footer><span>Aprire uno strumento è gratuito. Le generazioni usano il budget API.</span><button type="button" data-ai-done>Chiudi</button></footer>`;
         const el = selector => dialog.querySelector(selector);
         el('[data-ai-actor]').textContent = actor.name || 'Personaggio';
         el('[data-ai-notice]').hidden = !commonReason; el('[data-ai-notice]').textContent = commonReason;
@@ -82,8 +83,18 @@
             }
             if (!choices.length) { const empty = document.createElement('p'); empty.textContent = 'Nessuna capacità corrisponde alla ricerca.'; root.append(empty); }
         }
-        for (const group of catalog) {
-            const section = document.createElement('section'), heading = document.createElement('h3'), list = document.createElement('div');
+        const main = ['create-ability','edit-ability','sheet','suggestions','automate'];
+        const playable = main.map(id => allTools.find(tool => tool.id === id)).filter(Boolean);
+        const sections = playable.length ? [
+            { name: 'Scheda e abilità', tools: playable },
+            { name: 'Traduzioni e bottino', fold: true, tools: allTools.filter(tool => ['translate-abilities','drop'].includes(tool.id)) },
+            { name: 'Immagini e dossier', fold: true, tools: allTools.filter(tool => !main.includes(tool.id) && !['translate-abilities','drop'].includes(tool.id)) }
+        ] : catalog;
+        el('[data-ai-catalog]').classList.toggle('is-npc', Boolean(playable.length));
+        for (const group of sections) {
+            if (!group.tools.length) continue;
+            const section = document.createElement(group.fold ? 'details' : 'section');
+            const heading = document.createElement(group.fold ? 'summary' : 'h3'), list = document.createElement('div');
             heading.textContent = group.name; list.className = 'npc-ai-tools__grid';
             for (const tool of group.tools) {
                 const button = document.createElement('button'), icon = document.createElement('i'), content = document.createElement('span'), name = document.createElement('strong'), description = document.createElement('span');

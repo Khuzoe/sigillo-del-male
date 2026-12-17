@@ -4,6 +4,7 @@
     let currentCanManageActor = false;
     let managedEditMode = false;
     let currentProfile = null;
+    let currentProfileCategoryIcon = "";
     let formGroup = null;
     let viewedForm = null;
     let currentProfilePermissions = { canEdit: false, isEditor: false };
@@ -71,6 +72,7 @@
         const showDossier = async () => {
             const profilePayload = await window.CriptaApp.api.get(`api/managed-actors/${encodeURIComponent(dossierActor.worldId)}/${encodeURIComponent(dossierActor.actorId)}/profile`, options);
             currentProfile = normalizeManagedProfile(profilePayload.data, dossierActor);
+            currentProfileCategoryIcon = profilePayload.data?.categoryIcon || "";
             currentProfilePermissions = profilePayload.permissions || { canEdit: false, isEditor: false };
             managedProfileSource = profilePayload.source || "profile";
             if (currentProfile?.merchant?.enabled) await loadCampaignItemCatalog(token);
@@ -482,6 +484,8 @@
         root.classList.toggle("is-editing", editMode);
         root.classList.toggle("is-viewing", !editMode);
         root.classList.toggle("is-npc", String(actor.actorType || "").toLowerCase() === "npc");
+        root.classList.toggle("is-npc-folio", !editMode && !primaryPlayer && root.classList.contains("is-npc"));
+        root.classList.toggle("is-player-folio", !editMode && (primaryPlayer || ["character", "player"].includes(actor.actorType)));
         root.dataset.managedDirty = "false";
         managedEditorSnapshot = structuredCloneManaged(actor);
         document.querySelectorAll("body > [data-managed-image-lightbox]").forEach((lightbox) => lightbox.remove());
@@ -504,7 +508,6 @@
         const avatarPath = media.avatar?.path || media.token?.path || "";
         root.classList.toggle("has-npc-art", Boolean(avatarPath));
         const tokenPath = media.token?.path || avatarPath;
-        const hasSiteAnimation = Boolean(media.idle?.path || media.hover?.path);
         const entries = getManagedVisibleEntries(actor);
         const abilities = definition.abilities || {};
         const skills = definition.skills || {};
@@ -544,7 +547,7 @@
                     ${currentProfile?.role ? `<p class="managed-profile-role">${escapeHtml(currentProfile.role)}</p>` : ""}
                     ${currentProfile?.quote ? `<blockquote class="managed-profile-quote">${escapeHtml(currentProfile.quote)}</blockquote>` : ""}
                     ${renderManagedHeroVitals(attributes, details, actor.runtime || {}, actor.actorType, sharedRuntime, skills.prc?.passive)}
-                    ${hasSiteAnimation ? renderManagedMediaDock(media, actor.name || "Actor") : ""}
+                    ${renderManagedMediaDock(media, actor.name || "Actor")}
                     <div class="managed-actor-chips">
                         ${actorDetailsLabel ? `<span class="managed-chip"><i class="fas fa-dna"></i> ${escapeHtml(actorDetailsLabel)}</span>` : ""}
                         ${!sharedRuntime ? `<span class="managed-chip"><i class="fas fa-dragon"></i> Creatura ? stato per token</span>` : ""}
@@ -580,7 +583,12 @@
         `;
 
         setupManagedNpcWorkspace(root, actor, editMode);
+        if (!editMode) setupReadingEntryIcons(root);
+        if (root.classList.contains("is-player-folio")) {
+            decorateDossierCover(root.querySelector(".managed-actor-hero .managed-actor-title"), currentProfile, true);
+        }
         mountNpcForms(root, actor);
+        root.querySelector("[data-khuzoe-rules]")?.addEventListener("click", event => openManagedAutomations(actor,event.currentTarget));
         root.querySelector("[data-managed-save]")?.addEventListener("click", () => saveManagedActorPage(root));
         root.querySelector("[data-managed-profile-lifecycle-action]")?.addEventListener("click", (event) => setManagedProfileLifecycle(root, event.currentTarget.dataset.managedProfileLifecycleAction));
         root.querySelectorAll("[data-managed-edit-toggle]").forEach((button) => button.addEventListener("click", () => toggleManagedEditMode(root, button.dataset.managedEditToggle === "edit")));
@@ -662,6 +670,7 @@
                 ...(token ? { token } : {})
             });
             currentProfile = normalizeManagedProfile(payload.data, actor);
+            currentProfileCategoryIcon = payload.data?.categoryIcon || "";
             currentProfilePermissions = payload.permissions || { canEdit: false, isEditor: false };
             if (currentProfilePermissions.isEditor === true) {
                 try {
@@ -676,6 +685,7 @@
         } catch (error) {
             console.warn("Dossier non accessibile per questa sessione.", error);
             currentProfile = null;
+            currentProfileCategoryIcon = "";
             currentProfilePermissions = { canEdit: false, isEditor: false };
             managedProfileSource = "unavailable";
             return null;
@@ -840,14 +850,18 @@
         root._managedDossierCleanup?.();
         const media = viewedForm?.media || profile.media || {};
         const avatarPath = media.avatar?.path || media.idle?.path || media.token?.path || "";
-        const hasAnimation = Boolean(media.idle?.path || media.hover?.path);
         const hasPlayerSkillTrees = isPrimaryManagedPlayer(skillTreeActor);
+        // The public breadcrumb identifies the roster even when a guest cannot
+        // read the character's trees. Never use presentation context for access.
+        const playerCover = hasPlayerSkillTrees || document.documentElement?.dataset?.campaignSection === "giocatori";
         root.classList.add("is-viewing", "is-profile-only", "is-npc");
+        root.classList.toggle("is-npc-folio", !playerCover);
+        root.classList.toggle("is-player-folio", playerCover);
         root.classList.remove("is-editing", "has-complete-editor", "has-npc-reader");
         root.classList.toggle("has-npc-art", Boolean(avatarPath));
         document.title = `${profile.name || "NPC"} - Cripta di Sangue`;
-        root.innerHTML = `<nav class="managed-actor-breadcrumb" aria-label="Navigazione scheda"><a href="../${hasPlayerSkillTrees ? "giocatori" : "npcs"}.html"><i class="fas fa-arrow-left"></i> ${hasPlayerSkillTrees ? "Torna ai giocatori" : "Torna agli NPC"}</a></nav>
-            <section class="managed-actor-hero managed-actor-hero--profile-only"><div class="managed-actor-art"><div class="managed-actor-aura" aria-hidden="true"></div><div class="managed-actor-avatar">${renderManagedAvatarArtwork(media, avatarPath, profile.name)}</div></div><div class="managed-actor-title"><h1>${escapeHtml(profile.name)}</h1>${profile.role ? `<p class="managed-profile-role">${escapeHtml(profile.role)}</p>` : ""}${profile.quote ? `<blockquote class="managed-profile-quote">${escapeHtml(profile.quote)}</blockquote>` : ""}${hasAnimation ? renderManagedSiteAnimation(media, profile.name) : ""}</div></section>
+        root.innerHTML = `<nav class="managed-actor-breadcrumb" aria-label="Navigazione scheda"><a href="../${hasPlayerSkillTrees ? "giocatori" : "npcs"}.html"><i class="fas fa-arrow-left"></i> ${hasPlayerSkillTrees ? "Torna ai giocatori" : playerCover ? "Vai agli NPC" : "Torna agli NPC"}</a></nav>
+            <section class="managed-actor-hero managed-actor-hero--profile-only"><div class="managed-actor-art"><div class="managed-actor-aura" aria-hidden="true"></div><div class="managed-actor-avatar">${renderManagedAvatarArtwork(media, avatarPath, profile.name)}</div></div><div class="managed-actor-title"><h1>${escapeHtml(profile.name)}</h1>${profile.role ? `<p class="managed-profile-role">${escapeHtml(profile.role)}</p>` : ""}${profile.quote ? `<blockquote class="managed-profile-quote">${escapeHtml(profile.quote)}</blockquote>` : ""}${renderManagedMedallion(media, profile.name)}</div></section>
             ${hasPlayerSkillTrees ? '<div class="managed-command-bar"><nav class="managed-section-nav" aria-label="Sezioni della scheda"><div><a href="#managed-npc-profile"><i class="fas fa-book-open" aria-hidden="true"></i><span>Dossier</span></a><a href="#managed-player-skill-trees"><i class="fas fa-diagram-project" aria-hidden="true"></i><span>Alberi</span></a></div></nav></div>' : ""}
             <div class="managed-actor-panels">${renderManagedProfileSection(profile, false, false)}${profile.merchant?.enabled ? renderManagedMerchantShop(profile.merchant) : ""}${hasPlayerSkillTrees ? '<div id="managed-player-skill-trees" class="managed-player-extensions managed-player-extensions--skill-trees" data-managed-player-skill-trees></div>' : ""}</div>${renderManagedImageLightbox()}`;
         root.classList.add("is-npc-dossier");
@@ -920,7 +934,7 @@
         if (!profile) return "";
         const blocks = Array.isArray(profile.blocks) ? profile.blocks : [];
         const canManageProfileLink = currentProfilePermissions.isEditor === true && !isPrimaryManagedPlayer(currentDocument);
-        const summaryEntries = [["Razza", profile.summary?.race], ["Anno di nascita", profile.summary?.birthYear], ["Eta", profile.summary?.age], ["Altezza", profile.summary?.height], ["Peso", profile.summary?.weight]].filter(([, value]) => String(value || "").trim());
+        const summaryEntries = [["Razza", profile.summary?.race], ["Anno di nascita", profile.summary?.birthYear], ["Età", profile.summary?.age], ["Altezza", profile.summary?.height], ["Peso", profile.summary?.weight]].filter(([, value]) => String(value || "").trim());
         const legacyLink = !isPrimaryManagedPlayer(currentDocument) && profile.legacyCharacterId ? `./character.html?id=${encodeURIComponent(profile.legacyCharacterId)}&type=npc&legacy=1` : "";
         if (editMode && canEdit) {
             return `<section id="managed-profile" class="managed-panel managed-panel--wide managed-profile-panel is-editing-profile" data-managed-profile>
@@ -1400,6 +1414,12 @@
         return candidate;
     }
 
+    function getManagedDossierOwnerMedia(profile) {
+        const ownerKey = `${profile.worldId}:${profile.actorId}`;
+        if (!formGroup || viewedForm?.key === ownerKey) return currentDocument?.media;
+        return formGroup.forms.find(form => form.key === ownerKey)?.media;
+    }
+
     function collectManagedProfileFromRoot(root) {
         const section = root.querySelector("[data-managed-profile]");
         if (!section || !currentProfile) return structuredClone(currentProfile || {});
@@ -1434,7 +1454,12 @@
             const previous = previousBlocks.get(value("id")) || {};
             return normalizeManagedProfileBlockClient({ ...previous, id: value("id") || `blocco-${index + 1}`, type, title: value("title") || "Informazioni", icon: value("icon") || "fa-scroll", visibility: value("visibility") || "public", text: value("text"), ...(type === "banner_box" ? { banner: imageValue, bannerHeight: heightField ? heightField.value : previous.bannerHeight } : { image: imageValue }) }, index);
         });
-        if (currentDocument?.media) next.media = { avatar: currentDocument.media.avatar || next.media?.avatar || null, idle: currentDocument.media.idle || next.media?.idle || null, hover: currentDocument.media.hover || next.media?.hover || null };
+        const media = getManagedDossierOwnerMedia(next);
+        if (media) next.media = {
+            avatar: media.avatar || next.media?.avatar || null,
+            idle: media.idle || next.media?.idle || null,
+            hover: media.hover || next.media?.hover || null
+        };
         return next;
     }
 
@@ -1638,10 +1663,12 @@
     }
     function renderManagedAvatarArtwork(media, avatarPath, actorName) {
         if (!avatarPath) return renderImage("", actorName);
+        const url = resolveMedia(avatarPath);
+        const cors = url.startsWith(window.CriptaApp?.config?.workerOrigin + "/media/") ? ' crossorigin="anonymous"' : "";
         return `
-            <button type="button" class="managed-avatar-button" data-managed-image-open="${escapeAttr(resolveMedia(avatarPath))}" data-managed-image-title="Avatar · ${escapeAttr(actorName)}" aria-label="Apri l'avatar di ${escapeAttr(actorName)} a schermo intero">
+            <button type="button" class="managed-avatar-button" data-managed-image-open="${escapeAttr(url)}" data-managed-image-title="Avatar · ${escapeAttr(actorName)}" aria-label="Apri l'avatar di ${escapeAttr(actorName)} a schermo intero">
                 <span class="managed-avatar-stack">
-                    <img class="managed-actor-avatar-layer is-base" data-managed-avatar-layer src="${escapeAttr(resolveMedia(avatarPath))}" alt="Avatar di ${escapeAttr(actorName)}" loading="eager" decoding="async" draggable="false">
+                    <img class="managed-actor-avatar-layer is-base" data-managed-avatar-layer${cors} src="${escapeAttr(url)}" alt="Avatar di ${escapeAttr(actorName)}" loading="eager" decoding="async" draggable="false">
                 </span>
                 <span class="managed-image-zoom-hint" aria-hidden="true"><i class="fas fa-expand"></i></span>
             </button>`;
@@ -1651,6 +1678,11 @@
         const image = root.querySelector(".managed-avatar-button [data-managed-avatar-layer]");
         const trigger = root.querySelector(".managed-avatar-button");
         if (!image || !trigger) return;
+        if (root.classList.contains("is-viewing")) {
+            const fit = () => window.CriptaRosterMedia?.fitAvatar?.(image);
+            image.addEventListener("load", fit);
+            if (image.complete && image.naturalWidth) fit();
+        }
         const originalPath = String(media?.avatar?.path || "");
         const fallbackPaths = [media?.idle?.path, media?.hover?.path, media?.token?.path]
             .map((path) => String(path || "").trim())
@@ -1670,26 +1702,36 @@
         if (image.complete && image.naturalWidth === 0) queueMicrotask(useNextFallback);
     }
 
+    function managedMedallionImage(media) {
+        if (media?.idle?.path) return media.idle;
+        if (!media?.hover?.path) return null;
+        return media.token?.path ? media.token : media.hover;
+    }
+
     function renderManagedMediaDock(media, actorName) {
-        const animation = renderManagedSiteAnimation(media, actorName);
-        return animation ? `<div class="managed-actor-media-dock" aria-label="Ritratto animato">${animation}</div>` : "";
+        const portrait = renderManagedMedallion(media, actorName);
+        return portrait ? `<div class="managed-actor-media-dock">${portrait}</div>` : "";
     }
-    function renderManagedSiteAnimation(media, actorName) {
-        const idleDescriptor = media?.idle?.path ? media.idle : null;
-        const hoverDescriptor = media?.hover?.path ? media.hover : null;
-        if (!idleDescriptor && !hoverDescriptor) return "";
-        const restDescriptor = idleDescriptor || (media?.token?.path ? media.token : null) || (media?.avatar?.path ? media.avatar : null) || hoverDescriptor;
-        const restPath = restDescriptor?.path || "";
-        const hoverPath = hoverDescriptor?.path || "";
-        const hasHover = Boolean(hoverPath && hoverPath !== restPath);
-        if (!restPath) return "";
-        const hoverData = hasHover ? ` data-managed-image-hover="${escapeAttr(resolveMedia(hoverPath))}"` : "";
-        return `<figure class="managed-actor-site-animation ${hasHover ? "has-hover" : ""}"><button type="button" class="managed-site-animation-button" data-managed-image-open="${escapeAttr(resolveMedia(restPath))}"${hoverData} data-managed-image-title="Animazione sito · ${escapeAttr(actorName)}" aria-label="Apri l'animazione sito di ${escapeAttr(actorName)} a schermo intero"><span class="managed-site-animation-stack"><img class="managed-site-animation-layer is-rest" src="${escapeAttr(resolveMedia(restPath))}" alt="Animazione sito di ${escapeAttr(actorName)}" loading="eager" decoding="async" draggable="false" style="${renderManagedPresentationStyle(restDescriptor)}">${hasHover ? `<img class="managed-site-animation-layer is-hover" src="${escapeAttr(resolveMedia(hoverPath))}" alt="" aria-hidden="true" loading="eager" decoding="async" draggable="false" style="${renderManagedPresentationStyle(hoverDescriptor)}">` : ""}</span><span class="managed-image-zoom-hint" aria-hidden="true"><i class="fas fa-expand"></i></span></button><figcaption><i class="fas fa-wand-magic-sparkles"></i> Ritratto vivo</figcaption></figure>`;
+
+    function renderManagedMedallion(media, actorName) {
+        const descriptor = managedMedallionImage(media);
+        if (!descriptor) return "";
+        const src = escapeAttr(resolveMedia(descriptor.path));
+        const name = escapeAttr(actorName);
+        return `<figure class="managed-actor-site-animation">
+            <button type="button" class="managed-site-animation-button" data-managed-image-open="${src}" data-managed-image-title="Medaglione · ${name}" aria-label="Apri il medaglione di ${name} a schermo intero">
+                <span class="managed-site-animation-stack"><img class="managed-site-animation-layer is-rest" src="${src}" alt="" decoding="async" draggable="false" style="${renderManagedPresentationStyle(descriptor)}"></span>
+                <span class="managed-image-zoom-hint" aria-hidden="true"><i class="fas fa-expand"></i></span>
+            </button>
+            <figcaption><i class="fas fa-circle-user" aria-hidden="true"></i> Medaglione</figcaption>
+        </figure>`;
     }
+
     function renderManagedTokenArtwork(tokenPath, actorName) {
         if (!tokenPath) return "";
         const tokenUrl = resolveMedia(tokenPath);
-        return `<figure class="managed-actor-token"><button type="button" class="managed-token-button" data-managed-image-open="${escapeAttr(tokenUrl)}" data-managed-image-title="Token · ${escapeAttr(actorName)}" aria-label="Apri il token di ${escapeAttr(actorName)} a schermo intero"><img src="${escapeAttr(tokenUrl)}" alt="Token di ${escapeAttr(actorName)}" loading="eager" decoding="async" draggable="false"><span class="managed-image-zoom-hint" aria-hidden="true"><i class="fas fa-expand"></i></span></button><figcaption>Token mappa</figcaption></figure>`;
+        const video = window.CriptaRosterMedia?.videoMarkup?.(tokenUrl, actorName);
+        return `<figure class="managed-actor-token"><button type="button" class="managed-token-button" data-managed-image-open="${escapeAttr(tokenUrl)}" data-managed-image-title="Token · ${escapeAttr(actorName)}" aria-label="Apri il token di ${escapeAttr(actorName)} a schermo intero">${video || `<img src="${escapeAttr(tokenUrl)}" alt="Token di ${escapeAttr(actorName)}" loading="eager" decoding="async" draggable="false">`}<span class="managed-image-zoom-hint" aria-hidden="true"><i class="fas fa-expand"></i></span></button><figcaption>Token mappa</figcaption></figure>`;
     }
 
 
@@ -1698,20 +1740,13 @@
     }
 
     function applyManagedFrameCircleBindings(root, media) {
-        const idleDescriptor = media?.idle?.path ? media.idle : null;
-        const hoverDescriptor = media?.hover?.path ? media.hover : null;
-        const restDescriptor = idleDescriptor || (media?.token?.path ? media.token : null) || (media?.avatar?.path ? media.avatar : null) || hoverDescriptor;
-        const bindings = [
-            [root.querySelector(".managed-site-animation-layer.is-rest"), restDescriptor],
-            [root.querySelector(".managed-site-animation-layer.is-hover"), hoverDescriptor]
-        ];
+        const image = root.querySelector(".managed-site-animation-layer.is-rest");
+        if (!image) return;
         const host = root.querySelector(".managed-site-animation-stack");
         if (host) host.dataset.frameCircleHost = "true";
-        bindings.forEach(([image, descriptor]) => {
-            if (!image) return;
-            window.CriptaImageAdjust?.setFrameCircleDataset?.(image, normalizeManagedFrameCircle(descriptor));
-        });
+        window.CriptaImageAdjust?.setFrameCircleDataset?.(image, normalizeManagedFrameCircle(managedMedallionImage(media)));
     }
+
     function renderManagedPresentationStyle(descriptor) {
         const presentation = descriptor?.presentation || {};
         const finiteOr = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -1722,47 +1757,55 @@
     }
 
     function renderManagedImageLightbox() {
-        return `<div class="managed-image-lightbox" data-managed-image-lightbox hidden role="dialog" aria-modal="true" aria-label="Anteprima immagine"><button type="button" class="managed-image-lightbox-backdrop" data-managed-image-close aria-label="Chiudi anteprima"></button><figure><button type="button" class="managed-image-lightbox-close" data-managed-image-close aria-label="Chiudi"><i class="fas fa-xmark"></i></button><span class="managed-image-lightbox-stage"><img class="managed-image-lightbox-layer is-rest" data-managed-image-lightbox-image src="" alt=""><img class="managed-image-lightbox-layer is-hover" data-managed-image-lightbox-hover src="" alt="" hidden></span><figcaption data-managed-image-lightbox-title></figcaption></figure></div>`;
+        return `<div class="managed-image-lightbox" data-managed-image-lightbox hidden role="dialog" aria-modal="true" aria-label="Anteprima immagine"><button type="button" class="managed-image-lightbox-backdrop" data-managed-image-close aria-label="Chiudi anteprima"></button><figure><button type="button" class="managed-image-lightbox-close" data-managed-image-close aria-label="Chiudi"><i class="fas fa-xmark"></i></button><span class="managed-image-lightbox-stage"><img class="managed-image-lightbox-layer is-rest" data-managed-image-lightbox-image src="" alt=""></span><figcaption data-managed-image-lightbox-title></figcaption></figure></div>`;
+    }
+
+    // Foundry references can be present even when the icon is absent from the wiki.
+    function setupReadingEntryIcons(root) {
+        root.querySelectorAll(".managed-entry-media > img, .managed-entry > img, .managed-npc-capability-heading > img").forEach((img) => {
+            const showFallback = () => {
+                const inventory = img.parentElement?.classList.contains("managed-entry-media");
+                const placeholder = document.createElement("i");
+                placeholder.className = `managed-entry-icon fas ${inventory ? "fa-box-open" : "fa-dice-d20"}`;
+                placeholder.setAttribute("aria-hidden", "true");
+                img.replaceWith(placeholder);
+            };
+            if (!img.complete) img.addEventListener("error", showFallback, { once: true });
+            else if (!img.naturalWidth) showFallback();
+        });
     }
 
     function setupManagedImageLightbox(root) {
         const lightbox = root.querySelector("[data-managed-image-lightbox]");
         const image = lightbox?.querySelector("[data-managed-image-lightbox-image]");
-        const hoverImage = lightbox?.querySelector("[data-managed-image-lightbox-hover]");
-        const stage = lightbox?.querySelector(".managed-image-lightbox-stage");
         const title = lightbox?.querySelector("[data-managed-image-lightbox-title]");
-        if (!lightbox || !image || !hoverImage || !stage || !title) return;
+        if (!lightbox || !image || !title) return;
         document.body.append(lightbox);
         let previousFocus = null;
         const close = () => {
             if (lightbox.hidden) return;
-            lightbox.classList.remove("is-visible", "has-hover", "is-pointer-hover");
+            lightbox.classList.remove("is-visible");
             lightbox.hidden = true;
             document.body.classList.remove("managed-image-lightbox-open");
+            image.parentElement?.querySelector("cripta-token-video")?.remove();
+            image.hidden = false;
             image.removeAttribute("src");
-            hoverImage.removeAttribute("src");
-            hoverImage.hidden = true;
             previousFocus?.focus?.();
         };
         const open = (trigger) => {
             const src = String(trigger.dataset.managedImageOpen || "").trim();
             if (!src) return;
-            const hoverSrc = String(trigger.dataset.managedImageHover || "").trim();
-            const hasHover = Boolean(hoverSrc && hoverSrc !== src);
             previousFocus = trigger;
             const label = String(trigger.dataset.managedImageTitle || "Immagine");
-            image.src = src;
-            image.alt = label;
-            hoverImage.hidden = !hasHover;
-            if (hasHover) {
-                hoverImage.src = hoverSrc;
-                hoverImage.alt = `${label} - hover`;
+            const video = window.CriptaRosterMedia?.tokenVideo?.(src, label);
+            image.hidden = Boolean(video);
+            if (video) {
+                image.after(video);
             } else {
-                hoverImage.removeAttribute("src");
-                hoverImage.alt = "";
+                window.CriptaRosterMedia?.fitAvatar?.(image, trigger.querySelector("[data-managed-avatar-layer]"));
+                image.src = src;
+                image.alt = label;
             }
-            lightbox.classList.remove("is-pointer-hover");
-            lightbox.classList.toggle("has-hover", hasHover);
             title.textContent = label;
             lightbox.hidden = false;
             document.body.classList.add("managed-image-lightbox-open");
@@ -1777,8 +1820,6 @@
         if (root._managedImageLightboxClickHandler) root.removeEventListener("click", root._managedImageLightboxClickHandler);
         root._managedImageLightboxClickHandler = clickHandler;
         root.addEventListener("click", clickHandler);
-        stage.addEventListener("pointerenter", () => lightbox.classList.toggle("is-pointer-hover", lightbox.classList.contains("has-hover")));
-        stage.addEventListener("pointerleave", () => lightbox.classList.remove("is-pointer-hover"));
         lightbox.querySelectorAll("[data-managed-image-close]").forEach((button) => button.addEventListener("click", close));
         lightbox.tabIndex = -1;
         lightbox.addEventListener("keydown", (event) => {
@@ -1844,11 +1885,12 @@
             }
 
             if (["idle", "hover"].includes(slot)) {
-                const livingLayer = root.querySelector(slot === "idle" ? ".managed-site-animation-layer.is-rest" : ".managed-site-animation-layer.is-hover");
-                if (livingLayer) livingLayer.src = previewUrl;
-                const livingTrigger = root.querySelector(".managed-site-animation-button");
-                if (slot === "idle" && livingTrigger) livingTrigger.dataset.managedImageOpen = previewUrl;
-                if (slot === "hover" && livingTrigger) livingTrigger.dataset.managedImageHover = previewUrl;
+                if (slot === "idle") {
+                    const portrait = root.querySelector(".managed-site-animation-layer.is-rest");
+                    const trigger = root.querySelector(".managed-site-animation-button");
+                    if (portrait) portrait.src = previewUrl;
+                    if (trigger) trigger.dataset.managedImageOpen = previewUrl;
+                }
                 const listPreview = root.querySelector(`[data-managed-list-adjust-image="${slot}"]`);
                 if (listPreview) {
                     listPreview.src = previewUrl;
@@ -2098,8 +2140,10 @@
         const lifecycleAction = canManageProfileLifecycle && (editMode || profileArchived)
             ? '<button type="button" class="' + (profileArchived ? "managed-command-restore" : "managed-command-danger") + '" data-managed-profile-lifecycle-action="' + (profileArchived ? "active" : "archived") + '"><i class="fas ' + (profileArchived ? "fa-rotate-left" : "fa-eye-slash") + '"></i><span>' + (profileArchived ? "Ripristina sul sito" : "Nascondi dal sito") + "</span></button>"
             : "";
+        const automationAction = actor.definition?.editor?.automation?.composition === 1
+            ? '<button type="button" class="managed-command-secondary" data-khuzoe-rules aria-haspopup="dialog"><i class="fas fa-bolt" aria-hidden="true"></i><span>Automazioni</span></button>' : "";
         const editActions = editMode
-            ? '<span class="managed-save-status" data-managed-status></span><button type="button" class="managed-command-secondary" data-managed-edit-toggle="view"><i class="fas fa-xmark"></i><span>Chiudi</span></button><button type="button" class="managed-command-primary" data-managed-save><i class="fas fa-cloud-arrow-up"></i><span>Salva scheda</span></button>'
+            ? '<span class="managed-save-status" data-managed-status></span>'+automationAction+'<button type="button" class="managed-command-secondary" data-managed-edit-toggle="view"><i class="fas fa-xmark"></i><span>Chiudi</span></button><button type="button" class="managed-command-primary" data-managed-save><i class="fas fa-cloud-arrow-up"></i><span>Salva scheda</span></button>'
             : '<button type="button" class="managed-command-primary" data-managed-edit-toggle="edit"><i class="fas fa-pen-to-square"></i><span>Modifica</span></button>';
         const aiToolsAction = window.CriptaNpcAiTools?.toolsFor(actor, {canWriteDossier:currentProfilePermissions.canEdit}).length ? '<button type="button" class="managed-command-secondary" data-managed-ai-tools aria-label="Strumenti AI" aria-haspopup="dialog"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Strumenti AI</span></button>' : '';
         const cardAction = actor.media?.card?.path ? `<button type="button" class="managed-command-secondary" data-managed-image-open="${escapeAttr(resolveMedia(actor.media.card.path))}" data-managed-image-title="Card di ${escapeAttr(actor.name)}"><i class="fas fa-id-card" aria-hidden="true"></i><span>Apri card</span></button>` : "";
@@ -2548,11 +2592,11 @@
             const desiredStatuses = getManagedEffectDesiredValue(effect, command, "statuses", Array.isArray(effect.statuses) ? effect.statuses : []);
             const desiredDuration = getManagedEffectDesiredValue(effect, command, "duration", effect.duration ?? {});
             const desiredChanges = getManagedEffectDesiredValue(effect, command, "changes", effect.changes ?? []);
-            if (!canEdit) return `<article class="managed-effect-card"><div class="managed-effect-title"><i class="fas fa-wand-magic-sparkles"></i><div><h3>${escapeHtml(desiredName)}</h3><span>${desiredDisabled ? "Disattivato" : "Attivo"}</span></div></div>${desiredStatuses.length ? `<p>${escapeHtml(desiredStatuses.join(", "))}</p>` : ""}</article>`;
+            if (!canEdit) return `<article class="managed-effect-card${desiredDisabled ? " is-inactive" : ""}"><div class="managed-effect-title"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><div><h3>${escapeHtml(desiredName)}</h3><span>${desiredDisabled ? "Disattivato" : "Attivo"}</span></div></div>${desiredStatuses.length ? `<p>${escapeHtml(desiredStatuses.join(", "))}</p>` : ""}</article>`;
             return `<article class="managed-effect-card" data-managed-effect-form="${escapeAttr(effect.id || effect.clientId || "")}" data-managed-effect-id="${escapeAttr(effect.id || "")}" data-managed-effect-client-id="${escapeAttr(effect.clientId || "")}">${status}<div class="managed-effect-title"><i class="fas fa-wand-magic-sparkles"></i><label><span>Nome</span><input type="text" value="${escapeAttr(desiredName)}" data-managed-effect-path="name" data-managed-effect-type="text" data-managed-effect-original="${escapeAttr(JSON.stringify(effect.name || "Effetto"))}"></label><label class="managed-item-check"><input type="checkbox" ${desiredDisabled ? "checked" : ""} data-managed-effect-path="disabled" data-managed-effect-type="boolean" data-managed-effect-original="${effect.disabled ? "true" : "false"}"><span>Disattivato</span></label></div><label><span>Stati</span><input type="text" value="${escapeAttr(desiredStatuses.join(", "))}" data-managed-effect-path="statuses" data-managed-effect-type="list" data-managed-effect-original="${escapeAttr(JSON.stringify(effect.statuses || []))}"></label><div class="managed-effect-json-grid"><label><span>Durata</span><textarea rows="5" data-managed-effect-path="duration" data-managed-effect-type="json" data-managed-effect-original="${escapeAttr(JSON.stringify(desiredDuration))}">${escapeHtml(JSON.stringify(desiredDuration, null, 2))}</textarea></label><label><span>Modifiche</span><textarea rows="5" data-managed-effect-path="changes" data-managed-effect-type="json" data-managed-effect-original="${escapeAttr(JSON.stringify(desiredChanges))}">${escapeHtml(JSON.stringify(desiredChanges, null, 2))}</textarea></label></div><div class="managed-item-actions"><span data-managed-effect-result></span><button type="button" class="button-gold-outline managed-danger-action" data-managed-effect-delete><i class="fas fa-trash"></i> Elimina</button><button type="button" class="button-gold-outline managed-primary-action" data-managed-effect-save><i class="fas fa-cloud-arrow-up"></i> Invia a Foundry</button></div></article>`;
         }).join("");
         const creator = canEdit ? `<details class="managed-create-editor managed-effect-create"><summary><span><i class="fas fa-plus"></i> Nuovo effetto</span><i class="fas fa-chevron-down"></i></summary><div class="managed-create-form" data-managed-effect-create-form><div class="managed-item-fields"><label><span>Nome</span><input type="text" value="Nuovo effetto" data-managed-effect-create-field="name"></label><label><span>Stati</span><input type="text" placeholder="prone, poisoned" data-managed-effect-create-field="statuses"></label><label class="managed-item-check"><input type="checkbox" data-managed-effect-create-field="disabled"><span>Crea disattivato</span></label></div><div class="managed-effect-json-grid"><label><span>Durata</span><textarea rows="4" data-managed-effect-create-field="duration">{}</textarea></label><label><span>Modifiche</span><textarea rows="4" data-managed-effect-create-field="changes">[]</textarea></label></div><div class="managed-item-actions"><span data-managed-effect-create-result></span><button type="button" class="button-gold-outline managed-primary-action" data-managed-effect-create><i class="fas fa-plus"></i> Crea in Foundry</button></div></div></details>` : "";
-        return `<section id="managed-effects" class="managed-panel managed-panel--wide managed-panel--effects"><header class="managed-panel-heading"><div><span class="managed-panel-eyebrow">Condizioni e automazioni</span><h2><i class="fas fa-wand-magic-sparkles"></i> Effetti attivi</h2></div><span class="managed-count-badge">${effects.length}</span></header><div class="managed-effects-grid">${cards || `<div class="managed-empty-state"><i class="fas fa-wand-magic-sparkles"></i><strong>Nessun effetto</strong></div>`}</div>${creator}</section>`;
+        return `<section id="managed-effects" class="managed-panel managed-panel--wide managed-panel--effects"><header class="managed-panel-heading"><div><span class="managed-panel-eyebrow">Condizioni e automazioni</span><h2><i class="fas fa-wand-magic-sparkles"></i> ${canEdit ? "Effetti attivi" : "Effetti"}</h2></div><span class="managed-count-badge">${effects.length}</span></header><div class="managed-effects-grid">${cards || `<div class="managed-empty-state"><i class="fas fa-wand-magic-sparkles"></i><strong>Nessun effetto</strong></div>`}</div>${creator}</section>`;
     }
 
     function findManagedEffectCommand(effect) {
@@ -2586,8 +2630,8 @@
     function renderManagedVariantsEditor(variants, canEdit) {
         const cards = variants.map((variant) => `<article class="managed-variant" data-managed-variant="${escapeAttr(variant.id)}">
             <div class="managed-variant-preview">
-                ${renderImage(variant.path, variant.name || "Variante")}
-                <span>r${Number(variant.revision || 1)}</span>
+                ${window.CriptaRosterMedia?.videoMarkup?.(resolveMedia(variant.path), variant.name) || renderImage(variant.path, variant.name || "Variante")}
+                <span>${/-webm-foundry-r\d+\.webp(?:[?#]|$)/i.test(variant.path) ? "WebM · " : ""}r${Number(variant.revision || 1)}</span>
             </div>
             <div class="managed-variant-body">
                 ${canEdit ? `
@@ -4035,6 +4079,41 @@
         return "";
     }
 
+    // The full sheet and the public dossier share the same cover. Category
+    // decoration is optional and must never delay the profile or its artwork.
+    function decorateDossierCover(title, profile, player) {
+        if (!title || title.querySelector(".managed-folio-family")) return;
+        const family = document.createElement("div");
+        family.className = "managed-folio-family";
+        const symbol = document.createElement("i");
+        symbol.setAttribute("aria-hidden", "true");
+        const name = document.createElement("span");
+        family.append(symbol, name);
+        title.prepend(family);
+        if (player) {
+            symbol.className = "fas fa-dice-d20";
+            name.textContent = "La compagnia";
+            return;
+        }
+        // The profile response already includes the public icon. Keep this
+        // presentation metadata out of the editable profile and save payload.
+        const category = window.CriptaNpcCategories?.resolve?.(npcCategoryRegistry, profile?.categoryId, profile?.category);
+        const icon = category?.icon || currentProfileCategoryIcon;
+        name.textContent = category?.name || profile?.category?.trim() || "Atlante degli NPC";
+        symbol.className = "fas " + (/^fa-[a-z0-9-]+$/i.test(icon) ? icon : "fa-book-open");
+    }
+
+    function dossierChapterNumber(index, roman) {
+        if (!roman) return String(index + 1).padStart(2, "0");
+        let value = index + 1;
+        let result = "";
+        for (const [step, glyph] of [[1000,"M"],[900,"CM"],[500,"D"],[400,"CD"],[100,"C"],[90,"XC"],[50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]]) {
+            result += glyph.repeat(Math.floor(value / step));
+            value %= step;
+        }
+        return result;
+    }
+
     function setupManagedNpcDossierLayout(root, dossier, portrait, editing) {
         root._managedDossierCleanup?.();
         dossier.classList.add("is-adaptive-dossier");
@@ -4064,6 +4143,9 @@
             identitySlot = document.createElement("div");
             identitySlot.className = "managed-dossier-identity";
             const title = root.querySelector(".managed-actor-title");
+            const player = root.classList.contains("is-player-folio");
+            const folio = player || root.classList.contains("is-npc-folio");
+            if (folio) decorateDossierCover(title, currentProfile, player);
             if (title) identitySlot.append(title);
             if (title && !title.querySelector(".managed-profile-quote")) {
                 const excerpt = getManagedDossierExcerpt(blocks);
@@ -4104,7 +4186,7 @@
                 const label = document.createElement("span");
                 label.className = "managed-dossier-chapter-number";
                 label.setAttribute("aria-hidden", "true");
-                label.textContent = String(index + 1).padStart(2, "0");
+                label.textContent = dossierChapterNumber(index, folio);
                 if (heading) heading.prepend(label);
                 const illustration = illustrations.find(entry=>entry.block === block);
                 if (illustration?.textLength > 0 && illustration.textLength < 400 && !block.classList.contains("managed-profile-block--banner_box")) {
@@ -4132,7 +4214,7 @@
                     const link = document.createElement("a");
                     link.href = `#${block.id}`;
                     const number = document.createElement("span");
-                    number.textContent = String(index + 1).padStart(2, "0");
+                    number.textContent = dossierChapterNumber(index, folio);
                     number.setAttribute("aria-hidden", "true");
                     const text = document.createElement("span");
                     // Read only the rendered title: never infer headings from hidden profile data.
@@ -4159,6 +4241,8 @@
                 if (!root.classList.contains("is-npc")) game.append(title.querySelector(".managed-actor-chips"));
                 details.append(game);
             }
+            const empty = panel?.querySelector(".managed-profile-empty");
+            if (folio && empty) details.append(empty);
         }
         let frame = 0;
         let chapterFrame = 0;
@@ -4211,7 +4295,8 @@
             frame = 0;
             if (!root.isConnected || !dossier.clientWidth) return;
             const width = dossier.clientWidth;
-            const ratio = avatar?.naturalWidth && avatar?.naturalHeight ? avatar.naturalWidth / avatar.naturalHeight : .7;
+            const ratio = (avatar?.classList.contains("has-portrait-inset") && Number(avatar.style.getPropertyValue("--portrait-ratio")))
+                || (avatar?.naturalWidth && avatar?.naturalHeight ? avatar.naturalWidth / avatar.naturalHeight : .7);
             dossier.dataset.avatarFormat = !portrait ? "none" : ratio > 1.2 ? "landscape" : ratio < .88 ? "portrait" : "square";
             dossier.classList.toggle("is-compact-dossier", width < 700);
             if (compact !== (width < 700)) {
@@ -4499,7 +4584,17 @@
             if (interact) {
                 window.history.replaceState(null, "", `#${pane.id}`);
                 const bar = root.querySelector(".managed-command-bar");
-                if (["companions", "trees"].includes(pane.key) || container.getBoundingClientRect().top < bar.getBoundingClientRect().bottom) {
+                const alignStart = ["companions", "trees"].includes(pane.key);
+                if (root.classList.contains("is-npc-folio")) {
+                    // Measure after the portrait moves and the tabs wrap. Account
+                    // for the mobile header above the sticky command bar.
+                    window.requestAnimationFrame(() => {
+                        if (!pane.node.isConnected || pane.node.hidden) return;
+                        const top = parseFloat(getComputedStyle(bar).top) || 0;
+                        const offset = pane.node.getBoundingClientRect().top - top - bar.offsetHeight - 12;
+                        if (alignStart || offset < 0) window.scrollTo({ top: Math.max(0, window.scrollY + offset), behavior: "instant" });
+                    });
+                } else if (alignStart || container.getBoundingClientRect().top < bar.getBoundingClientRect().bottom) {
                     window.scrollTo({ top: Math.max(0, container.getBoundingClientRect().top + window.scrollY - bar.offsetHeight - 24), behavior: "instant" });
                 }
             }
@@ -5188,7 +5283,7 @@
     async function openManagedDossierAi(root, illustrateId) {
         if (!currentCanEdit || !currentProfilePermissions.canEdit || !currentProfile || managedSaveInProgress) throw new Error('Il dossier non è disponibile per la modifica.');
         const actor = currentDocument;
-        const {openDossierWriter} = await import('../shared/dossier-writer.mjs?v=20261211-transparent-ink');
+        const {openDossierWriter} = await import('../shared/dossier-writer.mjs?v=20261217-astra');
         if (currentDocument !== actor || !root.isConnected) throw new Error('La scheda è cambiata.');
         if (!managedEditMode) await toggleManagedEditMode(root,true);
         const profile = collectManagedProfileFromRoot(root);
@@ -5214,7 +5309,8 @@
             rerenderManagedProfileSection(root);
             if (first) root.querySelector('[data-managed-profile-block-id="' + CSS.escape(first) + '"]')?.scrollIntoView({block:'center'});
         }
-        openDossierWriter({profile, pendingImages:files, pendingDecoration:managedDecorationFiles, illustrateId, hasAvatar:Boolean(owner.media?.avatar?.path), avatarName:owner.name, isEditor:currentProfilePermissions.isEditor,
+        openDossierWriter({profile, pendingImages:files, pendingDecoration:managedDecorationFiles, illustrateId,
+            hasAvatar:Boolean(getManagedDossierOwnerMedia(profile)?.avatar?.path), avatarName:owner.name, isEditor:currentProfilePermissions.isEditor,
             campaign:window.CriptaApp.campaigns.currentId(), token:getToken(), renderChapter:renderManagedProfileViewBlock,
             applyDecoration(slot, file) {
                 currentProfile = draftForApply();
@@ -5301,9 +5397,9 @@
             if (findManagedItemCommand(target)?.status === 'pending') throw new Error('Questa capacità ha modifiche in attesa di Foundry.');
             return openManagedAbilityAiEdit(root, { id: target.itemId, name: target.name });
         }
-        if (action === 'sheet') {
+        if (action === 'sheet' || action === 'automate') {
             if (!window.CriptaNpcSheetAi) throw new Error('Ricarica la pagina per aprire la modifica della scheda.');
-            return window.CriptaNpcSheetAi.open({ actor, token: getToken(), editorAdapters: adapters, onQueued });
+            return window.CriptaNpcSheetAi.open({ actor, token: getToken(), editorAdapters: adapters, onQueued, initialMode: action === 'automate' ? 'automate' : 'general' });
         }
         if (action === 'create-ability' || action === 'suggestions') {
             if (!window.CriptaAbilityGenerator) throw new Error('Ricarica la pagina per aprire il generatore.');
@@ -5683,6 +5779,38 @@
             dialog._managedFrameCircleResizeObserver.observe(stage);
         }
     }
+    async function openManagedAutomations(actor, button) {
+        const status = button.closest("[data-managed-actor-root]")?.querySelector("[data-managed-status]");
+        button.disabled = true;
+        try {
+            const {openEditor,attackOptions} = await import("../shared/khuzoe-editor.mjs?v=20261214-rules4");
+            const path = "flags.khuzoe-automations.composition";
+            const types = {spell:"Incantesimo", feat:"Capacità", weapon:"Arma", equipment:"Equipaggiamento", consumable:"Consumabile", tool:"Strumento"};
+            const items = getManagedVisibleEntries(actor).filter(entry => Object.hasOwn(types,entry.type) && (entry.transferId || entry.itemId)).map(entry => {
+                const command = findManagedItemCommand(entry);
+                const base = entry.definition?.flags?.["khuzoe-automations"]?.composition ?? {version:1,rules:[]};
+                const plan = command?.status === "pending" ? command.patches?.find(p => p.path === path)?.value ?? base : base;
+                const activities = Object.fromEntries(Object.entries(entry.definition?.activities ?? {}).map(([id,a]) => [id, a.name || a.type || id]));
+                return {name:types[entry.type]+" · "+entry.name+(plan.rules?.length?" ("+plan.rules.length+")":""),
+                    entry, base, plan, activities, activityTypes:Object.fromEntries(Object.entries(entry.definition?.activities ?? {}).map(([id,a])=>[id,a.type])), attacks:()=>attackOptions(actor.definition.items,entry.itemId)};
+            }).sort((a,b) => a.name.localeCompare(b.name,"it"));
+            openEditor({name:actor.name, items, catalog:[2,3,4].includes(actor.definition.editor.automation.catalog)?actor.definition.editor.automation.catalog:1, submit:"Invia a Foundry", success:"In coda. La scheda si aggiornerà alla conferma di Foundry.",
+                save:async (plan,index) => {
+                    const {entry,base}=items[index];
+                    const {transferId="",itemId=""}=entry;
+                    const token=getToken();
+                    if(!token || !button.isConnected || currentDocument?.definition?.editor?.automation?.composition!==1)
+                        throw new Error("Scheda aggiornata. Riapri le automazioni.");
+                    const response=await postManagedActorCommand({kind:"item.update",target:{transferId,itemId},
+                        patches:[{path,value:plan,baseValue:base}]},token);
+                    rememberManagedCommand(response.command,c=>c.kind==="item.update"&&managedCommandTargetsItem(c,transferId,itemId));
+                }});
+        } catch(error) {
+            if(status) status.textContent=error.message;
+            else console.error("Automazioni Khuzoe",error);
+        } finally {button.disabled=false;}
+    }
+
     async function enqueueManagedItemUpdate(button) {
         const form = button.closest("[data-managed-item-form]");
         if (!form || !currentDocument) return;

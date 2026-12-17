@@ -38,6 +38,7 @@ export async function openSkillTreeReview({tree, entries, treeKey, accountId, ca
         </fieldset>
         <div data-icon-references hidden></div>
         <label>Indicazioni per l’intero albero (facoltative)<textarea rows="2" maxlength="1500" data-direction></textarea></label>
+        <div data-art-field hidden><label>Stile delle icone dell’albero (facoltativo)<textarea data-art-style rows="2" maxlength="500" placeholder="Luce, materiali e palette condivisi fra le icone"></textarea></label></div>
         <p data-count></p><p data-status role="status" aria-live="polite"></p>
         <p data-history-status role="status" hidden></p>
         <button type="button" class="player-skill-action-button" data-history-retry hidden>Ricarica le icone precedenti</button>
@@ -77,6 +78,12 @@ export async function openSkillTreeReview({tree, entries, treeKey, accountId, ca
         } catch { /* The open dialog retains the review. */ }
     };
     el('name').textContent = tree.name || 'Albero abilità';
+    window.CriptaImagePrompt?.attach(el('art-style'), {
+        token,campaign:campaignId,kind:'tree-icons',title:'Icone dell’albero',
+        actor:() => el('avatar').checked && avatar?.worldId ? avatar : null,
+        context:() => [tree.name,el('direction').value,...entries.map(entry=>entry.name)]
+    });
+    el('art-style').value = draft?.visualStyle || '';
     if (draft) {
         el('texts').checked = draft.texts; el('icons').checked = draft.icons;
         el('avatar').checked = draft.useAvatar; el('direction').value = draft.direction;
@@ -112,6 +119,8 @@ export async function openSkillTreeReview({tree, entries, treeKey, accountId, ca
         for (const field of ['texts','icons','avatar','direction']) el(field).disabled = locked || Boolean(draft);
         el('avatar-option').hidden = !avatar || !el('icons').checked;
         el('icon-references').hidden = !el('icons').checked;
+        el('art-field').hidden = !el('icons').checked;
+        el('art-style').disabled = locked || Boolean(draft);
         referencePicker.setLocked(locked || Boolean(draft));
         el('run').hidden = Boolean(draft && !next);
         el('run').disabled = locked || uploadingReferences || !steps.length;
@@ -313,7 +322,7 @@ export async function openSkillTreeReview({tree, entries, treeKey, accountId, ca
         if (running || stopping || applying || uploadingReferences) return;
         if (!draft) {
             const texts = el('texts').checked, icons = el('icons').checked;
-            draft = {signature, texts, icons, direction: el('direction').value.trim(), useAvatar: Boolean(avatar && el('avatar').checked),
+            draft = {signature, texts, icons, visualStyle:icons ? el('art-style').value.trim() : '', direction: el('direction').value.trim(), useAvatar: Boolean(avatar && el('avatar').checked),
                 references: icons ? referencePicker.values() : [],
                 steps: treeReviewSteps(entries, texts, icons).map(step => ({...step, id: crypto.randomUUID()})), results: {}};
         }

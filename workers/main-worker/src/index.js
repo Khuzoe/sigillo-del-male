@@ -1,3 +1,6 @@
+import {npcPlanAccess,checkNpcPlan} from "../../../assets/js/shared/npc-native-model.mjs";
+import {validatePlan as validateKhuzoePlan} from "../../../assets/js/shared/khuzoe-rules.mjs";
+import {handleImagePrompt} from './image-prompt.js';
 import {handleAiModels, handleAiSettings} from './ai-settings.js';
 import { DirectoryError, directoryEnabled, directoryCampaign, directoryCatalog, directoryPlayers, directorySessionDefaults,
   directoryDeviceLogin, directoryDiscordLogin, verifyDirectorySession, prepareRosterReader, assignedOwner,
@@ -95,6 +98,16 @@ const application = {
         if (user instanceof Response) return user;
         if (!isAuthenticatedGlobalAdmin(user, env)) return json({error: 'Accesso riservato all’admin globale.'}, 403, corsHeaders);
         return url.pathname === '/api/admin/ai-models' ? handleAiModels(request, env, corsHeaders) : handleAiSettings(request, env, corsHeaders);
+      }
+
+      if (url.pathname === '/api/ai/image-prompt') {
+        return handleImagePrompt(request, queryCampaignId, env, corsHeaders, {
+          requireUser: req => requireUser(req, env, corsHeaders),
+          isEditor: user => isAuthenticatedCampaignContentEditor(user, env, queryCampaignId),
+          isOwner: (user, actor) => isManagedActorOwner(actor, user, env),
+          readActor: async (worldId, actorId) => safeJsonParse(await env.SIGILLO_KV.get(
+            managedActorDocumentKey(queryCampaignId, worldId, actorId)))
+        });
       }
 
       const wallRoute = url.pathname.match(/^\/api\/assets\/walls(?:\/([a-f0-9-]{36})(?:\/(stop))?)?$/i);
@@ -260,7 +273,7 @@ const application = {
             ? readManagedActorCommandQueue(await env.SIGILLO_KV.get(managedActorCommandQueueKey(campaignId,route.worldId)),campaignId,route.worldId).commands.filter(command=>command.actorId===route.actorId) : [],
           readCommands: async (campaignId,route) => readManagedActorCommandQueue(await env.SIGILLO_KV.get(managedActorCommandQueueKey(campaignId,route.worldId)),campaignId,route.worldId).commands.filter(command=>command.actorId===route.actorId),
           enqueueItemAi: (body, requestId) => finishManagedActorMutation(handleManagedActorCommandEnqueue(new Request(request.url, {method:'POST',headers:request.headers,body:JSON.stringify(body)}),actorRoute,queryCampaignId,env,corsHeaders,ctx,requestId),env,corsHeaders),
-          enqueueNativeEditor: body => finishManagedActorMutation(handleNpcNativeEditor(new Request(request.url,{method:"POST",headers:request.headers,body:JSON.stringify(body)}),actorRoute,queryCampaignId,env,corsHeaders,ctx),env,corsHeaders),
+          enqueueNativeEditor: body => finishManagedActorMutation(handleNpcNativeEditor(new Request(request.url,{method:"POST",headers:request.headers,body:JSON.stringify(body)}),actorRoute,queryCampaignId,env,corsHeaders,ctx,true),env,corsHeaders),
           enqueueNativeSheet: body => finishManagedActorMutation(handleNpcNativeSheet(request,actorRoute,queryCampaignId,env,corsHeaders,ctx,body),env,corsHeaders),
           commandForReader: command => managedActorCommandForReader(command,false),
           enqueue: (body) => finishManagedActorMutation(handleManagedActorCommandEnqueue(new Request(request.url, {method: "POST", headers: request.headers, body: JSON.stringify(body)}), actorRoute, queryCampaignId, env, corsHeaders, ctx), env, corsHeaders),
@@ -5938,6 +5951,7 @@ const MANAGED_ACTOR_ITEM_PATCH_PATHS = new Set([
 ]);
 
 const MANAGED_ACTOR_ITEM_OBJECT_PATCH_PATHS = new Set([
+  "flags.khuzoe-automations.composition",
   "effects",
   "flags.midi-qol",
   "flags.dae",
@@ -6043,6 +6057,10 @@ function normalizeManagedMediaReference(value) {
 }
 
 function normalizeManagedActorItemCommandValue(path, value) {
+  if (path === "flags.khuzoe-automations.composition") {
+    try {return {valid:true, value:structuredClone(validateKhuzoePlan(value))};}
+    catch {return {valid:false, value:null};}
+  }
   if (["effects", "flags.midi-qol", "flags.dae", "flags.khuzoe-automations.npcRules", "flags.khuzoe-automations.midiRollConfig"].includes(path)) {
     const normalized = normalizeManagedCommandObject(value);
     // A partial/truncated automation is dangerous. Reject it instead of silently dropping data.
@@ -6231,9 +6249,16 @@ function normalizeManagedCreateDocument(input, kind) {
     if (!img.valid || !system.valid || !effects.valid) return null;
     // Creation accepts only the declarative NPC presets, never arbitrary module flags/macros.
     const rules = input.flags?.["khuzoe-automations"]?.npcRules;
+    const composition = input.flags?.["khuzoe-automations"]?.composition;
+    if (composition !== undefined) {
+      try {validateKhuzoePlan(composition,system.value.activities ?? {});} catch {return null;}
+    }
     if (rules !== undefined && (!validManagedNpcRules(rules) || Object.keys(rules.activities).some(id => !Object.hasOwn(system.value.activities || {}, id)))) return null;
     return { name, type, img: img.value, system: system.value, effects: effects.value,
-      ...(rules !== undefined ? {flags: {"khuzoe-automations": {npcRules: structuredClone(rules)}}} : {}),
+      ...(rules !== undefined || composition !== undefined ? {flags: {"khuzoe-automations": {
+        ...(rules !== undefined ? {npcRules: structuredClone(rules)} : {}),
+        ...(composition !== undefined ? {composition: structuredClone(composition)} : {})
+      }}} : {}),
       campaignItemId: sanitizeAssetId(input.campaignItemId || ""), transferId: String(input.transferId || "").trim().slice(0, 180) };
   }
   if (kind === "effect.create") {
@@ -6742,6 +6767,28 @@ async function handleManagedActorCommandEnqueue(request, route, fallbackCampaign
     : [];
   if (isUpdate && (!Array.isArray(body?.patches) || patches.length !== body.patches.length)) {
     return json({ ok: false, error: "La richiesta contiene campi non modificabili o valori non validi. Nessuna modifica è stata accodata.", code: "INVALID_PATCH" }, 400, corsHeaders);
+  }
+  const plans = patches.filter(p => p.path === "flags.khuzoe-automations.composition");
+  const hasPlan = document?.flags?.["khuzoe-automations"]?.composition !== undefined;
+  if (hasPlan || plans.length) {
+    if (actor.definition?.editor?.automation?.composition !== 1)
+      return json({ok:false,error:"Risincronizza la scheda da un mondo con Khuzoe attivo."},409,corsHeaders);
+    if (hasPlan && (kind!=="item.create" || document.campaignItemId))
+      return json({ok:false,error:"Creazione non compatibile."},400,corsHeaders);
+    const scope={catalog:[2,3,4].includes(actor.definition.editor.automation.catalog)?actor.definition.editor.automation.catalog:1,items:actor.definition.items??[]};
+    if(hasPlan){
+      try {validateKhuzoePlan(document.flags["khuzoe-automations"].composition,document.system?.activities??{},scope);}
+      catch(error){return json({ok:false,error:error.message},400,corsHeaders);}
+    }
+    if (plans.length) {
+      const row = (actor.definition?.items || []).find(entry =>
+        (target?.itemId || target?.transferId) && (!target.itemId || entry.itemId === target.itemId) &&
+        (!target.transferId || entry.transferId === target.transferId));
+      if (!row || plans.length!==1 || kind!=="item.update" || !plans[0].baseValue)
+        return json({ok:false,error:"Elemento o versione iniziale mancanti."},400,corsHeaders);
+      try {validateKhuzoePlan(plans[0].value,patches.find(p=>p.path==="system.activities")?.value ?? row.definition?.activities ?? {},{...scope,except:row.itemId});}
+      catch(error){return json({ok:false,error:error.message},400,corsHeaders);}
+    }
   }
   if (midiPatch) {
     const item = (actor.definition?.items || []).find(entry =>
@@ -7556,7 +7603,7 @@ async function handleNpcNativeSheet(request,route,campaignId,env,corsHeaders,ctx
   const queue=readManagedActorCommandQueue(await env.SIGILLO_KV.get(managedActorCommandQueueKey(campaignId,route.worldId)),campaignId,route.worldId),duplicate=queue.commands.find(command=>command.actorId===route.actorId&&command.clientRequestId===body.requestId&&command.nativeSheetVersion===1);
   if(duplicate)return json({ok:true,command:managedActorCommandForReader(duplicate,false)},202,headers);
   if(queue.commands.some(command=>command.actorId===route.actorId&&command.status==='pending'))return json({ok:false,error:'Attendi le modifiche già in coda per questo NPC. La proposta è conservata.'},409,headers);
-  const source=record.snapshot.actor,permissions={isAdmin:false,embeddedEffects:true,sharedRuntime:managedActorHasSharedRuntime(actor)},seen=new Set();
+  const source=record.snapshot.actor,permissions={isAdmin:false,embeddedEffects:true,sharedRuntime:managedActorHasSharedRuntime(actor),...npcPlanAccess(record)},seen=new Set();
   try{
     requireLegendaryReceiver(body.plan,record.snapshot.versions?.legendaryUse);
     for(const operation of body.plan){
@@ -7568,6 +7615,7 @@ async function handleNpcNativeSheet(request,route,campaignId,env,corsHeaders,ctx
         if(operation.patches.some(patch=>nativePatchConflict(nativeEditorSource(current,target.type),patch)))return json({ok:false,error:'Alcuni campi sono cambiati. La proposta è conservata e nessuna modifica è stata inviata.'},409,headers);
       }else if(operation.operation==='create'){
         const doc=operation.document;
+        if(target.type==='Item'&&doc?.flags?.["khuzoe-automations"]?.composition!==undefined)checkNpcPlan(doc,permissions);
         if(target.type==='Actor'||current||doc?._id!==target.id||typeof doc.name!=='string'||!doc.name.trim()||Object.hasOwn(doc,'ownership')||Object.hasOwn(doc,'_stats'))throw new Error('Nuovo elemento non valido.');
       }else if(operation.operation==='delete'){
         if(target.type==='Actor'||!current||!nativeEqual(nativeEditorSource(current,target.type),operation.baseValue))throw new Error('L’elemento da rimuovere è cambiato.');
@@ -7582,7 +7630,7 @@ async function handleNpcNativeSheet(request,route,campaignId,env,corsHeaders,ctx
   return json({ok:true,command:managedActorCommandForReader(command,false)},202,headers);
 }
 
-async function handleNpcNativeEditor(request, route, campaignId, env, corsHeaders = {}, ctx = null) {
+async function handleNpcNativeEditor(request, route, campaignId, env, corsHeaders = {}, ctx = null, fromAssistant = false) {
   const headers = {...corsHeaders,"Cache-Control":"private, no-store"};
   if (!["GET","POST"].includes(request.method)) return json({ok:false,error:"Method not allowed"},405,headers);
   const user = await requireUser(request,env,headers);
@@ -7594,7 +7642,7 @@ async function handleNpcNativeEditor(request, route, campaignId, env, corsHeader
   if (!await isAuthenticatedCampaignContentEditor(user,env,campaignId) && !isManagedActorOwner(actor,user,env)) return json({ok:false,error:"Forbidden"},403,headers);
   const record = safeJsonParse(await env.SIGILLO_KV.get(npcNativeSnapshotKey(campaignId,route.worldId,route.actorId)));
   if (!record?.snapshot?.actor) return json({ok:false,code:"NPC_SNAPSHOT_PENDING",error:"La scheda completa non è ancora arrivata da Foundry."},404,headers);
-  const permissions = {isAdmin:isAuthenticatedGlobalAdmin(user,env),sharedRuntime:managedActorHasSharedRuntime(actor),embeddedEffects:record.snapshot.versions?.nativeAbilityEdit===1};
+  const permissions = {isAdmin:isAuthenticatedGlobalAdmin(user,env),sharedRuntime:managedActorHasSharedRuntime(actor),embeddedEffects:record.snapshot.versions?.nativeAbilityEdit===1,...(fromAssistant?npcPlanAccess(record):{})};
   const source = record.snapshot.actor;
   const queue = readManagedActorCommandQueue(await env.SIGILLO_KV.get(managedActorCommandQueueKey(campaignId,route.worldId)),campaignId,route.worldId);
   const commands = queue.commands.filter(command => command.actorId === route.actorId);
@@ -8238,6 +8286,7 @@ function managedActorCommandItem(document, target = {}) {
 }
 
 function managedActorCommandItemValue(item, path) {
+  if(path==="flags.khuzoe-automations.composition") return item?.definition?.flags?.["khuzoe-automations"]?.composition ?? {version:1,rules:[]};
   const definition = item?.definition && typeof item.definition === "object" ? item.definition : {};
   const state = item?.state && typeof item.state === "object" ? item.state : {};
   if (path === "name") return item?.name || "";

@@ -26,15 +26,34 @@ L’immagine viene letta esclusivamente da R2 nella campagna corrente, con limit
 
 Senza un avatar disponibile la richiesta continua con dati e testi. La finestra indica se la richiesta include il riferimento visivo e distingue le vecchie proposte generate senza immagine. La capacità `nativeSheetVisualInput: 1` impedisce di inviare nuovi lavori a un coordinatore precedente che ignorerebbe l’avatar. Occorre pubblicare Worker e frontend aggiornati; questa modifica non richiede aggiornamenti a Foundry né riscritture dei JSON NPC.
 
+## Automatizza una scheda esistente
+
+Dalla barra di un NPC scegli **Strumenti AI → Automatizza scheda**. Puoi lasciare vuote le indicazioni e premere **Analizza scheda**, oppure specificare un’eccezione come «Lascia invariata Parata». L’analisi usa il budget AI e la scheda sincronizzata, senza inviare il ritratto.
+
+L’assistente esamina tratti, azioni, incantesimi, armi, equipaggiamento, consumabili e strumenti. Propone i tiri, i danni, gli effetti e i blocchi Khuzoe mancanti, nei limiti del supporto del mondo. Le stime vanno controllate prima dell’invio. Le regole narrative e le decisioni manuali rimangono nel testo. Il DM decide la sequenza del multiattacco.
+
+- Apri una voce per leggere cosa farà in Foundry. Le proposte sono inizialmente selezionate. Puoi deselezionarle singolarmente o tutte insieme.
+- **Salva bozza** mantiene l’intera proposta. Le spunte restano nella scheda del browser per quella proposta. Una nuova generazione va controllata di nuovo.
+- **Applica selezione** invia solo le voci spuntate. Una revisione senza aggiunte rimane consultabile e non genera alcun comando.
+- Le statistiche, i testi, le quantità, gli utilizzi spesi e le meccaniche già configurate sono protetti anche alla conferma. Una proposta incompatibile viene esclusa e segnalata. Per sostituire valori esistenti usa **Modifica abilità**. Per creare nuove capacità da un testo usa **Modifica scheda NPC → Converti un testo in abilità giocabili**.
+
 ## Dallo statblock alle capacità giocabili
 
-In **Modifica NPC con AI**, scegli **Rendi giocabili le capacità**. Incolla lo statblock oppure lascia il campo vuoto per usare i testi già sincronizzati. Il modello predefinito per le schede è `gpt-6.2-sol`. Questa modalità usa il testo e le meccaniche dell’NPC. Per ogni capacità il modello indica le clausole da risolvere al tavolo.
+In **Modifica scheda NPC**, scegli **Converti un testo in abilità giocabili**. Incolla lo statblock oppure lascia il campo vuoto per usare i testi già sincronizzati. Il modello predefinito per le schede è `gpt-6.2-sol`. Questa modalità usa il testo e le meccaniche dell’NPC. Per ogni capacità il modello indica le clausole da risolvere al tavolo.
 
 Il Morso di un vampiro può mantenere sullo stesso attacco un bonus finale di +9 e due parti di danno, per esempio 1d6+4 perforanti e 3d6 necrotici. Con Wiki Sync 0.11.37, se il testo prevede anche un uso leggendario da 2, la proposta può collegarlo alla stessa attività. **Applica alla scheda** accoda il salvataggio dei valori mostrati in anteprima.
 
 ## Traduzione
 
 Il comando rapido **Traduci tutte le capacità** sceglie la modalità `translate`. Questa modalità ammette soltanto nomi e testi: vieta modifiche meccaniche, aggiunte e rimozioni e controlla numeri, espressioni dei dadi e riferimenti Foundry. L’editor mostra solo i campi testuali. Gli effetti generati dai preset restano gestiti dai preset. Lo schema inviato per questa modalità offre soltanto aggiornamenti di campi testuali esistenti.
+
+## Anteprima e automazioni
+
+Creazione, modifica singola e scheda completa condividono la verifica dei danni. Il Worker usa la classificazione dell’AI e controlli locali su attività, arma base e tiri collegati. Le stime valgono solo per la generazione. Il salvataggio manuale conserva le correzioni del DM. La traduzione ha uno schema separato.
+
+Wiki Sync 0.11.47 comunica il catalogo effettivo nel campo `versions.npcAutomationCatalog` dello snapshot, soltanto con motore nativo e catalogo compatibile. Le modifiche AI a una capacità gestiscono i blocchi tramite `blocks` con modalità `keep`, `append`, `replace` o `remove`. Il compilatore risolve gli identificativi delle attività e valida le regole sia nella proposta sia prima dell’applicazione. Le trasformazioni in due stadi richiedono il catalogo 4 di Khuzoe Automations. I mondi precedenti conservano le funzioni già disponibili secondo il profilo sincronizzato.
+
+Le prove `node scripts/test-npc-playability.mjs`, `node scripts/test-npc-ai-editor-worker.mjs --incomplete`, `node scripts/test-npc-ai-ability-edit-worker.mjs --blocks` e `node scripts/test-npc-sheet-ai-worker.mjs --blocks` usano dati simulati.
 
 ## Contratto e sincronizzazione
 

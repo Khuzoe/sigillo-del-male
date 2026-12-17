@@ -1,0 +1,257 @@
+/* Search page */
+body.site-layout .page-frame:has(> .search-wrap) {
+    max-width: 74rem;
+    & .search-box { padding: .5rem 1rem; margin-bottom: 1rem; gap: .75rem; }
+    & .search-box input { padding: .7rem 0; font-size: 1rem; }
+    & .search-meta { color: var(--campaign-muted); font: 500 .88rem/1.4 var(--font-ui); }
+    & .result-list { gap: .75rem; }
+    & .result-item {
+        min-width: 0;
+        padding: var(--wiki-inset);
+        background: var(--wiki-card);
+        color: var(--campaign-ink);
+        border: 1px solid var(--wiki-rule);
+        border-radius: var(--wiki-radius);
+        overflow-wrap: anywhere;
+        &:is(:hover, :focus-visible) { border-color: var(--campaign-metal); background: var(--wiki-raised); }
+    }
+    & .result-top { align-items: center; flex-wrap: wrap; gap: .45rem .8rem; }
+    & .result-title { color: var(--campaign-ink); font: var(--wiki-name); }
+    & .result-type { color: var(--campaign-metal); background: var(--campaign-light); border-color: var(--campaign-line); font: var(--wiki-label); padding: .25rem .55rem; }
+    & .result-sub { color: var(--campaign-muted); font: 500 .85rem/1.5 var(--font-ui); }
+    & .result-content { max-width: 78ch; color: var(--campaign-ink); font: var(--wiki-text); }
+    & .empty { color: var(--campaign-muted); background: var(--wiki-card); border-color: var(--campaign-line); font: italic 1.18rem/1.5 var(--wiki-body); }
+}
+
+body.site-layout.page-appunti {
+    & :is(.notes-list-panel, .notes-editor-panel, .notes-picker-card, .notes-login-card) {
+        background: var(--wiki-card);
+        border-color: var(--campaign-line);
+        border-radius: var(--wiki-radius);
+        color: var(--campaign-ink);
+        box-shadow: 0 10px 26px #0002;
+    }
+    & :is(.notes-picker-card,.notes-login-card) {
+        max-height: 88dvh;
+        overflow: auto;
+        padding: var(--wiki-inset);
+        & :is(h2,h3) { color: var(--campaign-ink); font: var(--wiki-title); }
+        & p { font: var(--wiki-text); color: var(--campaign-muted); }
+    }
+    & :is(.notes-sync-status, .notes-editor-footer, .notes-shared-field, .notes-list-item span) { font: 500 .8rem/1.45 var(--font-ui); }
+    & :is(.notes-list-item, .notes-command, .notes-tool, .notes-icon-btn, .notes-link-btn) {
+        background: var(--wiki-well);
+        border-color: var(--wiki-rule);
+        border-radius: 6px;
+        min-height: 39px;
+        color: var(--campaign-muted);
+        &:is(.is-active, :hover:not(:disabled), :focus-visible) { background: var(--campaign-light); border-color: var(--campaign-line); color: var(--campaign-metal); }
+    }
+    & .notes-list-item strong { font: 600 1.33rem/1.2 var(--campaign-display); color: var(--campaign-ink); }
+    & :is(.notes-list, .notes-editor, .notes-picker-results) { scrollbar-color: var(--campaign-line) transparent; }
+    & :is(.notes-toolbar,.notes-editor-top,.notes-editor-footer) { background: var(--wiki-surface); border-color: var(--wiki-rule); }
+    & .notes-title-input { font: var(--wiki-title); color: var(--campaign-ink); }
+    & .notes-editor { padding: clamp(1rem, 3vw, 2.8rem); background: var(--wiki-well); color: var(--campaign-ink); font: 400 1.22rem/1.62 var(--wiki-body); overflow-wrap: anywhere; }
+    & .notes-editor :is(h1,h2,h3) { font-family: var(--campaign-display); color: var(--campaign-metal); }
+    & .notes-editor a { color: var(--campaign-metal); text-underline-offset: .18em; }
+    @media (max-width: 760px) {
+        & .notes-shell { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; max-height: none; }
+        & :is(.notes-toolbar, .notes-editor-top, .notes-login-actions) { flex-wrap: wrap; }
+        & :is(.notes-command,.notes-tool,.notes-icon-btn,.notes-link-btn) { min-width: 42px; min-height: 44px; }
+        & .notes-editor-panel { min-height: 32rem; }
+        & .notes-editor { min-height: 16rem; }
+    }
+}
+
+/* Preserve the positions measured by the genealogy renderer. */
+body.site-layout .family-page-layout {
+    container: genealogy / inline-size;
+    grid-template-columns: minmax(0, 1fr);
+    & .family-tree-container {
+        border-radius: var(--wiki-radius);
+        border: 1px solid var(--campaign-line);
+        background: radial-gradient(circle, var(--wiki-rule) .8px, transparent 1px) 0 0 / 24px 24px, var(--wiki-well);
+        scrollbar-color: var(--campaign-line) var(--wiki-well);
+        overscroll-behavior-inline: contain;
+    }
+    & .family-unit { border-color: var(--campaign-line); background: var(--wiki-card); }
+    & .family-member {
+        border-color: var(--campaign-line);
+        background: radial-gradient(ellipse at 50% 25%, rgba(var(--campaign-glow-rgb), .18), transparent 80%), var(--wiki-surface);
+        box-shadow: 0 5px 15px #0003;
+        &:not(.family-member--locked):is(:hover,:focus-visible) { background: var(--wiki-raised); border-color: var(--campaign-metal); transform: none; }
+    }
+    & .member-name { font: 600 1.29rem/1.12 var(--campaign-display); color: var(--campaign-ink); text-transform: none; }
+    & .member-separator { background: linear-gradient(90deg, transparent, var(--campaign-line), transparent); }
+    & .family-birth-order { background: var(--wiki-surface); border-color: var(--campaign-line); border-radius: var(--wiki-radius); }
+    & .birth-order-title { font: var(--wiki-title); color: var(--campaign-ink); }
+    & .birth-order-subtitle { color: var(--campaign-muted); font: 400 .9rem/1.45 var(--font-ui); }
+    & .birth-card { background: var(--wiki-card); border-color: var(--wiki-rule); }
+    & .birth-name { color: var(--campaign-ink); font: 600 1.25rem/1.15 var(--campaign-display); overflow-wrap: anywhere; }
+    & .birth-rank { color: var(--campaign-metal); font-variant-numeric: tabular-nums; }
+    /* Keep the first generation in view at the start of the scrollable tree.
+       Connections are drawn from the final positions of these elements. */
+    @container genealogy (max-width: 81rem) {
+        & .generation { justify-content: flex-start; }
+        & .family-tree-container { min-width: 0; padding: 1rem; }
+        & .family-member { width: 202px; height: 190px; }
+    }
+    @container genealogy (max-width: 40rem) {
+        & .family-tree-container { padding: .6rem; }
+        & .spouse-unit { gap: .5rem; padding: .4rem; }
+        & .family-member { width: clamp(120px, 42cqw, 178px); height: 180px; padding: .6rem; }
+        & .member-image { width: 78px; height: 78px; }
+        & .member-name { font-size: 1.12rem; }
+        & .birth-order-header { flex-wrap: wrap; padding: 1rem; }
+        & .birth-order-list { grid-template-columns: minmax(0, 1fr); }
+    }
+}
+
+body.site-layout:is(.page-locations,.page-location-detail,.page-city-map) {
+    & :is(.locations-shell,.location-detail-card,.location-detail-section,.city-form,.city-panel,.city-viewer) {
+        padding: var(--wiki-inset);
+        background: var(--wiki-card);
+        border: 1px solid var(--wiki-rule);
+        border-radius: var(--wiki-radius);
+        min-width: 0;
+        color: var(--campaign-ink);
+        overflow-wrap: anywhere;
+    }
+    & .locations-shell { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
+    & .locations-shell + .locations-shell { margin-block: .85rem 0; }
+    & .locations-heading { flex-wrap: wrap; gap: .65rem; padding: 0; border: 0; background: none; }
+    & .foundry-map-panel { padding-block: .65rem; }
+    & .foundry-map-panel summary { padding-block: .45rem; color: var(--campaign-metal); font: 600 .9rem/1.5 var(--font-ui); }
+    & .locations-tools { background: transparent; padding: .3rem 0 .95rem; border: 0; border-bottom: 1px solid var(--wiki-rule); box-shadow: none; }
+    & .locations-filter-row > span, & .locations-option { font: var(--wiki-label); color: var(--campaign-muted); }
+    /* A whole group can be selected. Keep the tick's space when toggling. */
+    & .locations-filter-chip {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: .52rem;
+        overflow-wrap: anywhere;
+        background: var(--wiki-well);
+        border-color: var(--wiki-rule);
+        &::before {
+            content: "";
+            flex: 0 0 .4rem;
+            height: .7rem;
+            border: solid var(--campaign-metal);
+            border-width: 0 2px 2px 0;
+            transform: translateY(-.1rem) rotate(45deg);
+            visibility: hidden;
+        }
+        &.is-active {
+            color: var(--campaign-ink);
+            background: rgba(var(--campaign-metal-rgb), .13);
+            border-color: rgba(var(--campaign-metal-rgb), .4);
+            &::before { visibility: visible; }
+        }
+        &:is(:hover, :focus-visible) { border-color: var(--campaign-metal); }
+    }
+    & :is(.location-category-list,.locations-flat-list) {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr));
+        gap: .8rem;
+    }
+    & .location-category-group { min-width: 0; }
+    & .location-category-group .npc-category-header { border-color: var(--campaign-line); }
+    & :is(.locations-heading h2,.location-detail-section h2,.city-panel h2) { font: var(--wiki-title); color: var(--campaign-ink); }
+    & :is(.locations-heading a,.location-detail-map-link,.city-map-page a,.location-detail-back) { color: var(--campaign-metal); font: 600 .9rem/1.55 var(--font-ui); text-underline-offset: .2em; }
+    & :is(.location-card,.location-child-card) {
+        background: var(--wiki-surface);
+        border: 1px solid var(--wiki-rule);
+        border-radius: var(--wiki-radius);
+        min-width: 0;
+        &:is(:hover, :focus-visible) { background: var(--wiki-raised); border-color: var(--campaign-metal); }
+    }
+    & .location-card { grid-template-columns: 31% minmax(0, 1fr) auto; align-items: center; gap: 1rem; }
+    & .location-card-image { align-self: stretch; min-height: 8rem; border-color: var(--campaign-line); }
+    & .location-card:has(.location-card-image--empty) {
+        grid-template-columns: 3.4rem minmax(0, 1fr) auto;
+        min-height: 0;
+        align-items: start;
+    }
+    & :is(.location-card-image--empty, .location-detail-image-frame--empty) {
+        background: var(--campaign-light);
+        border: 1px solid var(--campaign-line);
+        width: 3.4rem;
+        min-height: 0;
+        height: 3.4rem;
+        border-radius: 50%;
+        & i { font-size: 1.35rem; color: var(--campaign-metal); }
+    }
+    & .location-card-header { gap: .4rem; flex-wrap: wrap; border-color: var(--wiki-rule); }
+    & .location-card-title { color: var(--campaign-ink); font: var(--wiki-name); text-transform: none; }
+    & .location-card-type { padding: .2rem .4rem; border-radius: 4px; }
+    & :is(.location-card-type, .location-detail-chip) { font: var(--wiki-label); color: var(--campaign-metal); border-color: var(--campaign-line); background: var(--campaign-light); }
+    & :is(.location-card-summary, .location-detail-summary) { font: var(--wiki-text); color: var(--campaign-muted); }
+    & .location-detail-main { padding: 0; gap: 1.1rem; }
+    & :is(.location-detail-info-panel, .location-detail-image-panel) { padding: 0; background: none; border: 0; }
+    & .location-detail-main:has(.location-detail-image-frame--empty) {
+        grid-template-columns: minmax(0, 1fr);
+        & .location-detail-image-panel { grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: .5rem 1rem; }
+        & .location-detail-image-frame--empty { grid-row: 1 / span 2; }
+    }
+    & .location-detail-description { font: var(--wiki-text); color: var(--campaign-ink); }
+    & .location-detail-section { margin: 1rem 0 0; }
+    & .location-detail-children { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+    @media (max-width: 760px) {
+        & .locations-shell { padding: .85rem; }
+        & .locations-filter-row { grid-template-columns: minmax(0,1fr); gap: .35rem; }
+        & .locations-filter-group {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            padding: .25rem .15rem;
+            scrollbar-width: thin;
+            scrollbar-color: var(--campaign-line) transparent;
+            overscroll-behavior-inline: contain;
+        }
+        & .locations-filter-chip { flex: 0 0 auto; max-width: 90%; }
+        & .location-card { grid-template-columns: minmax(0,1fr); padding: .85rem; }
+        & .location-card:has(.location-card-image--empty) { grid-template-columns: minmax(0,1fr); position: relative; }
+        & .location-card-image--empty { position: absolute; inset: .85rem auto auto .85rem; width: 2.7rem; height: 2.7rem; }
+        & .location-card-image--empty + .location-card-info .location-card-header { padding-left: 3.4rem; min-height: 3.3rem; }
+        & .location-card-summary { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+    }
+    & :is(.city-form,.city-panel,.city-toolbar,.foundry-map-controls) :is(input:not([type="checkbox"]),select,textarea,button) {
+        min-height: 42px;
+        max-width: 100%;
+        border-color: var(--campaign-line);
+        background-color: var(--wiki-well);
+        color: var(--campaign-ink);
+        font-size: .9rem;
+    }
+    & .city-viewport { background-color: var(--wiki-well); border-color: var(--campaign-line); }
+}
+
+/* Login and staff pages have a separate layout. Keep status and danger colours. */
+body.login-page {
+    background: var(--campaign-wash);
+    & .login-card { background: var(--wiki-card); color: var(--campaign-ink); border: 1px solid var(--campaign-line); box-shadow: 0 24px 76px #0005; }
+    & .login-card h1 { font: 600 clamp(2.35rem,6vw,3rem)/1.1 var(--campaign-display); color: var(--campaign-ink); }
+    & :is(.login-card__kicker, .login-card__home) { color: var(--campaign-metal); }
+    & .quick-login-form__row input { background: var(--wiki-well); color: var(--campaign-ink); font-size: 1rem; min-width: 0; }
+}
+body.site-layout :is(.directory, .ai-settings, .asset-sync-shell) {
+    color: var(--campaign-ink);
+    & :is(section,.ai-settings__form,.asset-sync-summary-card,.asset-sync-cleanup-card,.asset-sync-table-wrap) {
+        background: var(--wiki-card);
+        color: var(--campaign-ink);
+        border-color: var(--campaign-line);
+        border-radius: var(--wiki-radius);
+        min-width: 0;
+    }
+    & h2 { font: var(--wiki-title); color: var(--campaign-ink); overflow-wrap: anywhere; }
+    & :is(label,th,td) { line-height: 1.45; }
+    & :is(input:not([type="checkbox"],[type="radio"]), select, textarea) {
+        color: var(--campaign-ink);
+        background-color: var(--wiki-well);
+        border-color: var(--campaign-line);
+        border-radius: 6px;
+        min-height: 41px;
+        min-width: 0;
+    }
+    & :is(.asset-sync-heading-actions, .directory-actions, .ai-settings__actions) { flex-wrap: wrap; }
+    & .asset-sync-table-wrap { overflow-x: auto; scrollbar-color: var(--campaign-line) var(--wiki-well); }
+}

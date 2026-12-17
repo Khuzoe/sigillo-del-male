@@ -1,5 +1,6 @@
 import {aiCatalog} from './ai-catalog.js';
 import {readAiSettings, renderConfiguredPrompt, resolveImageQuality} from './ai-settings.js';
+import {validArtDirection, withArtDirection} from './art-direction.js';
 import {handleConceptImage, resolvePoseReferences, UPLOAD_ID, MAX_BYTES, imageMime} from './concept-images.js';
 import { AVATAR_STYLE, AVATAR_RESOLUTIONS, AVATAR_QUALITIES, DEFAULT_NPC_POSE_QUALITY, avatarDimensions, avatarGenerationOptions, avatarReferenceKey, webpSize, webpHasAlpha } from "./avatar-generation.js";
 import { GENERATION_PENDING_MS, GENERATION_WAIT_MS, generationDeadline, recoverGeneration, ownsGeneration } from "./generation-lifecycle.js";
@@ -33,6 +34,7 @@ const scope = context => `${context.campaignId}:${context.accountId}${context.ac
 const imageKey = (id, part) => `_private/ai-npcs/${id}/${part}.webp`;
 const reply = (value, status = 200) => Response.json(value, { status, headers: { "Cache-Control": "private, no-store" } });
 const fail = (message, status = 400) => reply({ ok: false, error: message }, status);
+
 class InputError extends Error {}
 
 export function readNpcPoseDirections(phase, body) {
@@ -49,6 +51,7 @@ function publicJob(job) {
     id: job.id, draftId: job.draftId, status: job.status, phase: job.phase, form: job.confirmation || job.form,
     options: avatarGenerationOptions(job.options, job.phase === "hover" ? "hover" : "avatar"), references: job.references.map(({ uploadId, worldId, actorId, name, purpose, note }) => ({ ...(uploadId ? {uploadId} : {worldId, actorId}), name, purpose, note })),
     hasAvatar: Boolean(job.avatarReady), hasToken: Boolean(job.tokenReady), tokenBackground: job.tokenBackground || "opaque", error: job.error || "",
+    avatarDirection: job.avatarDirection || "", tokenDirection: job.tokenDirection || "",
     hasIdle: Boolean(job.idleKey), hasHover: Boolean(job.hoverKey), idleDirection: job.idleDirection || "", poseDirection: job.poseDirection || "",
     idleRevision: previewRevision(job.idleKey), hoverRevision: previewRevision(job.hoverKey),
     includePoses: job.includePoses, canConfirm: canConfirm(job),
@@ -132,8 +135,9 @@ export function npcImagePrompt(job, phase, imageCount, config = aiCatalog['npc-'
   const references = job.references.filter(ref => (ref.purpose === 'frame') === (phase === 'token'));
   const roles = references.map((ref, i) => ({image:i + (phase === 'token' ? 2 : 1),
     ...(ref.uploadId ? {} : {name:ref.name}), use:(ref.uploadId ? CONCEPT_USES : NPC_REFERENCE_PURPOSES)[ref.purpose], note:ref.note}));
-  return renderConfiguredPrompt(config, {name, description, landscape:job.options?.aspectRatio === '16:9',
+  const prompt = renderConfiguredPrompt(config, {name, description, landscape:job.options?.aspectRatio === '16:9',
     concept:hasCharacterConcept(references), references:roles.length ? JSON.stringify(roles) : ''});
+  return withArtDirection(prompt, phase === 'token' ? job.tokenDirection : job.avatarDirection);
 }
 
 export async function handleNpcGeneration(request, route, campaignId, env, services) {
@@ -194,14 +198,16 @@ export async function handleNpcGeneration(request, route, campaignId, env, servi
       }
       if (supported.tokenTransparencyVersion !== 1) return fail("Aggiornamento del generatore in corso. Riprova per ottenere token trasparenti.", 503);
       if (Array.isArray(body.references) && body.references.some(ref => ref?.uploadId) && supported.conceptReferences !== 1) return fail("Aggiorna il generatore per usare i concept allegati.", 503);
+      const {avatarDirection, tokenDirection} = body;
+      if (!validArtDirection(avatarDirection) || !validArtDirection(tokenDirection)) return fail("Prompt non valido (massimo 1500 caratteri).");
       const options = avatarGenerationOptions(body);
       if (!options) return fail("Scegli qualità, risoluzione e formato tra le opzioni disponibili.");
-      if (route.action === "retry-token") return call("create", { id: body.requestId, parentJobId: route.jobId, tokenOnly: true, options });
+      if (route.action === "retry-token") return call("create", { id: body.requestId, parentJobId: route.jobId, tokenOnly: true, tokenDirection, options });
       if (options.aspectRatio === "16:9" && !supported.landscapeAvatar) return fail("Aggiorna il generatore per creare avatar orizzontali.", 503);
       if (body.parentJobId && !UUID.test(body.parentJobId)) return fail("Bozza di partenza non valida.");
       const references = await checkedReferences(body.references ?? [], context, env, services);
       const form = await checkedForm(body.form, campaignId, services, body.parentJobId ? `ai-${body.draftId || body.parentJobId}` : "", hasCharacterConcept(references));
-      return call("create", { id: body.requestId, parentJobId: body.parentJobId || "", form, references, options });
+      return call("create", { id: body.requestId, parentJobId: body.parentJobId || "", form, avatarDirection, tokenDirection, references, options });
     }
     if (route.action !== "confirm") return fail("Operazione non supportata.", 405);
     const response = await call("job", { id: route.jobId });
@@ -338,6 +344,8 @@ export class NpcGenerationStore {
       }
       job = {
         id: input.id, draftId: parent?.draftId || input.id, context: input.context, form: reuseAvatar ? parent.form : input.form,
+        avatarDirection: reuseAvatar ? parent.avatarDirection : input.avatarDirection,
+        tokenDirection: input.pose ? parent.tokenDirection : input.tokenDirection ?? parent?.tokenDirection,
         references, options: input.pose ? parent.options : input.tokenOnly ? { ...input.options, aspectRatio: parent.options?.aspectRatio || "9:16" } : input.options,
         ...(input.pose && !input.uploadedIdleKey && {poseQuality: DEFAULT_NPC_POSE_QUALITY[input.pose], poseReferences:input.poseReferences, replaceAvatar:input.replaceAvatar}),
         status: input.uploadedIdleKey ? "ready" : "pending", phase: input.pose || (input.tokenOnly ? "token" : "avatar"),

@@ -45,7 +45,7 @@
         if (!document.querySelector("link[data-managed-skill-tree-style]")) {
             const style = document.createElement("link");
             style.rel = "stylesheet";
-            style.href = new URL("../../assets/css/pages/character-skill-tree.css?v=20261211-tree-icons", window.location.href).toString();
+            style.href = new URL("../../assets/css/pages/character-skill-tree.css?v=20261214-grade-titles", window.location.href).toString();
             style.dataset.managedSkillTreeStyle = "true";
             document.head.appendChild(style);
         }
@@ -53,7 +53,7 @@
         if (skillTreeModulePromise) return skillTreeModulePromise;
         skillTreeModulePromise = new Promise((resolve, reject) => {
             const script = document.createElement("script");
-            script.src = new URL("../../assets/js/shared/character-skill-tree.js?v=20261211-tree-icons", window.location.href).toString();
+            script.src = new URL("../../assets/js/shared/character-skill-tree.js?v=20261217-astra", window.location.href).toString();
             script.defer = true;
             script.dataset.managedSkillTreeScript = "true";
             script.addEventListener("load", () => window.CriptaCharacterSkillTree ? resolve(window.CriptaCharacterSkillTree) : reject(new Error("Modulo alberi non inizializzato.")), { once: true });
@@ -358,21 +358,19 @@
         };
     }
 
-    function renderCompanionVisual(name, image, hover, tokenImage) {
+    function renderCompanionVisual(name, image, tokenImage) {
         const portrait = image ? `<img class="is-idle" src="${escapeHtml(image)}" alt="${escapeHtml(name)}" loading="lazy" decoding="async">` : `<span class="managed-companion-empty"><i class="fas fa-paw"></i></span>`;
-        const hoverPortrait = image && hover && hover !== image ? `<img class="is-hover" src="${escapeHtml(hover)}" alt="" loading="lazy" decoding="async">` : "";
-        const hoverData = hover && hover !== image ? ` data-managed-image-hover="${escapeHtml(hover)}"` : "";
-        const portraitButton = image ? `<button type="button" class="managed-companion-portrait-zoom" data-managed-image-open="${escapeHtml(image)}"${hoverData} data-managed-image-title="Ritratto - ${escapeHtml(name)}" aria-label="Ingrandisci il ritratto di ${escapeHtml(name)}"><i class="fas fa-expand"></i></button>` : "";
+        const portraitButton = image ? `<button type="button" class="managed-companion-portrait-zoom" data-managed-image-open="${escapeHtml(image)}" data-managed-image-title="Ritratto - ${escapeHtml(name)}" aria-label="Ingrandisci il ritratto di ${escapeHtml(name)}"><i class="fas fa-expand"></i></button>` : "";
         const token = tokenImage ? `<button type="button" class="managed-companion-token-button" data-managed-image-open="${escapeHtml(tokenImage)}" data-managed-image-title="Token - ${escapeHtml(name)}" aria-label="Ingrandisci il token di ${escapeHtml(name)}"><img class="managed-companion-token" src="${escapeHtml(tokenImage)}" alt="Token ${escapeHtml(name)}" loading="lazy" decoding="async"><i class="fas fa-expand"></i></button>` : "";
-        return `<span class="managed-companion-stage"><span class="managed-companion-sigil" aria-hidden="true"></span>${portrait}${hoverPortrait}${portraitButton}${token}</span>`;
+        return `<span class="managed-companion-stage"><span class="managed-companion-sigil" aria-hidden="true"></span>${portrait}${portraitButton}${token}</span>`;
     }
 
-    function companionCard({ name, role, playerName, image, hover, tokenImage, snapshot, managedEntry = null, canManage = false }) {
+    function companionCard({ name, role, playerName, image, tokenImage, snapshot, managedEntry = null, canManage = false }) {
         const identity = slugify(managedEntry?.actorId || managedEntry?.foundryActorId || name || "companion");
         const detailsId = `managed-companion-details-${identity}`;
         const managedData = managedEntry ? ` data-managed-companion-world="${escapeHtml(managedEntry.worldId || "")}" data-managed-companion-actor="${escapeHtml(managedEntry.actorId || "")}" data-managed-companion-relationship-revision="${Number(managedEntry.relationshipRevision || 0)}" data-managed-companion-hydrated="false"` : ` data-managed-companion-hydrated="true"`;
         const removeAction = managedEntry && canManage ? `<button type="button" class="managed-companion-unlink" data-companion-unlink aria-label="Rimuovi ${escapeHtml(name)} dai companion"><i class="fas fa-link-slash"></i><span>Rimuovi</span></button>` : "";
-        return `<article class="managed-companion-card"${managedData}>${renderCompanionVisual(name, image, hover, tokenImage)}<span class="managed-companion-copy"><span class="managed-companion-kicker">Companion di ${escapeHtml(playerName || "personaggio")}</span><span class="managed-companion-title"><strong>${escapeHtml(name)}</strong>${removeAction}</span><span class="managed-companion-role">${escapeHtml(role || "Companion")}</span>${renderCompanionChips(snapshot)}${renderCompanionVitals(snapshot)}<button type="button" class="managed-companion-toggle" data-companion-toggle aria-expanded="false" aria-controls="${detailsId}"><i class="fas fa-table-list"></i><span data-companion-toggle-label>Scheda completa</span><i class="fas fa-chevron-down"></i></button></span><div class="managed-companion-details" id="${detailsId}" data-companion-details hidden>${renderCompanionDetails(snapshot)}</div></article>`;
+        return `<article class="managed-companion-card"${managedData}>${renderCompanionVisual(name, image, tokenImage)}<span class="managed-companion-copy"><span class="managed-companion-kicker">Companion di ${escapeHtml(playerName || "personaggio")}</span><span class="managed-companion-title"><strong>${escapeHtml(name)}</strong>${removeAction}</span><span class="managed-companion-role">${escapeHtml(role || "Companion")}</span>${renderCompanionChips(snapshot)}${renderCompanionVitals(snapshot)}<button type="button" class="managed-companion-toggle" data-companion-toggle aria-expanded="false" aria-controls="${detailsId}"><i class="fas fa-table-list"></i><span data-companion-toggle-label>Scheda completa</span><i class="fas fa-chevron-down"></i></button></span><div class="managed-companion-details" id="${detailsId}" data-companion-details hidden>${renderCompanionDetails(snapshot)}</div></article>`;
     }
 
     function managedCompanionCard(entry, playerName, canManage = false) {
@@ -380,17 +378,16 @@
         const snapshot = entry.legacySnapshot || null;
         const name = entry.name || snapshot?.displayName || snapshot?.name || "Companion";
         const image = mediaUrl(media.idle || media.avatar || media.token || snapshot?.img || snapshot?.token?.img);
-        const hover = mediaUrl(media.hover || media.idle || media.avatar || media.token || snapshot?.img || snapshot?.token?.img);
         const tokenImage = mediaUrl(media.token || media.avatar || snapshot?.token?.img || snapshot?.img);
         const role = entry.profile?.role || "Companion";
-        return companionCard({ name, role, playerName, image, hover, tokenImage, snapshot, managedEntry: entry, canManage });
+        return companionCard({ name, role, playerName, image, tokenImage, snapshot, managedEntry: entry, canManage });
     }
 
     function legacyCompanionCard(entry, playerName) {
         const name = entry.displayName || entry.name || "Companion";
         const image = mediaUrl(entry.img || entry.token?.img || "");
         const tokenImage = legacyCompanionAsset(entry, "token") || mediaUrl(entry.token?.img || entry.img || "");
-        return companionCard({ name, role: "Companion", playerName, image, hover: image, tokenImage, snapshot: entry });
+        return companionCard({ name, role: "Companion", playerName, image, tokenImage, snapshot: entry });
     }
 
 
@@ -403,16 +400,12 @@
             if (!card) return;
             const media = entry.media || {};
             const idleDescriptor = media.idle || media.avatar || media.token || null;
-            const hoverDescriptor = media.hover || media.idle || media.avatar || media.token || null;
             const stage = card.querySelector(".managed-companion-stage");
             const idleImage = card.querySelector(".managed-companion-stage > .is-idle");
-            const hoverImage = card.querySelector(".managed-companion-stage > .is-hover");
             const idleCircle = window.CriptaImageAdjust?.normalizeFrameCircle?.(idleDescriptor?.presentation?.frameCircle);
-            const hoverCircle = window.CriptaImageAdjust?.normalizeFrameCircle?.(hoverDescriptor?.presentation?.frameCircle);
-            if (!idleCircle && !hoverCircle) return;
+            if (!idleCircle) return;
             if (stage) stage.dataset.frameCircleHost = "true";
-            if (idleImage && idleCircle) window.CriptaImageAdjust.setFrameCircleDataset(idleImage, idleCircle, { target: ".managed-companion-sigil" });
-            if (hoverImage && hoverCircle) window.CriptaImageAdjust.setFrameCircleDataset(hoverImage, hoverCircle, { target: ".managed-companion-sigil" });
+            if (idleImage) window.CriptaImageAdjust.setFrameCircleDataset(idleImage, idleCircle, { target: ".managed-companion-sigil" });
         });
         window.CriptaImageAdjust?.initFrameCircleImages?.(section);
     }

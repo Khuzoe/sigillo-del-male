@@ -63,4 +63,20 @@ const oldAttack=clone(item.source.system.activities[attackId]),oldEffects=native
 command=commandFor([set('system.activities.ts-morso',aliasSave),set(`system.activities.${attackId}.midiProperties`,{triggeredActivityId:'ts-morso',triggeredActivityTargets:'hitTargets',triggeredActivityRollAs:'self',triggeredActivityConsume:false,triggeredActivityConfigure:false}),set('effects',[...oldEffects,aliasEffect])]);result=await apply(command);eq(result.status,'applied',result.error);
 const savedFollow=Object.values(item.source.system.activities).find(value=>value.name==='Morso necrotico'),savedGrapple=item.source.effects.find(value=>value.name==='Afferrato');ok(/^[A-Za-z0-9]{16}$/.test(savedFollow._id));ok(/^[A-Za-z0-9]{16}$/.test(savedGrapple._id));eq(savedFollow.effects[0]._id,savedGrapple._id);eq(savedFollow.damage.onSave,'none');eq(savedFollow.damage.parts[0].denomination,8);eq(savedGrapple.statuses,['grappled']);eq(item.source.system.activities[attackId].damage,oldAttack.damage);count=writes;eq((await apply(command)).status,'applied');eq(writes,count,'Assigned identifiers remain stable on replay');
 console.log(`Ability edit Foundry: ${checks} checks passed; installed Wiki Sync adapter, v14 effects, generated conditions, retries, conflicts and rollback. No world data written.`);
+{
+  const freshItem=fresh(), source=freshItem.toJSON();
+  const mode={...capabilities,npcCatalog:4},automation={...{"activity":"","event":"hit","when":"always","compare":"","target":"target","action":"condition","kind":"poisoned","amount":"","cap":0,"rounds":1,"once":false,"ask":false},activity:attackId};
+  const draft=compileNativeAbilityEdit({...proposal([]),blocks:{mode:"append",rules:[automation]}},source,mode);
+  const update={kind:"item.update",nativeEditorVersion:1,foundryActorId:actor.id,target:{type:"Item",id:itemId},nativePermissions:{...mode,isAdmin:false,embeddedEffects:true,sharedRuntime:true},patches:nativeAbilityEditChanges(draft,source,mode)};
+  const engine=game.modules.get("khuzoe-automations");
+  const count=writes;
+  eq((await apply(update)).status,"failed","A disconnected engine must fail before writing");eq(writes,count);
+  engine.active=true;engine.api.composition={version:1,native:true,catalog:4};
+  const result=await apply(update);eq(result.status,"applied",result.error);
+  eq(freshItem.source.flags["khuzoe-automations"].composition.rules[0].activity,attackId);
+  eq(freshItem.source.system.uses.spent,source.system.uses.spent);
+  eq(freshItem.source.flags["khuzoe-automations"].midiRollConfig,source.flags["khuzoe-automations"].midiRollConfig);
+  const after=writes;eq((await apply(update)).status,"applied");eq(writes,after);
+  delete engine.api.composition;delete engine.active;fresh();
+}
 export const nativeFoundryHarness={actor,Item,Effect,Collection,sandbox,merge,fresh,get writes(){return writes;},failOrdinary:()=>{failOrdinary=true;},failStrict:value=>{failStrict=value;}};

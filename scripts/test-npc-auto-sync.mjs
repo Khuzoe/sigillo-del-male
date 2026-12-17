@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
+import {capabilities as automationCapabilities} from '../assets/js/shared/khuzoe-rules.mjs';
 import * as snapshots from '../integrations/cripta-wiki-sync/npc-native-snapshot.mjs';
 import {hasNpcAnimation} from '../integrations/cripta-wiki-sync/activity-animation-sync.mjs';
 let checks=0;const eq=(a,b,label)=>{assert.deepEqual(a,b,label);checks++;},ok=(v,label)=>{assert.ok(v,label);checks++;};
@@ -15,7 +16,7 @@ const modulePath=process.argv[2]||'C:/Program Files/Foundry DEV TEST/FoundryVTT-
 const source=await readFile(modulePath,'utf8'),settings=new Map([['campaignId','cripta-di-sangue'],['managedActorSyncState',{[firstId]:{revision:5}}]]),timers=new Map(),requests=[],messages=[];
 let nextTimer=0,push=true,fail=false;
 const collection={get:id=>actors.find(actor=>actor.id===id),*[Symbol.iterator](){yield* actors;}};
-const sandbox={...snapshots,hasNpcAnimation,console:{info(){},warn(...args){messages.push(args);}},URL,AbortSignal,crypto,structuredClone,Set,Map,WeakSet,
+const sandbox={...snapshots,automationCapabilities,hasNpcAnimation,console:{info(){},warn(...args){messages.push(args);}},URL,AbortSignal,crypto,structuredClone,Set,Map,WeakSet,
  MODULE_ID:'cripta-wiki-sync',SETTINGS:{CAMPAIGN_ID:'campaignId'},DISCORD_WORKER_URL:'https://test.invalid',canPushToWorker:()=>push,canPullFromWorker:()=>true,isTemporaryWikiActor:actor=>Boolean(actor?.temporary),
  foundry:{utils:{deepClone:clone}},game:{user:{id:'gm',isGM:true},users:{activeGM:{id:'gm'}},world:{id:world},actors:collection,modules:new Map(),settings:{get:(_module,key)=>settings.get(key)||{},async set(_module,key,value){settings.set(key,clone(value));}}},
  window:{setTimeout(fn,delay){const id=++nextTimer;timers.set(id,{fn,delay});return id;},clearTimeout(id){timers.delete(id);}},
@@ -32,13 +33,20 @@ sandbox.test.queue();await sandbox.test.flush();await sandbox.test.flush();eq(re
 first.source.system.attributes.hp.value=7;first.source._stats.modifiedTime=2;sandbox.test.queue();await sandbox.test.flush();await sandbox.test.flush();eq(requests.length,3,'Changes made while Wiki Sync was disabled are found on startup without a click');eq(requests.at(-1).body.snapshot.actor.system.attributes.hp.value,7);
 const previousHash=settings.get('managedActorSyncState')[firstId].nativeSnapshotHash;first.source._stats.modifiedTime=3;fail=true;sandbox.test.queue();await sandbox.test.flush();eq(settings.get('managedActorSyncState')[firstId].nativeSnapshotHash,previousHash,'Network failures cannot mark unarchived data as synchronized');ok(sandbox.test.keys().includes(firstId));eq([...timers.values()].at(-1).delay,60000,'Network failure backs off without dropping the retry');ok(!JSON.stringify(messages).includes('PRIVATE SOURCE'));
 fail=false;await sandbox.test.flush();await sandbox.test.flush();eq(settings.get('managedActorSyncState')[firstId].nativeSheetVersion,1);ok(settings.get('managedActorSyncState')[firstId].nativeSnapshotHash!==previousHash,'Automatic retry records the confirmed result');
+eq(requests[0].body.snapshot.versions.npcAutomationCatalog,undefined);
+sandbox.game.modules.set("khuzoe-automations",{id:"khuzoe-automations",active:true,version:"0.51.3",api:{composition:{version:1,native:true,catalog:4}}});
+sandbox.test.queue();await sandbox.test.flush();await sandbox.test.flush();
+eq(requests.at(-1).body.snapshot.versions.npcAutomationCatalog,4,"A world running the native engine announces typed blocks");
+sandbox.game.modules.set("midi-qol",{id:"midi-qol",version:"1",active:true});
+sandbox.test.queue();await sandbox.test.flush();await sandbox.test.flush();
+eq(requests.at(-1).body.snapshot.versions.npcAutomationCatalog,undefined,"Hybrid worlds keep the existing channel");
 push=false;const before=requests.length;sandbox.test.queue();await sandbox.test.flush();eq(requests.length,before,'Pull-only mode never exports sources');push=true;sandbox.game.users.activeGM.id='other-gm';sandbox.test.queue();await sandbox.test.flush();eq(requests.length,before,'Only the elected GM owns the source backfill');
 eq(first.source.system.attributes.hp.value,7);eq(second.source.system.attributes.hp.value,10);eq(unshared.source.system.attributes.hp.value,10);
 // Execute the actual UI status updater: passive source polling must never
 // overwrite a new prompt or restore an addition removed from an unsaved draft.
-const uiSource=await readFile(new URL('../assets/js/shared/npc-sheet-ai.js',import.meta.url),'utf8'),start=uiSource.indexOf('  function ingest(payload){'),end=uiSource.indexOf('  async function load()',start);ok(start>=0&&end>start);
+const uiSource=await readFile(new URL('../assets/js/shared/npc-sheet-ai.js',import.meta.url),'utf8'),start=uiSource.indexOf('  const needsPolling='),end=uiSource.indexOf('  async function load()',start);ok(start>=0&&end>start);
 const ui={model:{NPC_SHEET_AI_FORMAT:'npc-native-sheet-edit-v1'},Date,JSON,setTimeout(){return 1;},clearTimeout(){}};vm.createContext(ui);
-vm.runInContext(`let job=null,editor=null,fresh=false,renderedId='',pendingRequest=null,sharedRuntime=true,enabled=true,canGenerate=true,canSync=false,loaded=false,timer,waitingSince=0,closed=false,hasAvatar=false,supportsVisualInput=false,delivery=null,localRestored=false;
+vm.runInContext(`let job=null,editor=null,fresh=false,renderedId='',pendingRequest=null,sharedRuntime=true,enabled=true,canGenerate=true,canSync=false,loaded=false,timer,waitingSince=0,closed=false,hasAvatar=false,supportsVisualInput=false,delivery=null,localRestored=false,supportsLegendarySync=false,waitingForLegendarySync=false,serverBase=null,needsLocalCopy=false;
 const nodes=new Map(),el=key=>{if(!nodes.has(key))nodes.set(key,{});return nodes.get(key);},running=()=>job?.status==='running',renderProposal=()=>{},controls=()=>{},persist=()=>{},status=()=>{},load=()=>{};
 ${uiSource.slice(start,end)}
 globalThis.test={ingest,prepare:state=>{job=state.job;editor=state.editor;fresh=state.fresh||false;el('[data-prompt]').value=state.prompt;},state:()=>JSON.parse(JSON.stringify({job,editor,fresh,renderedId,canSync,prompt:el('[data-prompt]').value}))};`,ui);

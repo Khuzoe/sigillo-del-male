@@ -1,0 +1,194 @@
+/* Item catalogue. The card width follows the available column, including subfolders. */
+body.site-layout.page-oggetti {
+    & .items-grid, & .items-shell { min-width: 0; gap: 1.25rem; }
+    & .items-grid-section {
+        border: 0;
+        border-top: 1px solid var(--wiki-rule);
+        border-radius: 0;
+        padding: 1.35rem 0 0;
+        min-width: 0;
+        background: none;
+    }
+    & .items-grid-section--subfolder { padding-left: 1rem; border-left: 1px solid var(--item-category-accent, var(--campaign-line)); }
+    & .items-grid-section.is-item-category-drop-target { outline: 2px solid var(--item-category-accent, var(--campaign-metal)); outline-offset: 4px; background: var(--campaign-light); }
+    & .items-grid-section-header {
+        display: flex;
+        align-items: center;
+        flex-flow: row wrap;
+        gap: .6rem 1rem;
+        padding: 0;
+        border: 0;
+        & > span {
+            color: var(--campaign-ink);
+            font: var(--wiki-title);
+            text-transform: none;
+            letter-spacing: -.015em;
+            overflow-wrap: anywhere;
+        }
+        & > span i { font-size: 1.1rem; color: var(--item-category-accent, var(--campaign-metal)); }
+        & small { font: var(--wiki-label); color: var(--campaign-muted); letter-spacing: .06em; }
+    }
+    & .items-grid-section-cards {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+        gap: 1rem;
+        min-width: 0;
+        align-items: stretch;
+    }
+    & .items-grid-section-cards:has(> .item-card[open]) { align-items: start; }
+    & .item-card:not(.item-card--editing) {
+        container: catalogue-item / inline-size;
+        min-width: 0;
+        background: linear-gradient(112deg, color-mix(in srgb, var(--item-rarity) 8%, transparent), transparent 67%), var(--wiki-surface);
+        padding: clamp(.85rem, 1.3vw, 1.3rem);
+        border-radius: var(--wiki-radius);
+        border-color: color-mix(in srgb, var(--item-rarity) 30%, transparent);
+        box-shadow: 0 6px 16px #0002;
+        overflow-wrap: anywhere;
+        &:is([open], :focus-within, :hover) { border-color: color-mix(in srgb, var(--item-rarity) 62%, var(--campaign-line)); }
+        & > .item-card-summary {
+            grid-template-columns: clamp(92px, 25cqw, 142px) minmax(0, 1fr) auto;
+            gap: clamp(.85rem, 4cqw, 1.5rem);
+            align-items: center;
+            min-height: 0;
+        }
+        & :is(.item-card-media, .item-card-icon) {
+            width: 100%;
+            height: auto;
+            aspect-ratio: 4/5;
+            border-radius: 7px;
+            border-color: color-mix(in srgb, var(--item-rarity) 38%, transparent);
+            background: radial-gradient(ellipse, color-mix(in srgb,var(--item-rarity) 16%, transparent), transparent 76%), var(--wiki-well);
+        }
+        & .item-card-kicker { gap: .35rem; }
+        & .item-card-kicker span { max-width: 100%; font-size: .65rem; line-height: 1.3; letter-spacing: .025em; white-space: normal; border-radius: 5px; }
+        & .item-card-kicker > span:first-child, & .item-card-sync-badge:not(.item-card-sync-badge--pending) { color: var(--campaign-muted); }
+        & .item-card-text { min-width: 0; padding: 0; }
+        & .item-card-text h3 { font: 600 clamp(1.46rem, 5.9cqw, 2rem)/1.1 var(--campaign-display); color: var(--campaign-ink); letter-spacing: -.012em; white-space: normal; text-transform: none; text-wrap: pretty; }
+        & .item-summary { font: 400 1.1rem/1.39 var(--wiki-body); color: var(--campaign-muted); }
+        & .item-summary p { font: inherit; color: inherit; }
+        & .item-card-quickfacts span { font-size: .77rem; color: var(--campaign-muted); }
+        & .item-card-toggle-icon { width: 40px; height: 40px; border-radius: 7px; color: var(--campaign-metal); border-color: var(--wiki-rule); }
+        & .item-card-content { border-color: var(--campaign-line); min-width: 0; }
+        & .item-card-content-heading :is(span, small) { color: var(--campaign-metal); font-size: .78rem; }
+        & .item-card-content .item-formatted-text { max-width: 75ch; font: var(--wiki-text); color: var(--campaign-ink); }
+        & .item-card-content .item-formatted-text :is(p, li) { font: inherit; }
+    }
+    & .items-filter-panel { background: var(--wiki-surface); border-color: var(--campaign-line); }
+    & .items-tools-actions { flex-wrap: wrap; }
+    @container catalogue-item (max-width: 23rem) {
+        & .item-card:not(.item-card--editing) > .item-card-summary {
+            grid-template-columns: clamp(64px, 27cqw, 92px) minmax(0, 1fr);
+            gap: .75rem;
+            align-items: start;
+        }
+        & .item-card-summary .item-card-text { display: contents; }
+        & .item-card-summary .item-card-visual { grid-row: 1 / 3; align-self: center; }
+        & .item-card-summary .item-card-kicker { grid-area: 1 / 2; margin: 0; align-self: end; }
+        & .item-card-summary .item-card-text h3 { grid-area: 2 / 2; }
+        & .item-card-summary .item-summary { grid-column: 1 / -1; margin: 0; }
+        & .item-card-summary .item-card-quickfacts { grid-column: 1 / -1; flex-wrap: wrap; }
+        & .item-card-summary .item-card-summary-actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; width: auto; }
+        & .item-card-summary .item-card-toggle-icon { width: 44px; height: 40px; }
+    }
+    @media (max-width: 640px) {
+        & .items-tools-actions { width: 100%; }
+        & .items-filter-toggle { flex: 1; justify-content: center; gap: .7rem; }
+        & .items-grid-section--subfolder { margin-left: .3rem; padding-left: .6rem; }
+    }
+}
+
+/* Currency colours are authored per group. Keep them on the coins and their codes. */
+body.site-layout.economy-page {
+    --economy-gold: var(--campaign-metal);
+    --economy-ink: var(--campaign-ink);
+    --economy-muted: var(--campaign-muted);
+    --economy-line: var(--campaign-line);
+    & .economy-toolbar { padding: .5rem 0; border: 0; background: none; flex-wrap: wrap; }
+    & .economy-toolbar > div:first-child strong { font: var(--wiki-title); }
+    & :is(.economy-toolbar > div:first-child, .economy-group-card > header) span { color: var(--campaign-metal); font: var(--wiki-label); letter-spacing: .1em; }
+    & :is(.economy-group-card, .economy-group-editor) { background: var(--wiki-card); border-color: var(--wiki-rule); border-radius: var(--wiki-radius); }
+    & .economy-group-card > header {
+        border-color: var(--wiki-rule);
+        padding: var(--wiki-inset);
+        & h2 { font: var(--wiki-title); }
+        & i { color: var(--campaign-metal); }
+    }
+    & .economy-currency-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr)); padding: var(--wiki-inset); }
+    & .economy-currency-card {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        background: linear-gradient(120deg, color-mix(in srgb, var(--currency-accent) 9%, transparent), transparent), var(--wiki-well);
+        border-radius: 8px;
+        & h3 { font: var(--wiki-name); }
+        & > div > span { font-size: .74rem; }
+        & p { font: 400 1.1rem/1.35 var(--wiki-body); font-variant-numeric: tabular-nums; }
+        & em { font-size: .68rem; }
+    }
+    & .economy-toolbar__actions { flex-wrap: wrap; }
+    & .economy-button { min-height: 42px; font-size: .85rem; }
+}
+
+/* Workshop and library use independent grids so materials never depend on viewport width. */
+body.site-layout.page-crafting {
+    & .crafting-shell { color: var(--campaign-ink); min-width: 0; grid-template-columns: minmax(0, 1fr); }
+    & #crafting-root { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.15rem; }
+    & :is(.crafting-heading, .crafting-materials-head) { gap: .65rem 1rem; align-items: center; }
+    & :is(.crafting-heading h2, .crafting-materials-head h3, .crafting-workbench h3) { font: var(--wiki-title); color: var(--campaign-ink); letter-spacing: -.01em; text-transform: none; }
+    & :is(.items-count, .crafting-kicker, .crafting-rules-note strong, .crafting-select-field > span, .crafting-filter-field > span, .crafting-materials-count) { color: var(--campaign-metal); font: var(--wiki-label); letter-spacing: .07em; }
+    & :is(.crafting-materials-panel, .crafting-rules-note, .crafting-workbench) {
+        background: var(--wiki-card);
+        border-radius: var(--wiki-radius);
+        padding: var(--wiki-inset);
+        border-color: var(--campaign-line);
+        box-shadow: 0 6px 18px #0002;
+        gap: 1rem;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    & .crafting-rules-note p { font: var(--wiki-text); color: var(--campaign-muted); }
+    & .crafting-rules-note table { border-color: var(--wiki-rule); background: var(--wiki-well); font-variant-numeric: tabular-nums; }
+    & .crafting-rules-note :is(th,td) { font: 500 .86rem/1.45 var(--font-ui); color: var(--campaign-ink); padding: .58rem .7rem; border-color: var(--wiki-rule); }
+    & .crafting-rules-note th { color: var(--campaign-metal); font: var(--wiki-label); background: var(--campaign-light); }
+    & .crafting-rules-note tr:hover td { background: var(--campaign-light); }
+    & .crafting-drop-target { background: var(--wiki-well); border-color: var(--campaign-line); color: var(--campaign-muted); }
+    & .crafting-workbench.is-dragging .crafting-drop-target { border-color: var(--campaign-metal); background: var(--campaign-light); }
+    & :is(.crafting-material-controls, .crafting-workbench__head, .crafting-save-row) { min-width: 0; flex-wrap: wrap; }
+    & :is(.crafting-select-field, .crafting-filter-field, .crafting-search) { min-width: 0; }
+    & .crafting-shell :is(input, select) { color: var(--campaign-ink); border-color: var(--campaign-line); border-radius: 6px; background-color: var(--wiki-well); min-width: 0; min-height: 42px; font-size: .89rem; }
+    & .crafting-material-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19.5rem), 1fr)); align-items: stretch; gap: 1rem; }
+    & .crafting-material-card {
+        background: var(--wiki-surface);
+        border: 1px solid var(--wiki-rule);
+        border-top: 2px solid var(--item-rarity, var(--campaign-line));
+        min-width: 0;
+        align-content: start;
+        padding: .95rem;
+        &:has(.crafting-selected-count) { border-color: var(--campaign-metal); background: var(--wiki-highlight); }
+        & header { gap: .6rem; }
+        & .crafting-material-card__head-main { min-width: 0; grid-template-columns: 3.65rem minmax(0, 1fr); }
+        & .crafting-material-thumb { background: var(--wiki-well); width: 3.65rem; height: 3.65rem; border: 1px solid var(--wiki-rule); }
+        & h4 { font: var(--wiki-name); color: var(--campaign-ink); text-transform: none; overflow-wrap: anywhere; }
+        & button { min-width: 42px; min-height: 42px; background: var(--campaign-light); color: var(--campaign-metal); border-color: var(--campaign-line); border-radius: 7px; }
+        & button:hover { border-color: var(--campaign-metal); }
+    }
+    @media (max-width: 1100px) {
+        & .crafting-rules-note, & .crafting-workbench { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 620px) {
+        & :is(.crafting-rules-note, .crafting-workbench, .crafting-materials-panel) { padding: .85rem; }
+        & .crafting-rules-note :is(th,td) { padding: .5rem .3rem; font-size: .78rem; }
+        & .crafting-rules-note th { font-size: .68rem; }
+        & .crafting-material-controls {
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0,1fr));
+            & .crafting-search { grid-column: 1 / -1; width: 100%; }
+            & select { width: 100%; }
+        }
+        & .crafting-material-card { padding: .7rem; }
+        & .crafting-material-card .crafting-material-card__head-main { grid-template-columns: 2.85rem minmax(0, 1fr); gap: .6rem; }
+        & .crafting-material-card .crafting-material-thumb { width: 2.85rem; height: 2.85rem; }
+        & .crafting-material-card h4 { font-size: 1.28rem; }
+        & .crafting-shell :is(input, select) { font-size: 1rem; }
+    }
+}

@@ -11,11 +11,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&family=Montserrat:wght@400;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
-    <link rel="stylesheet" href="assets/css/abyssal.css?v=20260715-sidebar-visual2">
+    <link rel="stylesheet" href="assets/css/abyssal.css?v=20261212-gallery">
     <link rel="stylesheet" href="assets/css/components/archive-hero.css?v=20260719-archive-hero2" data-page-style>
-    <link rel="stylesheet" href="assets/css/pages/home.css?v=20260723-home-modern1" data-page-style>
-    <link rel="stylesheet" href="assets/css/components/next-session.css?v=20260923-poll-composer1" data-page-style>
-    <link rel="stylesheet" href="assets/css/components/page-layout.css?v=20260915-layout1" data-page-style>
+    <link rel="stylesheet" href="assets/css/pages/home.css?v=20261212-gallery" data-page-style>
+    <link rel="stylesheet" href="assets/css/components/next-session.css?v=20261212-gallery" data-page-style>
+    <link rel="stylesheet" href="assets/css/components/page-layout.css?v=20261212-gallery" data-page-style>
+    <link rel="stylesheet" href="assets/css/components/wiki-interface.css?v=20261212-wiki" data-page-style>
+    <link rel="stylesheet" href="assets/css/pages/chronicles.css?v=20261212-wiki" data-page-style>
 </head>
 
 <body class="page-home site-layout">
@@ -26,14 +28,17 @@
             <header class="dashboard-header archive-hero archive-hero--home" aria-labelledby="home-campaign-title">
                 <div class="archive-hero__copy home-hero__copy">
                     <div class="archive-hero__eyebrow"><span></span>Archivio della campagna</div>
-                    <h1 id="home-campaign-title">Cripta di Sangue</h1>
-                    <blockquote class="home-hero__quote">
-                        Coloro che varcano la soglia lasciano ogni speranza, tranne quella della vendetta.
-                    </blockquote>
+                    <h1 id="home-campaign-title">Campagna</h1>
+                    <section id="latest-events-section" aria-labelledby="home-events-title" hidden></section>
                     <div class="archive-hero__meta home-hero__meta" aria-label="Riepilogo della campagna">
                         <span><i class="fa-solid fa-users"></i><strong id="home-player-count">—</strong> protagonisti</span>
                         <span><i class="fa-solid fa-book-open"></i><strong id="home-session-count">—</strong> sessioni</span>
                     </div>
+                </div>
+                <div class="home-hero__art" aria-hidden="true"></div>
+                <div class="home-hero__caption">
+                    <a class="home-hero__signature" aria-live="polite" hidden></a>
+                    <div class="home-hero__party" role="group" aria-label="Scegli il protagonista in copertina" hidden></div>
                 </div>
                 <div class="archive-hero__sigil" aria-hidden="true">
                     <span class="archive-hero__orbit"></span>
@@ -59,16 +64,6 @@
                     <div class="dash-chars-row home-players-grid" id="home-players-row"></div>
                 </section>
 
-                <aside class="home-panel dash-events-area" id="latest-events-section" aria-labelledby="home-events-title">
-                    <div class="dash-section-title dash-section-title--compact">
-                        <div>
-                            <span class="dash-section-eyebrow">Cronache</span>
-                            <h2 id="home-events-title">Ultima sessione</h2>
-                        </div>
-                    </div>
-                    <div class="session-card compact"></div>
-                </aside>
-
                 <section class="home-panel home-npcs-panel" aria-labelledby="home-npcs-title">
                     <div class="dash-section-title">
                         <div>
@@ -82,16 +77,20 @@
                     <div class="dash-chars-row home-npcs-grid" id="recent-npcs-row"></div>
                 </section>
             </div>
+            <blockquote class="home-hero__quote" hidden>
+                Coloro che varcano la soglia lasciano ogni speranza, tranne quella della vendetta.
+            </blockquote>
         </div>
     </main>
 
-    <script src="assets/js/layout.js?v=20261115-required-poll-reminders1"></script>
+    <script src="assets/js/layout.js?v=20261211-atlas"></script>
     <script src="assets/js/shared/media-service.js"></script>
     <script src="assets/js/shared/image-adjust.js?v=20260731-home-player-frame1"></script>
     <script src="assets/js/shared/poll-icon-composer.js?v=20260923-poll-colors2"></script>
     <script src="assets/js/shared/poll-icon-editor.js?v=20260923-poll-composer1"></script>
-    <script src="assets/js/shared/next-session.js?v=20261021-hint-first1"></script>
-    <script src="assets/js/pages/index.js?v=20261122-form-token"></script>
+    <script src="assets/js/shared/next-session.js?v=20261211-cover"></script>
+    <script src="assets/js/shared/session-service.js?v=20260804-npc-archive1"></script>
+    <script src="assets/js/pages/index.js?v=20261212-gallery"></script>
 </body>
 
 </html>

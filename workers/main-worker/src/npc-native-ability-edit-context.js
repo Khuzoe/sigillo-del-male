@@ -1,3 +1,4 @@
+import {npcPlanAccess} from "../../../assets/js/shared/npc-native-model.mjs";
 import {nativeAbilityContext} from "./npc-native-ability-context.js";
 import {NATIVE_ABILITY_EDIT_FORMAT, nativeAbilityEditProjection} from "../../../assets/js/shared/npc-native-ability-edit.mjs";
 import {nativeActivityTemplate} from "../../../assets/js/shared/npc-native-model.mjs";
@@ -8,7 +9,7 @@ export function nativeAbilityEditSource(record,itemId) {
   if(!item)throw new Error("La capacità selezionata non esiste più. Aggiorna la scheda.");
   return structuredClone(item);
 }
-export const nativeAbilityEditCapabilities = record => ({healingTypes:record?.snapshot?.versions?.npcRulesHealingTypes===1?1:0,...(record?.snapshot?.versions?.legendaryUse===1?{legendaryUse:1}:{})});
+export const nativeAbilityEditCapabilities = record => ({...npcPlanAccess(record),healingTypes:record?.snapshot?.versions?.npcRulesHealingTypes===1?1:0,...(record?.snapshot?.versions?.legendaryUse===1?{legendaryUse:1}:{})});
 export function nativeAbilityEditContext(record,actor,item) {
   const visibleEffects=new Set(nativeAbilityEditProjection(item).effects.map(effect=>effect._id));
   const result={monster:nativeAbilityContext(record,actor),target:{id:item._id,type:item.type,data:nativeAbilityEditProjection(item)},

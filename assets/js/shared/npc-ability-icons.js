@@ -178,6 +178,9 @@
                 actions.append(button(job?.iconId ? 'Rigenera icona' : 'Genera icona', () => generate([item.id]), locked || job?.status === 'confirming'));
                 if (job?.iconId && job.status !== 'accepted') actions.append(button(job.status === 'confirming' ? 'Completa invio' : 'Usa icona', () => applyIcons([item]), busy || !data.canSync || !canApplyAbilityIcon(item, job)));
                 row.append(label, type, images, message, directionField, actions); list.append(row);
+                window.CriptaImagePrompt?.attach(directionInput, {actor, token, container:actions, kind:'ability-icon',
+                    itemId:item.id, title:item.name, context:() => [item.name, item.type,
+                        ...(referencePicker?.values() || []).map(ref => ref.note)]});
             }
             if (!data.items.length) list.textContent = data.canSync ? 'Nessun attacco o capacità disponibile.' : 'Sincronizza la scheda completa da Foundry per generare le icone.';
             if (data.items.length && !visibleItems().length) list.textContent = filters.onlySelected ? 'Nessuna abilità selezionata per questo filtro. Disattiva “Solo selezionati” per scegliere altre abilità.' : 'Nessuna abilità disponibile per questo filtro.';

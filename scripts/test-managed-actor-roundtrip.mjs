@@ -1,3 +1,4 @@
+import {validatePlan as validateKhuzoePlan,templates} from "../assets/js/shared/khuzoe-rules.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
@@ -98,7 +99,7 @@ check(deferred.events[0].forceContentSync === true, "successful local changes fo
 equal((await pullSandbox.runPull(true)).acks, [{ id: "one", status: "applied" }], "ACK follows a confirmed snapshot publication");
 
 const workerSource = await readFile(new URL("../workers/main-worker/src/index.js", import.meta.url), "utf8");
-const workerSandbox = { console, Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder, structuredClone, crypto: globalThis.crypto, atob, btoa, setTimeout, clearTimeout, CalendarStoreBase, ActorCardGeneration };
+const workerSandbox = { validateKhuzoePlan, console, Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder, structuredClone, crypto: globalThis.crypto, atob, btoa, setTimeout, clearTimeout, CalendarStoreBase, ActorCardGeneration };
 vm.runInNewContext(workerSource.replace(/^import [^;]*;\r?\n/gm, "").replace(/^export \{.*;\r?\n/gm, "").replace(/^export class /gm, "class ").replace("export default {", "const worker = {") + `
     authorizeManagedActorStatsWrite = async () => ({source: "site", isEditor: true, user: {id: "test-editor"}});
     globalThis.workerTest = { handleManagedActorCommandEnqueue, handleManagedActorCommandAck, handleManagedActorCommandList, managedActorDocumentKey, managedActorCommandQueueKey, managedActorCommandIsSatisfied, mergeManagedPendingPatch };
@@ -135,4 +136,54 @@ equal((await enqueue({ expectedRevision: 0, patches })).code, "VERSION_CONFLICT"
 const snapshot = { ...document, definition: { ...document.definition, abilities: actor.system.abilities, attributes: actor.system.attributes, traits: actor.system.traits } };
 check(workerApi.managedActorCommandIsSatisfied(snapshot, first.command), "roundtrip readback recognizes the intended stats");
 check(!workerApi.managedActorCommandIsSatisfied(snapshot, second.command), "readback does not mistake an older value for the latest edit");
+// Use only common commands when replaying the old contract. An old binary has
+// no readback checks for derived fields, so the server must reject them first.
+const legacyFile=process.argv[3];
+if(legacyFile){
+  const legacyScript=await readFile(legacyFile,'utf8');
+  const old=structuredClone({id:"npc",type:"npc",name:"Archivio",system:{abilities:{str:{value:20}},attributes:{hp:{value:80,max:100},ac:{flat:18},prof:6},traits:{dr:{value:["fire"]}}}});
+  old.update=async changes=>merge(old,changes);
+  const oldItem={id:"oldspell",name:"Cura",type:"spell",flags:{"midi-qol":{myRule:true},dae:{showIcon:true},cat:{test:1}},system:{level:1,school:"evo",description:{value:"Cura"},activities:{abc:{type:"heal",name:"Cura"}}}};
+  const preserved=copy(oldItem.flags);
+  old.items=new Map([[oldItem.id,oldItem]]);
+  old.updateEmbeddedDocuments=async (type,updates)=>{for(const update of updates)merge(oldItem,update);return [oldItem];};
+  const globals={...foundrySandbox,MODULE_ID:'cripta-wiki-sync',game:{scenes:[],actors:new Map([["npc",old]]),modules:new Map(["midi-qol","cat","dae"].map(id=>[id,{active:true}]))}};
+  vm.runInNewContext(legacyScript.replace(/^import .*;\r?\n/gm,"").replace(/^export /gm,"")+
+   "\nglobalThis.legacyApi={applyManagedActorCommand,buildManagedActorEntry};",globals);
+  const legacy=globals.legacyApi;
+  equal((await legacy.applyManagedActorCommand(first.command)).status,"applied","old reader accepts the current worker envelope");
+  equal(old.system.abilities.str.value,24,"legacy STR");
+  equal(old.system.attributes.hp,{value:80,max:130},"legacy preserves actual HP");
+  equal(old.system.attributes.ac.flat,20,"legacy AC");
+  const change=await enqueue({kind:"item.update",target:{itemId:oldItem.id},patches:[{path:"name",baseValue:"Cura",value:"Cura maggiore"}]});
+  equal(change.status,202,"old spell edit accepted");
+  equal((await legacy.applyManagedActorCommand(change.command)).status,"applied","legacy spell edit applied");
+  equal(oldItem.name,"Cura maggiore","old Item is updated");
+  equal(oldItem.flags,preserved,"Midi, DAE and CAT remain intact");
+  oldItem._source=copy(oldItem);
+  const returned=legacy.buildManagedActorEntry(oldItem);
+  equal(returned.definition.level,1,"legacy spell level");
+  equal(returned.definition.activities.abc.type,"heal","legacy activity");
+}
+const config={version:1,rules:templates.inversion.rules};
+const targetItem={kind:"item.update",target:{itemId:"testspell"},patches:[{path:"flags.khuzoe-automations.composition",baseValue:{version:1,rules:[]},value:config}]};
+equal((await enqueue(targetItem)).status,409,"no custom commands to an unadvertised version");
+document.definition.editor={automation:{version:1,composition:1}};
+document.definition.items=[{itemId:"testspell",definition:{activities:{abc:{type:"heal"}}}}];
+memory.set(workerApi.managedActorDocumentKey("test","world","npc"),JSON.stringify(document));
+const withRules=await enqueue(targetItem);
+equal(withRules.status,202,"custom command accepted for a current world");
+equal(withRules.command.patches[0].value,config,"rule survives command storage");
+const bad=copy(targetItem);bad.patches[0].value.rules[0].activity="missing";
+equal((await enqueue(bad)).status,400,"fail before queueing broken activity references");
+const advanced=copy(targetItem);advanced.patches[0].value={version:1,rules:templates.regen.rules};
+equal((await enqueue(advanced)).status,400,"catalog 1 cannot receive turn events");
+document.definition.editor.automation.catalog=2;
+document.definition.items.push({itemId:"claw",type:"weapon",name:"Artiglio",definition:{activities:{slash:{type:"attack"}}}});
+memory.set(workerApi.managedActorDocumentKey("test","world","npc"),JSON.stringify(document));
+equal((await enqueue(advanced)).status,202,"turn rules accepted with new catalog");
+const linked=copy(advanced);linked.patches[0].value.rules=[{...config.rules[0],action:"strike",kind:"claw:missing",amount:"2",rounds:0}];
+equal((await enqueue(linked)).status,400,"removed linked attack is refused");
+linked.patches[0].value.rules[0].kind="claw:slash";
+equal((await enqueue(linked)).status,202,"existing linked attack accepted");
 console.log(`Managed actor roundtrip: ${checks} checks passed (${process.argv[2] ? "installed module" : "repository module"}).`);

@@ -45,6 +45,10 @@
         const selectedRatio = () => landscape?.checked ? "16:9" : "9:16";
         el("[data-name]").textContent = actor.name || "Personaggio";
         el("[data-reference]").src = referenceUrl;
+        window.CriptaImagePrompt?.attach(el("[data-details]"), {
+            token, actor, kind: isToken ? "actor-token" : "actor-avatar",
+            title: isToken ? "Token" : "Avatar", context: () => isToken ? actor.name : [actor.name, selectedRatio()]
+        });
         if (pendingRequest?.details) el("[data-details]").value = pendingRequest.details;
         const restoreOptions = (options = {}) => {
             el("[data-quality]").value = ["medium", "high", "xhigh"].includes(options.quality) ? options.quality : "high";

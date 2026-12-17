@@ -280,6 +280,46 @@ try {
     assert.doesNotMatch(pruned.levels[2].desc, /critico|\+5|⟦/);
     console.log('OK pipe fields and conditional rich text create grades, validate counts and survive saving, preview and reopening');
 
+    const nodeName = page.locator('[data-node-base-field="title"]');
+    const selectedGrade = page.locator('[data-skill-grade-context]');
+    const alternateName = page.locator('[data-node-level-field="title"]');
+    const gradeNames = page.locator('[data-skill-editor-detail="grade-name"]');
+    assert.deepEqual(pruned.levels.map(level => level.title), ['Colpo', '', '']);
+    // Reproduce an older tree with the base name explicitly copied into grade II.
+    await selectedGrade.selectOption('1');
+    await gradeNames.locator('summary').click();
+    await alternateName.fill('Colpo');
+    await gradeSave.click();
+    await page.evaluate(() => window.mountGrades());
+    await page.locator('[data-skill-edit-toggle]').click();
+    await selectedGrade.selectOption('1');
+    await nodeName.fill('');
+    await nodeName.pressSequentially('Colpo arcano');
+    assert.equal(await alternateName.inputValue(), '');
+    assert.equal(await alternateName.getAttribute('placeholder'), 'Colpo arcano');
+    assert.equal(await page.locator('[data-skill-simple-preview-title]').textContent(), 'Colpo arcano');
+    await gradeSave.click();
+    const renamed = await page.evaluate(() => window.gradeSnapshot());
+    assert.deepEqual(renamed.levels.map(level => level.title), ['Colpo arcano', 'Colpo arcano', '']);
+    assert.deepEqual(renamed.gradeTemplate, pruned.gradeTemplate);
+    await page.evaluate(() => window.mountGrades());
+    await page.locator('[data-node-id="prova"]').dispatchEvent('mouseenter');
+    assert.equal(await panel.locator('.player-skill-info-title').textContent(), 'Colpo arcano');
+    assert.equal(await reader.locator('.skill-grade-description').count(), 0);
+    assert.equal(await reader.locator('.skill-grade-scale').count(), 1);
+    await page.locator('[data-skill-edit-toggle]').click();
+    await page.locator('[data-skill-simple-toggle]').click();
+    await selectedGrade.selectOption('2');
+    if (!await gradeNames.evaluate(el => el.open)) await gradeNames.locator('summary').click();
+    await alternateName.fill('Eco');
+    await nodeName.fill('');
+    await nodeName.pressSequentially('Eco lontana');
+    await gradeSave.click();
+    const withAlternate = await page.evaluate(() => window.gradeSnapshot());
+    assert.deepEqual(withAlternate.levels.map(level => level.title), ['Eco lontana', 'Eco lontana', 'Eco']);
+    await page.locator('[data-skill-simple-toggle]').click();
+    console.log('OK renames follow copied and inherited titles, keep the compact reader, and preserve intentional alternate names');
+
     await page.route('**/character-skill-tree.css*', route => route.fulfill({contentType:'text/css', body:css}));
     const iconFile = require.resolve('../assets/img/skill_trees/skill_valdor_mano_tonante.webp');
     const previewFile = require.resolve('../assets/img/skill_trees/skill_valdor_risonanza_tonante.webp');

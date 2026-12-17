@@ -6,7 +6,7 @@ body.site-layout {
   --page-bottom: 64px;
   --page-gap: 20px;
   --page-reading-width: 76ch;
-  --page-heading-size: clamp(2rem, 3.5vw, 3.4rem);
+  --page-heading-size: clamp(1.95rem, 3vw, 3rem);
 }
 
 body.site-layout .main-content {
@@ -35,24 +35,59 @@ body.site-layout.poll-page .poll-page-shell {
 
 /* Collection headers share a compact scale; the home keeps its campaign cover. */
 body.site-layout:not(.page-home) :is(.archive-hero, .items-hero) {
-  grid-template-columns: minmax(0, 1fr) 190px;
-  min-height: 220px;
-  margin: 0 0 var(--page-gap);
+  --archive-gold: var(--campaign-metal);
+  --archive-gold-bright: var(--campaign-ink);
+  --archive-ink: var(--campaign-ink);
+  --archive-muted: var(--campaign-muted);
+  --archive-accent-rgb: var(--campaign-glow-rgb);
+  grid-template-columns: minmax(0, 1fr) 160px;
+  min-height: 136px;
+  margin: 0 0 14px;
   padding: 0;
-  border-radius: 22px;
+  border-color: var(--campaign-line);
+  border-radius: 8px;
+  background: radial-gradient(ellipse at 87% 115%, rgba(var(--campaign-glow-rgb), .35), transparent 56%),
+    linear-gradient(110deg, var(--campaign-base), var(--campaign-panel));
+  box-shadow: inset 0 1px var(--campaign-light), 0 10px 24px #0002;
 }
 
 body.site-layout:not(.page-home) :is(.archive-hero__copy, .items-hero-copy) {
   max-width: none;
   min-width: 0;
-  padding: clamp(20px, 2.4vw, 36px);
+  padding: 18px clamp(18px, 2vw, 32px);
+}
+
+body.site-layout :is(.archive-hero__eyebrow, .items-hero-eyebrow) {
+  color: var(--campaign-metal);
+  font-size: .67rem;
+  letter-spacing: .15em;
+}
+
+body.site-layout:not(.page-home) :is(.archive-hero__meta, .items-hero-meta) {
+  gap: .55rem 1rem;
+  margin: 0;
+  padding: 0;
+}
+
+body.site-layout:not(.page-home) :is(.archive-hero__meta, .items-hero-meta) > * {
+  min-height: 20px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--campaign-muted);
+  font-size: .68rem;
+}
+
+body.site-layout :is(.archive-hero__meta, .items-hero-meta) :is(i,b,strong) {
+  color: var(--campaign-metal);
 }
 
 body.site-layout:not(.page-home) :is(.archive-hero, .items-hero) h1,
 body.site-layout .hero-mini h1 {
   max-width: none;
-  margin: 0.4rem 0 0.65rem;
-  font: 400 var(--page-heading-size)/1.08 var(--font-heading);
+  margin: .32rem 0 .45rem;
+  color: var(--campaign-ink);
+  font: 600 var(--page-heading-size)/1.08 var(--campaign-display);
   letter-spacing: -0.025em;
   text-transform: none;
   text-wrap: balance;
@@ -60,15 +95,46 @@ body.site-layout .hero-mini h1 {
 }
 
 body.site-layout:not(.page-home) :is(.archive-hero__sigil, .items-hero-sigil) {
-  width: 154px;
+  width: 110px;
+  aspect-ratio: 1;
   justify-self: center;
+  border-color: var(--campaign-line);
+  background: radial-gradient(circle, var(--campaign-light), transparent 72%);
+  box-shadow: none;
+}
+
+/* The chapter seal changes shape with the active campaign. */
+body.site-layout :is(.archive-hero__orbit, .items-hero-orbit) {
+  inset: -19%;
+  animation: none;
+  border: 1px solid var(--campaign-line);
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+body.site-layout :is(.archive-hero__orbit, .items-hero-orbit)::before,
+body.site-layout :is(.archive-hero__orbit, .items-hero-orbit)::after {
+  content: none;
+}
+html[data-campaign="mago-folle"] body.site-layout :is(.archive-hero__orbit, .items-hero-orbit) {
+  inset: 18% -52%;
+  transform: rotate(-24deg);
+  border-radius: 50%;
+}
+html[data-campaign="oltre-il-velo"] body.site-layout :is(.archive-hero__orbit, .items-hero-orbit) {
+  border: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--campaign-line) 0deg 1deg, transparent 1deg 7.5deg);
+  mask-image: radial-gradient(transparent 46%, black 47%);
 }
 
 body.site-layout:not(.page-home) :is(.archive-hero__emblem, .items-hero-gem) {
-  width: 70px;
-  height: 70px;
-  border-radius: 20px;
-  font-size: 1.85rem;
+  width: 50px;
+  height: 50px;
+  font-size: 1.55rem;
+  border: 0;
+  background: none;
+  color: var(--campaign-metal);
+  box-shadow: none;
 }
 
 body.site-layout .hero-mini {
@@ -77,11 +143,11 @@ body.site-layout .hero-mini {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 1rem;
-  min-height: 172px;
+  min-height: 128px;
   margin: 0 0 var(--page-gap);
-  padding: clamp(20px, 2.4vw, 36px);
-  border: 1px solid var(--border-soft);
-  border-radius: 22px;
+  padding: 18px clamp(18px, 2vw, 32px);
+  border: 1px solid var(--campaign-line);
+  border-radius: 8px;
 }
 
 body.site-layout .hero-mini .hero-title { min-width: 0; }
@@ -96,21 +162,6 @@ body.site-layout .managed-actor-title h1 {
   font-size: clamp(2rem, 3.8vw, 3.8rem);
   line-height: 1.1;
   overflow-wrap: anywhere;
-}
-
-body.site-layout.page-home .dashboard-header.archive-hero--home {
-  min-height: 280px;
-  margin-bottom: var(--page-gap);
-  border-radius: 22px;
-}
-
-body.site-layout.page-home .home-hero__copy {
-  padding: clamp(24px, 3vw, 44px);
-}
-
-body.site-layout.page-home .dashboard-header h1 {
-  font-size: clamp(2.4rem, 4vw, 4.4rem);
-  line-height: 1.06;
 }
 
 /* Add columns when cards have room, including with the sidebar collapsed. */
@@ -161,34 +212,26 @@ body.site-layout :is(.sessions-toolbar, .missions-toolbar, .roster-tools, .items
 
   body.site-layout:not(.page-home) :is(.archive-hero, .items-hero) {
     grid-template-columns: minmax(0, 1fr);
-    min-height: 190px;
-    border-radius: 16px;
+    min-height: 110px;
   }
 
   body.site-layout:not(.page-home) :is(.archive-hero__copy, .items-hero-copy) {
-    padding: 22px 18px;
+    padding: 14px;
   }
 
   body.site-layout:not(.page-home) :is(.archive-hero__sigil, .items-hero-sigil) {
     position: absolute;
-    right: -42px;
-    width: 150px;
-    opacity: 0.15;
+    right: -16px;
+    width: 94px;
+    opacity: .14;
     pointer-events: none;
   }
 
   body.site-layout .hero-mini {
-    min-height: 150px;
-    padding: 22px 18px;
-    border-radius: 16px;
+    min-height: 110px;
+    padding: 14px;
   }
 
-  body.site-layout.page-home .dashboard-header.archive-hero--home {
-    min-height: 250px;
-    border-radius: 16px;
-  }
-
-  body.site-layout.page-home .home-hero__copy { padding: 24px 18px; }
 }
 
 /* Foundry embeds have no mobile navigation bar. */

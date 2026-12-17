@@ -607,7 +607,14 @@
     const scope = window.CriptaApp.createPageScope("sessioni");
     cache();
     bind(scope);
-    loadPlanning();
-    init(false);
+    // Both blocks above the linked chapter arrive asynchronously.
+    const hash = window.location.hash;
+    Promise.all([loadPlanning(), init(false)]).then(() => {
+      if (scope.signal.aborted || hash !== window.location.hash || !/^#session-\d+$/.test(hash)) return;
+      document.getElementById(hash.slice(1))?.scrollIntoView({
+        block: "start",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+      });
+    });
   });
 })();

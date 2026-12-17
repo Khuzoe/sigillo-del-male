@@ -13,11 +13,13 @@
         dialog.innerHTML = `<header><div><small data-name></small><h2 id="actor-card-title">Genera card Foundry</h2></div><button type="button" data-close aria-label="Chiudi">×</button></header>
             <div class="npc-avatar-generator__body"><p>Sunburst 2.6 · qualità extra-alta · 1600 × 960 px. L’avatar della scheda guida il ritratto a destra. Il nome del personaggio appare a sinistra.</p>
             <p role="status" aria-live="polite" data-status class="npc-avatar-generator__status"></p>
+            <label class="npc-avatar-generator__direction">Prompt card (facoltativo)<textarea data-direction maxlength="1500" rows="2" placeholder="Atmosfera, posa e illuminazione del ritratto"></textarea></label>
             <figure hidden data-current><figcaption>Card attuale</figcaption><img alt="Card attuale"></figure>
             <figure hidden data-proposal><figcaption>Proposta</figcaption><img alt="Anteprima della card generata"></figure></div>
             <footer><span>Ogni nuova proposta usa una chiamata immagini.</span><div><button type="button" data-refresh>Aggiorna</button><button type="button" data-generate>Genera anteprima</button><button type="button" data-apply class="npc-avatar-generator__confirm">Applica card</button></div></footer>`;
         const el = name => dialog.querySelector(`[data-${name}]`);
         el("name").textContent = actor.name;
+        window.CriptaImagePrompt?.attach(el("direction"), {actor, token, kind:"actor-card", title:"Card Foundry"});
         const controller = new AbortController();
         let job, enabled = false, hasAvatar = false, busy = false, timer, previewUrl, previewId, requestId, confirmId;
         const savingMessage = "Salvataggio della card in corso. Puoi chiudere questa finestra.";
@@ -28,6 +30,7 @@
         };
         const controls = () => {
             el("generate").disabled = busy || pending() || Boolean(confirmId) || !enabled || !hasAvatar;
+            el("direction").disabled = busy || pending() || Boolean(confirmId || requestId);
             el("generate").textContent = requestId ? "Riprova invio" : job ? "Genera un’altra proposta" : "Genera anteprima";
             el("apply").disabled = busy || Boolean(confirmId) || job?.status !== "ready" || previewId !== job.id;
             el("refresh").disabled = busy;
@@ -117,7 +120,7 @@
         el("refresh").onclick = () => run(refresh);
         el("generate").onclick = () => run(async () => {
             requestId ||= crypto.randomUUID();
-            await request("", {requestId});
+            await request("", {requestId, direction:el("direction").value.trim()});
             requestId = null;
             await load();
         });

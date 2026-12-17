@@ -1,0 +1,211 @@
+/* Campaign cover, journal and planning */
+body.site-layout.page-home {
+    & .dashboard-header { border-radius: 12px 12px 0 0; }
+    & #latest-events-section p { font-size: clamp(1.16rem, 1.65cqw, 1.43rem); line-height: 1.46; }
+    & .read-more {
+        min-height: 44px;
+        padding: .68rem 1rem;
+        border: 1px solid var(--campaign-metal);
+        border-radius: 6px;
+        color: var(--campaign-base);
+        background: var(--campaign-metal);
+        font: 600 .84rem/1.35 var(--font-ui);
+        &:is(:hover, :focus-visible) { background: var(--campaign-ink); border-color: var(--campaign-ink); }
+    }
+    & .read-more-mini { min-height: 42px; font-size: .84rem; }
+    & .dash-section-eyebrow, & .cover-chapter { font-size: .73rem; }
+    & .home-hero__meta { margin-top: 1.15rem; }
+    & .home-hero__party button:focus-visible { outline-offset: 3px; }
+    & .dash-chars-row { gap: clamp(.65rem, 1.25cqw, 1.35rem); }
+    & .home-char-card {
+        padding: 1rem;
+        gap: 1rem;
+        border: 1px solid var(--wiki-rule);
+        background: var(--wiki-card);
+        border-radius: var(--wiki-radius);
+        &:is(:hover, :focus-visible) { background: var(--wiki-raised); border-color: var(--campaign-metal); }
+    }
+    & .home-char-avatar { flex-shrink: 0; }
+    & .home-char-info .name { font-size: clamp(1.25rem, 1.65cqw, 1.62rem); }
+    & .home-char-info .role { font-size: 1.05rem; }
+    @container dashboard (min-width: 46rem) and (max-width: 59rem) {
+        & .dash-chars-row:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @container dashboard (max-width: 32rem) {
+        & .home-char-card { padding: .8rem 1rem; }
+        & .home-hero__copy h2 { font-size: clamp(2.12rem, 9.5cqw, 2.85rem); }
+    }
+}
+body.site-layout :is(.next-session-area,.poll-page-panel,.sessions-planning) {
+    & :is(.next-label,.next-label-poll,.detail-label,.count-label) { color: var(--campaign-muted); font: var(--wiki-label); letter-spacing: .075em; }
+    & :is(.next-label,.next-label-poll) { color: var(--campaign-metal); }
+    & .count-number { color: var(--campaign-ink); font-variant-numeric: tabular-nums; }
+    & .detail-value { font-size: .9rem; color: var(--campaign-ink); }
+    & .next-session-card-controls button { min-width: 42px; min-height: 42px; }
+    & .next-session-card-poll { border-color: var(--campaign-line); background: var(--wiki-card); }
+    & .poll-summary-heading, & .next-session-poll-heading { color: var(--campaign-ink); }
+    & .poll-candidate, & .poll-personal-slot { border-color: var(--campaign-line); border-radius: var(--wiki-radius); }
+    & .availability-table-wrap { scrollbar-color: var(--campaign-line) var(--wiki-well); }
+    & .availability-name-text { font-size: .85rem; }
+}
+body.site-layout.poll-page {
+    & .poll-page-topbar { border-color: var(--campaign-line); }
+    & .poll-page-home-link { color: var(--campaign-metal); min-height: 44px; }
+    & .poll-page-brand { color: var(--campaign-ink); }
+}
+
+body.site-layout:is(.missions-page, .sessions-page) {
+    & :is(.mission-card, .session-card) {
+        border: 1px solid var(--wiki-rule);
+        border-radius: var(--wiki-radius);
+        background: var(--wiki-card);
+        box-shadow: 0 8px 26px #0002;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        &:focus-within { border-color: var(--campaign-line); }
+    }
+    & :is(.mission-card--featured, .session-card--spotlight) {
+        border-color: var(--campaign-line);
+        background: radial-gradient(ellipse at 98% 0, rgba(var(--campaign-glow-rgb), .14), transparent 62%), var(--wiki-card);
+    }
+    & :is(.missions-section__heading, .sessions-section-heading) h2 { font: var(--wiki-title); color: var(--campaign-ink); letter-spacing: -.015em; }
+    & :is(.missions-section__eyebrow, .sessions-section-heading__eyebrow, .session-card__chapter, .mission-card__giver) {
+        font: var(--wiki-label);
+        letter-spacing: .095em;
+        color: var(--campaign-metal);
+    }
+    & :is(.missions-section__count, .sessions-section-heading__count, .missions-archive__count) {
+        color: var(--campaign-ink);
+        background: var(--campaign-light);
+        border-color: var(--campaign-line);
+        font-size: .8rem;
+        font-variant-numeric: tabular-nums;
+    }
+    & :is(.mission-card__heading, .session-card__identity) h3 { letter-spacing: -.02em; text-wrap: pretty; color: var(--campaign-ink); }
+    & :is(.mission-card__description, .mission-card__summary, .session-card__teaser, .session-event p, .session-detail li) {
+        font: var(--wiki-text);
+        color: var(--campaign-ink);
+        text-wrap: pretty;
+    }
+    & :is(.session-card--spotlight .session-card__teaser, .mission-card--featured .mission-card__summary) {
+        font-size: clamp(1.2rem, 1.45vw, 1.38rem);
+        color: var(--campaign-ink);
+    }
+    & :is(.session-person, .mission-person, .session-card__meta time, .session-card__meta span) { font-size: .79rem; }
+    & :is(.session-person, .mission-person) { color: var(--campaign-ink); background: var(--campaign-light); border-color: var(--wiki-rule); }
+    & :is(.mission-status, .mission-card__type, .session-event__type, .mission-card__objectives-head, .mission-card__progress-copy, .mission-card__percent) {
+        font-size: .7rem;
+        letter-spacing: .045em;
+        line-height: 1.4;
+    }
+    & .mission-card__objectives-head, & .session-card__meta time, & .mission-card__progress-copy { color: var(--campaign-muted); }
+    & .mission-objective__row { border-color: var(--wiki-rule); background: var(--wiki-surface); border-radius: 7px; }
+    & .mission-objective__title { font: 500 .91rem/1.52 var(--font-ui); color: var(--campaign-ink); overflow-wrap: anywhere; }
+    & .mission-objective--completed > .mission-objective__row .mission-objective__title { color: var(--campaign-muted); }
+    & .mission-card__progress-track { height: 6px; background: var(--campaign-light); }
+    & .session-card__rail { background: var(--campaign-light); border-color: var(--wiki-rule); }
+    & .session-card__rail > span { border-color: var(--campaign-line); background: var(--wiki-surface); color: var(--campaign-metal); }
+    & :is(.session-card__footer, .mission-card__footer, .mission-card__details) { border-color: var(--wiki-rule); }
+    & :is(.mission-card__expand, .session-more, .session-card__actions button, .mission-card__edit) {
+        min-height: 42px;
+        border-radius: 6px;
+        color: var(--campaign-metal);
+        font-size: .83rem;
+        &:is(:hover, :focus-visible) { background: var(--campaign-light); color: var(--campaign-ink); }
+    }
+    & .session-card__actions button { min-width: 42px; }
+    & :is(.sessions-toolbar, .missions-toolbar) { gap: .65rem; }
+    & :is(.session-editor, .mission-editor) {
+        background: var(--wiki-surface);
+        color: var(--campaign-ink);
+        border-color: var(--campaign-line);
+        & :is(.mission-editor-panel, .session-editor-panel) { background: var(--wiki-card); border-color: var(--wiki-rule); }
+        & :is(input:not([type="checkbox"]), select, textarea) { border-color: var(--campaign-line); color: var(--campaign-ink); background-color: var(--wiki-well); }
+    }
+    @media (max-width: 1150px) {
+        & .missions-filter-group { min-width: 0; flex-wrap: wrap; }
+    }
+    @media (max-width: 650px) {
+        & .mission-card__content { padding: 1rem; }
+        & .mission-card__header { flex-wrap: wrap; gap: .65rem; }
+        & :is(.session-card__header, .session-card__identity, .mission-card__heading) { min-width: 0; }
+        & .mission-objective__row { gap: .55rem; }
+        & :is(.session-card__meta, .mission-card__footer) { flex-wrap: wrap; }
+        & .mission-objectives--nested { margin-inline-start: .55rem; padding-inline-start: .6rem; }
+    }
+}
+
+body.site-layout.calendar-page {
+    --cal-bg: var(--campaign-base);
+    --cal-panel: var(--wiki-surface);
+    --cal-panel-soft: var(--campaign-panel);
+    --cal-line: var(--wiki-rule);
+    --cal-line-strong: var(--campaign-line);
+    --cal-gold: var(--campaign-metal);
+    --cal-gold-soft: var(--campaign-muted);
+    --cal-text: var(--campaign-ink);
+    --cal-muted: var(--campaign-muted);
+    & .calendar-heading {
+        padding: var(--wiki-inset);
+        background: var(--wiki-card);
+        margin: 0;
+        border: 1px solid var(--campaign-line);
+        border-radius: var(--wiki-radius) var(--wiki-radius) 0 0;
+    }
+    & .calendar-heading h1 { font: 600 var(--page-heading-size)/1.06 var(--campaign-display); letter-spacing: -.02em; }
+    & .calendar-heading p { font-size: .92rem; color: var(--campaign-muted); }
+    & .calendar-current {
+        padding: var(--wiki-inset);
+        border-radius: 0 0 var(--wiki-radius) var(--wiki-radius);
+        background: radial-gradient(ellipse at 85% 130%, rgba(var(--campaign-glow-rgb), .22), transparent 64%), var(--wiki-surface);
+        border-color: var(--campaign-line);
+        border-top: 0;
+        margin-bottom: 1rem;
+    }
+    & .calendar-current__date strong { font: var(--wiki-title); color: var(--campaign-ink); }
+    & :is(.calendar-current__date, .calendar-current__time) small, & .calendar-kicker { font: var(--wiki-label); color: var(--campaign-metal); letter-spacing: .09em; }
+    & .calendar-current__date > span { color: var(--campaign-muted); font-size: .9rem; }
+    & .calendar-current__time { background: var(--wiki-well); border-color: var(--wiki-rule); }
+    & .calendar-toolbar { padding: .8rem; gap: .8rem; flex-wrap: wrap; }
+    & .calendar-toolbar button { font-size: .8rem; min-height: 42px; }
+    & .calendar-browse { color: var(--campaign-muted); font-size: .77rem; }
+    & .calendar-browse input { background: var(--wiki-well); min-height: 42px; font-size: .88rem; }
+    & .calendar-filterbar :is(label,span) { font-size: .84rem; color: var(--campaign-muted); }
+    & :is(.calendar-month-panel, .calendar-day-drawer, .calendar-stream, .calendar-modal) { background: var(--wiki-surface); border-color: var(--wiki-rule); border-radius: var(--wiki-radius); }
+    & :is(.calendar-content, .calendar-month-panel, .calendar-day-drawer, .calendar-stream, .calendar-view-tabs, .calendar-toolbar__period) { min-width: 0; }
+    & .calendar-grid-scroll { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-color: var(--campaign-line) var(--wiki-well); }
+    & .calendar-day__top em { max-width: 100%; font-size: .5rem; letter-spacing: 0; }
+    & .calendar-weekdays { color: var(--campaign-muted); }
+    & .calendar-day:not(.is-empty) {
+        border-radius: 6px;
+        background: var(--wiki-well);
+        border-color: var(--wiki-rule);
+        &:is(.is-selected, :hover, :focus-visible) { border-color: var(--campaign-metal); background: var(--campaign-light); }
+        &.is-current { box-shadow: inset 0 0 0 1px var(--campaign-metal); }
+    }
+    & .calendar-day__top b { font-size: .89rem; color: var(--campaign-ink); }
+    & .calendar-day.is-current .calendar-day__top b { color: var(--campaign-base); background: var(--campaign-metal); }
+    & .calendar-event-card__body { min-width: 0; overflow-wrap: anywhere; }
+    @media (max-width: 640px) {
+        & .calendar-heading { gap: .35rem; }
+        & .calendar-current { gap: .7rem; grid-template-columns: minmax(0, 1fr); }
+        & .calendar-current__time { width: 100%; max-width: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .6rem .8rem; }
+        & .calendar-current__date strong { margin-block: .2rem; }
+        & .calendar-toolbar { gap: .65rem; padding: .65rem; }
+        & .calendar-toolbar__period { gap: .4rem; justify-content: space-between; }
+        & .calendar-view-tabs { gap: .18rem; padding: .18rem; }
+        & .calendar-view-tabs button { padding: .4rem; gap: .35rem; font-size: .78rem; flex: 1 1 auto; }
+        & .calendar-browse { flex: 1 1 4rem; min-width: 0; }
+        & .calendar-browse :is(input, select) { width: 100%; min-width: 0; padding-inline: .4rem; }
+        & .calendar-month-panel { padding: .5rem; }
+    }
+    @media (max-width: 400px) {
+        & .calendar-view-tabs button i { display: none; }
+        & .calendar-toolbar__period:has(.calendar-browse) {
+            display: grid;
+            grid-template-columns: 2rem minmax(0, 1fr) minmax(4.4rem, .75fr) 2rem;
+            & button { min-width: 0; width: auto; padding-inline: .35rem; }
+            & .calendar-today { grid-column: 1 / -1; }
+        }
+    }
+}

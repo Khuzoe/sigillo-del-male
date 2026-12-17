@@ -35,8 +35,26 @@ assert.equal(actor.items[0].flags["khuzoe-automations"].npcRules.activities.KhzA
 await sandbox.applyCreate(actor, command); assert.equal(creates, 1, "Foundry deduplicates after queue replay, even after ACK");
 assert.equal(JSON.stringify(actor.system), originalStats);
 modules.get("midi-qol").active = false;
-await assert.rejects(() => sandbox.applyCreate(actor, {...command, target: {transferId: "another"}}), /Midi-QOL/);
+await assert.rejects(() => sandbox.applyCreate(actor, {...command, target: {transferId: "another"}}), /Per il seguito automatico serve un motore compatibile/);
 assert.equal(creates, 1, "missing dependencies fail before creating an incomplete item");
+import {step} from "./fixtures/khuzoe-progression.mjs";
+const {validatePlan,CATALOG}=await import(pathToFileURL(`${root}/modules/khuzoe-automations/scripts/composer/khuzoe-rules.mjs`));
+const integrated=modules.get("khuzoe-automations").api.composition={version:1,native:true,catalog:3,validate:validatePlan};
+const twoStage=compileAbility({...draft,mode:"attack",uses:0,attackClassification:"spell",attackKind:"ranged",range:60,attackBonus:9,
+  save:{enabled:true,ability:"wis",dc:17,onSave:"none"},conditions:[],rounds:0,damage:{formula:"",type:"force"},extraDamage:{formula:"",type:"force"},
+  healing:{source:"damage",fraction:0},automations:[{...step,activity:"extra"}]},"ai-ability-staged","icons/coin.webp");
+const next={target:{transferId:twoStage.transferId},document:twoStage};
+await assert.rejects(()=>sandbox.applyCreate(actor,next),/Aggiorna il catalogo/);
+assert.equal(creates,1);
+integrated.catalog=CATALOG;
+await sandbox.applyCreate(actor,next);
+await sandbox.applyCreate(actor,next);
+assert.equal(creates,2);
+assert.equal(actor.items[1].flags["khuzoe-automations"].followUps.KhzAiPrimary0001,"KhzAiFollowup001");
+assert.equal(actor.items[1].flags["khuzoe-automations"].composition.rules[0].activity,"KhzAiFollowup001");
+assert.equal(actor.items[1].system.activities.KhzAiFollowup001.damage.parts.length,0);
+assert.equal(actor.items[1].effects.length,0);
+assert.equal(JSON.stringify(actor.system),originalStats);
 modules.get("midi-qol").active = true;
 
 const heals = [];

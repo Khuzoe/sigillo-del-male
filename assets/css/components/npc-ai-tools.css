@@ -53,3 +53,35 @@
 @media (prefers-reduced-motion: reduce) {
     .npc-actor-poses [data-stage] img { transition: none; }
 }
+
+.npc-ai-tools [hidden] { display: none !important; }
+.npc-ai-tools__catalog.is-npc { display: block; }
+.npc-ai-tools__catalog.is-npc .npc-ai-tools__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 10px 0 16px; }
+.npc-ai-tools__catalog.is-npc details { border: 0; border-top: 1px solid #dec28a35; padding: 0; margin: 0; background: none; }
+.npc-ai-tools__catalog.is-npc summary { color: #dec28a; cursor: pointer; font-size: 13px; padding: 12px 0; }
+.npc-ai-tools__catalog.is-npc summary:focus-visible { outline: 2px solid #dec28a; }
+.npc-ai-tools__catalog.is-npc section .npc-ai-tools__tool { background: linear-gradient(110deg,#dec28a10,transparent); border: 1px solid #dec28a4d; }
+.npc-ai-tools__catalog.is-npc .npc-ai-tools__tool:is(:focus-visible,:hover):enabled { border-color: #dec28a; background-color: #dec28a12; }
+.npc-avatar-generator .npc-ai-guide { margin: 0 0 12px; font-size: 13px; line-height: 1.55; color: #ded8ce; }
+.npc-avatar-generator .npc-ai-guide strong { color: #edcc91; }
+.npc-avatar-generator .npc-ai-review { display: grid; gap: 7px; margin: 10px 0 12px; min-width: 0; }
+.npc-avatar-generator .npc-ai-review:empty, .npc-avatar-generator [data-unsupported]:empty { display: none; }
+.npc-avatar-generator .npc-ai-review > div, .npc-avatar-generator [data-unsupported]:not(:empty) { padding: 9px 13px; background: #d3b37f0a; border-inline-start: 2px solid #bc9c69; white-space: pre-line; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; color: #d4d0c8; }
+.npc-avatar-generator .npc-ai-review strong { color:#e7ca94; display:block; font-size:12px; font-weight:600; }
+.npc-avatar-generator .npc-ai-review > .is-native { border-color:#81b8a7; background:#66b69a0d; }
+.npc-avatar-generator .npc-ai-review .is-native strong { color:#a0dac8; }
+.npc-avatar-generator [data-unsupported]:not(:empty) { color:#f0c6a9; border-color:#d29570; background:#c474460c; }
+@media (max-width: 660px) {
+    .npc-ai-tools__catalog.is-npc .npc-ai-tools__grid { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+    .npc-ai-tools__catalog.is-npc .npc-ai-tools__tool { padding: 12px; gap: 9px; }
+}
+
+.npc-avatar-generator [data-unsupported]:not(:empty) { margin: 10px 0; }
+.npc-avatar-generator [data-mechanics] + details { margin-bottom: 6px; }
+.npc-avatar-generator [data-estimates] { margin: 10px 0; }
+.npc-ability-generator .npc-ability-icon:has([data-icon][hidden]) { align-self: flex-start; }
+@media (max-width: 660px) {
+    .npc-ability-generator .npc-ability-heading .npc-ability-icon:has([data-icon][hidden]) { order: 2; }
+}
+
+.npc-ai-tools__catalog.is-npc [data-ai-tool="automate"] { grid-column:1 / -1; align-items:center; }

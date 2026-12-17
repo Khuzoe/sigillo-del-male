@@ -1,5 +1,17 @@
 import {NATIVE_ABILITY_FORMAT} from "../../../assets/js/shared/npc-native-ability.mjs";
 
+import {validatePlan,describe} from "../../../assets/js/shared/khuzoe-rules.mjs";
+// The model sees only human-readable mechanics of recognized blocks.
+function knownRules(item,catalog){
+ const plan=item.flags?.["khuzoe-automations"]?.composition;
+ if(![3,4].includes(catalog)||!plan?.rules?.length)return {};
+ const activities=item.system?.activities||{};
+ try{
+  validatePlan(plan,activities,{catalog});
+  return {configuredRules:plan.rules.map(rule=>[activities[rule.activity]?.name,describe(rule)].filter(Boolean).join(" · "))};
+ }catch{return {};}
+}
+
 const pick=(value,keys)=>Object.fromEntries(keys.filter(key=>value?.[key]!==undefined).map(key=>[key,structuredClone(value[key])]));
 const text=value=>String(value||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
 const effect=value=>({...pick(value,["name","disabled","statuses"]),duration:pick(value.duration,["value","units","expiry","seconds","rounds","turns"]),
@@ -29,7 +41,7 @@ export function nativeAbilityContext(record,actor) {
     if(s.uses)delete s.uses.spent;
     if(s.activities)s.activities=Object.fromEntries(Object.entries(s.activities).map(([id,activity])=>{const data=pick(activity,["_id","name","type","activation","range","target","duration","attack","save","damage","healing","uses","consumption","effects"]);if(activity.midiProperties)data.followUp=pick(activity.midiProperties,["triggeredActivityId","triggeredActivityTargets","triggeredActivityConsume"]);return[id,data];}));
     for(const activity of Object.values(s.activities||{}))if(activity.uses)delete activity.uses.spent;
-    return{name:item.name,type:item.type,system:s,description:text(item.system?.description?.value),rules:item.flags?.["khuzoe-automations"]?.npcRules||null,effects:(item.effects||[]).map(effect)};
+    return{name:item.name,type:item.type,system:s,...knownRules(item,snapshot.versions.npcAutomationCatalog),description:text(item.system?.description?.value),rules:item.flags?.["khuzoe-automations"]?.npcRules||null,effects:(item.effects||[]).map(effect)};
    }),effects:(source.effects||[]).map(effect)}};
  const context=safeTree(result);
  if(new TextEncoder().encode(JSON.stringify(context)).length>80000)throw new Error("Scheda nativa troppo estesa per la generazione: nessun dato è stato inviato.");

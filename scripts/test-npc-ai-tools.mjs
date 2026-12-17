@@ -13,7 +13,8 @@ const { toolsFor, abilityChoices } = sandbox.window.CriptaNpcAiTools;
 const actor = { name: 'Custode', actorType: 'npc', actorId: 'npc', worldId: 'world', permissions: { isEditor: true }, media: { avatar: { path: 'media/avatar.webp' } },
     definition: { items: [{ itemId: 'bite', type: 'feat', name: 'Mòrso' }, { itemId: 'shield', type: 'feat', name: 'Scudo arcano' }, { itemId: 'spell', type: 'spell', name: 'Invisibilità' }, { itemId: 'sword', type: 'weapon', name: 'Spada' }, { itemId: 'coin', type: 'loot', name: 'Moneta' }] } };
 const all = (subject = actor, options) => toolsFor(subject, options).flatMap(group => group.tools);
-assert.equal(all().length, 11);
+assert.equal(all().length, 12);
+assert.equal(all().find(tool=>tool.id==='automate').name,'Automatizza scheda');
 assert.ok(all().every(tool => !tool.reason));
 const playerTools = ['avatar', 'token', 'card', 'icons', 'translate-abilities'];
 assert.deepEqual(Array.from(all({ ...actor, actorType: 'character' }), tool => tool.id), playerTools);
@@ -62,6 +63,9 @@ assert.equal(calls.at(-1).kind, 'poses');
 assert.equal(calls.at(-1).options.actor, actor);
 await calls.find(call => call.kind === 'suggestions').options.onDevelop('Una nuova idea');
 assert.equal(calls.at(-1).options.initialDetails, 'Una nuova idea', 'Suggestions retain their transition into ability creation');
+await api.run(root,'automate');
+assert.equal(calls.at(-1).kind,'sheet');
+assert.equal(calls.at(-1).options.initialMode,'automate');
 let before = calls.length;
 api.set(actor, { editing: true, dirty: true });
 await assert.rejects(api.run(root, 'avatar'), /Salva o annulla/);
@@ -87,6 +91,6 @@ assert.match(api.bar({ ...barOptions, actor: player }), /data-managed-ai-tools/)
 for (const action of playerTools) await api.run(root, action);
 assert.deepEqual(calls.slice(before).map(call => call.kind), ['avatar', 'token', 'card', 'icons', 'translations']);
 for (const call of calls.slice(before, before + 2)) assert.equal(call.options.referenceUrl, player.media.avatar.path);
-for (const action of ['poses', 'create-ability', 'edit-ability', 'sheet', 'suggestions', 'drop']) await assert.rejects(api.run(root, action, { id: 'bite' }), /riservato/);
+for (const action of ['poses', 'create-ability', 'edit-ability', 'sheet', 'automate', 'suggestions', 'drop']) await assert.rejects(api.run(root, action, { id: 'bite' }), /riservato/);
 assert.equal(calls.length, before + playerTools.length);
 console.log('AI tools: NPC editor and PC owner catalogs, image references, controller guards and stale actor selection passed. No paid calls.');

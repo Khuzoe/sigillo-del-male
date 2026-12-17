@@ -1,5 +1,6 @@
 import {aiCatalog} from './ai-catalog.js';
 import {readAiSettings, renderConfiguredPrompt, resolveImageQuality} from './ai-settings.js';
+import {validArtDirection, withArtDirection} from './art-direction.js';
 import { avatarReferenceKey, webpSize } from "./avatar-generation.js";
 import { NPC_AVATAR_MAX_BYTES, npcVisualReferenceInput } from "./npc-visual-reference.js";
 import { GENERATION_WAIT_MS } from "./generation-lifecycle.js";
@@ -29,10 +30,10 @@ async function cardAvatarReference(actor, campaignId, bucket) {
 }
 const missingAvatar = "Carica e salva sulla scheda un avatar disponibile sulla wiki, fino a 12 MB.";
 
-export function callActorCard(env, {campaignId, worldId, actorId}, action, id) {
+export function callActorCard(env, {campaignId, worldId, actorId}, action, id, direction) {
   const context = {campaignId, worldId, actorId};
   const stub = env.ACTOR_CARD_GENERATOR.get(env.ACTOR_CARD_GENERATOR.idFromName(JSON.stringify(context)));
-  return stub.fetch(new Request(`https://card.internal/${action}`, {method:"POST", body:JSON.stringify({context,id})}));
+  return stub.fetch(new Request(`https://card.internal/${action}`, {method:"POST", body:JSON.stringify({context,id,direction})}));
 }
 
 export async function handleActorCard(request, route, campaignId, env, services) {
@@ -68,7 +69,8 @@ export async function handleActorCard(request, route, campaignId, env, services)
   if (route.action) return fail("Operazione non supportata.", 405);
   const body = await request.json().catch(() => null);
   if (!uuid.test(body?.requestId || "")) return fail("Identificativo richiesta non valido.", 400);
-  return callActorCard(env, context, "create", body.requestId);
+  if (!validArtDirection(body.direction)) return fail("Prompt della card non valido.", 400);
+  return callActorCard(env, context, "create", body.requestId, body.direction);
 }
 
 // One coordinator per actor. Its alarm can finish the automatic card after the browser closes.
@@ -79,7 +81,7 @@ export class ActorCardGeneration {
     this.storage = state.storage;
   }
   async fetch(request) {
-    const {context, id} = await request.json(), action = new URL(request.url).pathname.slice(1);
+    const {context, id, direction} = await request.json(), action = new URL(request.url).pathname.slice(1);
     if (action === "queue-confirm" || action === "confirm") return this.confirm(id, action === "queue-confirm");
     return this.state.blockConcurrencyWhile(async () => {
       const job = await this.storage.get("latest");
@@ -123,7 +125,7 @@ export class ActorCardGeneration {
         });
         return reply({job:publicJob(job)});
       }
-      const next = {id, context, name:actor.name, baseline:fingerprint(actor.media?.card), ...reference, automatic, status:"pending"};
+      const next = {id, context, direction, name:actor.name, baseline:fingerprint(actor.media?.card), ...reference, automatic, status:"pending"};
       await this.storage.transaction(async tx => {
         await tx.put("latest", next);
         await tx.put("request:" + id, next.id);
@@ -221,7 +223,7 @@ export class ActorCardGeneration {
           method:"POST", headers:{Authorization:`Bearer ${this.env.OPENAI_API_KEY}`, "Content-Type":"application/json"},
           signal:AbortSignal.timeout(12 * 60 * 1000),
           body:JSON.stringify({model:config.model, quality:resolveImageQuality(config), size:`${CARD_WIDTH}x${CARD_HEIGHT}`, n:1, output_format:"webp",
-            images:[{image_url:avatar.image_url}], prompt:cardPrompt(job.name, config)})
+            images:[{image_url:avatar.image_url}], prompt:withArtDirection(cardPrompt(job.name, config),job.direction)})
         });
         if (!response.ok) throw new Error(`Il servizio immagini ha rifiutato la richiesta (HTTP ${response.status}).`);
         const encoded = (await response.json()).data?.[0]?.b64_json;

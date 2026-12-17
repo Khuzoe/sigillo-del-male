@@ -1,4 +1,5 @@
 import {readAiSettings, renderConfiguredPrompt, resolveImageQuality} from './ai-settings.js';
+import {validArtDirection, withArtDirection} from './art-direction.js';
 import { avatarReferenceKey, webpSize } from "./avatar-generation.js";
 import { normalizeCampaignItemsForSiteSave } from "./campaign-items.js";
 import { campaignItemsD1Enabled, campaignItemsWritesPaused, managedActorD1Enabled } from "./managed-actor-store.js";
@@ -14,6 +15,7 @@ const expose = job => job ? {
   id: job.id,
   items: job.items.map(({ id, name, description, status, error, confirmation }) => ({ id, name, description, status, error, confirmation })),
 } : null;
+
 
 export async function handleDropGeneration(request, route, campaignId, env, services) {
   const user = await services.requireUser(request);
@@ -68,7 +70,8 @@ export async function handleDropGeneration(request, route, campaignId, env, serv
   const referenceKey = avatarReferenceKey(actor.media?.avatar?.path, campaignId);
   const reference = referenceKey && await env.MEDIA_BUCKET.head(referenceKey);
   if (!reference || reference.size > MAX_IMAGE_BYTES) return fail("Carica e salva prima un avatar di riferimento sulla wiki (massimo 12 MB).");
-  return call("create", { names, requestId: body.requestId, referenceKey, actorName: actor.name || "NPC" });
+  if (!validArtDirection(body.direction)) return fail("Prompt del bottino non valido.");
+  return call("create", { names, direction:body.direction, requestId: body.requestId, referenceKey, actorName: actor.name || "NPC" });
 }
 
 export class DropGenerationStore {
@@ -107,7 +110,7 @@ export class DropGenerationStore {
       const previous = latest && await storage.get(`job:${latest}`);
       if (previous?.items.some(item => item.status === "publishing")) return fail("Completa prima la conferma in sospeso.", 409);
       const next = {
-        id, scope, context: input.context, referenceKey: input.referenceKey, actorName: input.actorName,
+        id, scope, context: input.context, referenceKey: input.referenceKey, actorName: input.actorName, direction:input.direction,
         items: input.names.map((name, index) => ({ id: `ai-drop-${id}-${index + 1}`, name, status: "pending" })),
       };
       await storage.transaction(async tx => {
@@ -256,7 +259,7 @@ export class DropGenerationStore {
       method: "POST", headers, signal: AbortSignal.timeout(12 * 60_000),
       body: JSON.stringify({
         model:config.model, images: [{ image_url: referenceUrl }], n: 1, size: "1024x1024", quality: resolveImageQuality(config), output_format: "webp",
-        prompt: renderConfiguredPrompt(config, {data: JSON.stringify({npc:job.actorName, item:item.name, description:item.description})}),
+        prompt: withArtDirection(renderConfiguredPrompt(config, {data: JSON.stringify({npc:job.actorName, item:item.name, description:item.description})}), job.direction),
       }),
     });
     if (!response.ok) throw new Error("Image request failed");

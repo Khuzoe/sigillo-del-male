@@ -16,14 +16,18 @@ class Storage{
 const campaign="cripta-di-sangue",world="world",id=nativeAbilityActor._id.toLowerCase(),secret="native-ai-local-test";
 const actorKey=`campaign:${campaign}:managed-actor:${world}:${id}`,snapshotKey=`campaign:${campaign}:managed-actor-native-snapshot:${world}:${id}`;
 const actor={campaignId:campaign,worldId:world,actorId:id,foundryActorId:nativeAbilityActor._id,name:nativeAbilityActor.name,actorType:"npc",revision:5,visibility:{state:"dm"},prototypeToken:{actorLink:true},definition:{editor:{generatedAbilities:1},attributes:{hp:{value:20,max:90,temp:0}},items:[]},runtime:{hp:{value:20,max:90}}};
+const withBlocks=process.argv.includes('--blocks');
 const record={campaignId:campaign,worldId:world,actorId:id,snapshot:{actor:structuredClone(nativeAbilityActor),versions:{...structuredClone(nativeAbilityVersions),nativeAbilityEdit:1,npcRulesHealingTypes:1}},receivedAt:"now"};
+if(withBlocks)record.snapshot.versions.npcAutomationCatalog=4;
 record.snapshot.actor.items=[structuredClone(editAbilityItem)];
 const kv=new Map([[actorKey,"ORIGINAL KV ACTOR"],[`campaign:${campaign}:managed-actor-profile:${world}:${id}`,"ORIGINAL KV DOSSIER"],[`campaign:mago-folle:managed-actor:${world}:${id}`,JSON.stringify({...actor,campaignId:"mago-folle"})],["unrelated-key","ORIGINAL OTHER DATA"]]);
 const beforeKV=structuredClone([...kv]),writes=[],objects=new Map(),storage=new Storage();
 const runtime=new Miniflare({modules:true,script:"export default {fetch(){return new Response('local test')}}",compatibilityDate:"2026-05-15",d1Databases:["POLL_DB"]});
+const planKey='flags.khuzoe-automations.composition';
 const originalFetch=globalThis.fetch;let requests=[];
 const rule={version:1,activities:{[attackId]:{healing:1,healingTypes:["necrotic"],conditions:[],rounds:0,expiry:"turnEnd"}}};
 const proposal={changes:[{path:"flags.khuzoe-automations.npcRules",op:"set",valueJson:JSON.stringify(rule)}],summary:"Cura dai soli danni necrotici",balance:"Danni e attacco invariati",assumptions:[],unsupported:[],iconPrompt:"Fauci necrotiche"};
+if(withBlocks)Object.assign(proposal,{impacts:[],blocks:{mode:"append",rules:[{...{"activity":"","event":"hit","when":"always","compare":"","target":"target","action":"condition","kind":"poisoned","amount":"","cap":0,"rounds":1,"once":false,"ask":false},activity:attackId}]}});
 try{
  const db=await runtime.getD1Database("POLL_DB");
  const schema=await readFile(new URL('../workers/main-worker/migrations/0004_managed_actors.sql',import.meta.url),'utf8');await db.batch(schema.replace(/^\s*--.*$/gm,'').split(';').filter(s=>s.trim()).map(s=>db.prepare(s)));
@@ -62,11 +66,18 @@ try{
  const live=structuredClone(record);live.snapshot.actor.items[0].system.uses.spent=2;await seed(snapshotKey,live);
  const confirmed=await call(`/${jobId}/confirm`,{draft});eq(confirmed.status,200,JSON.stringify(confirmed.body));eq(confirmed.body.command.kind,"item.update");eq(confirmed.body.command.nativeEditorVersion,1);eq(confirmed.body.command.target,{type:"Item",id:itemId});
  const command=JSON.parse((await db.prepare('SELECT payload FROM managed_actor_commands').first()).payload);eq(command.target.id,itemId);ok(command.patches.some(p=>p.path==="flags.khuzoe-automations.npcRules"));ok(!command.patches.some(p=>p.path.includes('spent')||p.path.includes('damage')||p.path.includes('attack.bonus')),"Confirmation contains only the intended changes");ok(command.patches.find(p=>p.path==='system.description.value').value.includes('gestito manualmente dal GM'));eq((await call()).body.job.draft.unsupported,draft.unsupported,'Individual ability editing also accepts manual rules without removing the note');
+ if(withBlocks){
+   eq(command.nativePermissions.npcCatalog,4);
+   eq(command.patches.find(p=>p.path===planKey).value.rules[0].activity,attackId);
+   ok(sent.text.format.schema.properties.blocks);ok(sent.text.format.schema.properties.impacts);
+   ok(sent.instructions.includes("blocks.rules"));
+ }
  const again=await call(`/${jobId}/confirm`,{draft});eq(again.body.command.id,confirmed.body.command.id);eq((await db.prepare('SELECT count(*) AS n FROM managed_actor_commands').first()).n,1,"Confirmation retries cannot duplicate an update");
  eq((await call("",{requestId:crypto.randomUUID(),details:"Un’altra modifica prima della sincronizzazione",withIcon:false})).status,409,"A queued update blocks a new paid edit before reservation");eq(requests.length,1);
  eq([...kv],beforeKV,"All original KV bytes are preserved");eq(writes,[],"No writes or deletions reach KV");eq(JSON.parse((await db.prepare('SELECT payload FROM managed_actor_documents WHERE document_key=?').bind(snapshotKey).first()).payload),live,"AI never rewrites its archived source");
  // Recovery after queue insertion, before accepted is persisted, is idempotent.
  const prepared=await storage.get(`job:${jobId}`);prepared.status="confirming";delete prepared.command;await storage.put(`job:${jobId}`,prepared);const recovered=await call(`/${jobId}/confirm`,{draft});eq(recovered.body.command.id,confirmed.body.command.id);eq((await db.prepare('SELECT count(*) AS n FROM managed_actor_commands').first()).n,1);
+ if(withBlocks)proposal.blocks={mode:"keep",rules:[]};
  // An unrelated private configuration inside another effect is retained in D1
  // but redacted from the acknowledgement; it must not hide the whole command.
  await db.prepare("UPDATE managed_actor_commands SET status='applied',payload=json_set(payload,'$.status','applied')").run();

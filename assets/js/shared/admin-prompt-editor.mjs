@@ -1,6 +1,7 @@
 import {parsePrompt, renderConfiguredPrompt} from './ai-prompt-template.mjs?v=20261201-istruzioni';
 
 const labels = {
+    purpose:'Tipo di immagine e composizione', limit:'Caratteri disponibili nel campo',
     name:'Nome del personaggio', description:'Descrizione del personaggio', direction:'Indicazioni del DM',
     references:'Riferimenti visivi', target:'Rettangolo da modificare', width:'Larghezza in pixel',
     height:'Altezza in pixel', count:'Numero totale di immagini', data:'Dati della capacità',
@@ -30,6 +31,7 @@ function conditionLabel(id, name, op) {
 }
 
 const guides = {
+    'image-prompt':['Migliora le indicazioni visive prima di generare un’immagine. Il risultato è una bozza modificabile.', 'Privilegia un gesto riconoscibile e una luce naturale.'],
     'npc-avatar': ['Crea il primo ritratto di un NPC a partire dalla sua descrizione.', 'Illumina il volto di lato e scegli uno sfondo dai colori tenui.'],
     'npc-token': ['Trasforma il ritratto del nuovo NPC in una pedina per la mappa.', 'Lascia un po’ di spazio tra le corna e il bordo della pedina.'],
     'actor-avatar': ['Usa il ritratto esistente per creare una nuova immagine dello stesso personaggio.', 'Conserva i colori del costume e cambia leggermente la posa.'],
@@ -60,6 +62,9 @@ const guides = {
 };
 
 export function exampleValues(id, full) {
+    if (id === 'image-prompt') return full
+        ? {purpose:'Posa a riposo del soggetto isolato. Gesto naturale e silhouette chiara.',limit:500}
+        : {purpose:'Ritratto fantasy a figura intera. Delinea fisicità, abiti, gesto, materiali e luce.',limit:1500};
     const name = 'Livia', description = 'Custode del faro, con un mantello blu.';
     const direction = id === 'tile' ? 'Aggiungi una scala di pietra.' : full ? 'Solleva la lanterna.' : 'None.';
     const item = {item:'Lanterna del faro', description:'Ottone e vetro azzurro.'};
@@ -85,6 +90,7 @@ export function exampleValues(id, full) {
 }
 
 const scenarios = {
+    'image-prompt':['Avatar di un NPC', 'Posa a riposo'],
     'npc-hover':['Solo posa a riposo', 'Posa a riposo, avatar e richiesta di sollevare la lanterna'],
     'npc-idle':['Solo ritratto', 'Ritratto, token e richiesta di sollevare la lanterna'],
     'npc-avatar':['Ritratto verticale dalla descrizione', 'Ritratto orizzontale con concept'],

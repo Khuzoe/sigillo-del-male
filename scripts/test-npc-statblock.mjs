@@ -118,3 +118,84 @@ test('a link to a legendary activity can be redirected to the ordinary attack of
  const kept=review((_,issue)=>issue.choices.findIndex(choice=>choice.value?.cost===1)).items[0].data;
  assert.deepEqual(nativeGet(kept,LEGENDARY_USE_PATH),{activityId:attackId,cost:1});
 });
+
+import {selectNpcAutomations,npcSheetDraftChanges,NPC_SHEET_AUTOMATION_SCHEMA} from '../assets/js/shared/npc-sheet-ai-model.mjs';
+import {normalizeRule,PATH} from '../assets/js/shared/khuzoe-rules.mjs';
+
+const auditOptions={mode:'automate',sharedRuntime:true,capabilities:{npcCatalog:4,legendaryUse:1,healingTypes:1}};
+const head={...proposal(),operations:[]};
+const goldRule=normalizeRule({activity:'abbaglio',event:'failedSave',action:'progressCurse',kind:'restrained',amount:'petrified'});
+const extra=normalizeRule({activity:attackId,event:'hit',action:'condition',kind:'poisoned',rounds:1});
+const automate=(id,rule,changes=[])=>({...update(id,changes),blocks:{mode:'append',rules:[rule]}});
+const addSave=()=>automate(passiveId,goldRule,[{activityType:{activity:'abbaglio',type:'save'}},{activitySave:{activity:'abbaglio',ability:'wis',dc:17}}]);
+const audit=(ops,source=sheet,coverage=head.coverage)=>compileNpcSheetProposal({...head,operations:ops,coverage},source,auditOptions);
+test('whole-sheet pass adds missing blocks, links new rolls and submits only the selected original Items',()=>{
+ const contract=NPC_SHEET_AUTOMATION_SCHEMA.properties.operations.items.properties;
+ assert.deepEqual(contract.operation.enum,['update']);assert.deepEqual(contract.targetType.enum,['Item']);
+ const draft=audit([automate(itemId,extra),addSave()]);
+ assert.equal(draft.createdItems.length,0);
+ assert.equal(npcSheetDraftChanges(draft).length,2,JSON.stringify(draft.unsupported));
+ assert.equal(draft.items[1].data.system.description.value,raw.items[1].system.description.value);
+ const id=Object.keys(draft.items[1].data.system.activities)[0];
+ assert.equal(id.length,16);assert.equal(nativeGet(draft.items[1].data,PATH).rules[0].activity,id);
+ const selected=selectNpcAutomations(draft,new Set([itemId]));
+ assert.deepEqual(npcSheetCommandPlan(selected,sheet,raw,auditOptions).map(op=>op.target.id),[passiveId]);
+ assert.equal(npcSheetDraftChanges(draft).length,2);
+ const revised=structuredClone(raw);revised.items[0].system.uses.spent=2;
+ const plan=npcSheetCommandPlan(draft,sheet,revised,auditOptions);
+ assert.deepEqual(plan[0].patches.map(p=>p.path),[PATH]);
+ const applied=nativeApply(revised.items[0],plan[0].patches);
+ assert.equal(applied.system.uses.spent,2);
+ assert.deepEqual(applied.flags['khuzoe-automations'].midiRollConfig,editAbilityItem.flags['khuzoe-automations'].midiRollConfig);
+ revised.items[0]=applied;
+ const source=npcSheetAiSource(revised,auditOptions);
+ assert.equal(npcSheetDraftChanges(audit([automate(itemId,extra)],source)).length,0);
+ assert.throws(()=>npcSheetCommandPlan(selectNpcAutomations(draft,new Set([itemId,passiveId])),sheet,raw,auditOptions),/non contiene/);
+});
+test('existing character data, costs, text and attacks are protected at generation and at confirmation',()=>{
+ for(const bad of [{...update(itemId,[]),operation:'create'},{...update(itemId,[]),operation:'delete'},
+  {...update(raw._id,[]),targetType:'Actor'},update('Nonexistent00001',[]),{...update(itemId,[]),blocks:{mode:'remove',rules:[]}}]){
+  assert.throws(()=>audit([bad]));
+ }
+ const original=audit([automate(itemId,extra)]);
+ for(const mutate of [d=>d.actor.name='Re',d=>d.items.pop(),d=>d.items[0].data.system.uses.spent=0,d=>d.items[0].data.name='Altro',d=>d.items[0].data.effects=[],
+   d=>d.items[0].data.system.activities[attackId].attack.bonus='12',d=>d.items[1].data.system.description.value='Riscritta',d=>d.items[0].data.system.quantity=9]){
+  const edited=structuredClone(original);mutate(edited);
+  assert.throws(()=>npcSheetCommandPlan(edited,sheet,raw,auditOptions));
+ }
+ const partial=audit([update(itemId,[patch('system.uses.spent',0)]),addSave()]);
+ assert.deepEqual(npcSheetDraftChanges(partial).map(c=>c.target.id),[passiveId]);
+ assert.ok(partial.unsupported.some(note=>note.includes('esclusa')));
+ const none=audit([]);
+ assert.deepEqual(npcSheetCommandPlan(none,sheet,raw,auditOptions,{forDelivery:false}),[]);
+ assert.throws(()=>npcSheetCommandPlan(none,sheet,raw,auditOptions));
+});
+test('an incomplete attack can gain missing damage without touching a configured roll or duplicating a complete attack',()=>{
+ const incomplete=structuredClone(raw);
+ const attack=incomplete.items[0].system.activities[attackId];
+ attack.damage.parts=[];
+ const src=npcSheetAiSource(incomplete,auditOptions);
+ const [roll,damage]=proposal().operations[0].changes;
+ const draft=audit([update(itemId,[damage])],src);
+ const [change]=npcSheetCommandPlan(draft,src,incomplete,auditOptions);
+ const result=nativeApply(incomplete.items[0],change.patches).system.activities[attackId];
+ assert.equal(result.damage.parts.length,2);
+ assert.deepEqual(result.damage.parts.map(p=>p.types[0]),['piercing','necrotic']);
+ assert.deepEqual(result.attack,attack.attack);
+ assert.equal(result.damage.critical.bonus,'1d6');
+ for(const bad of [damage,roll]){
+  const other=audit([update(itemId,[bad])]);
+  assert.equal(npcSheetDraftChanges(other).length,0);
+  assert.ok(other.unsupported.some(note=>note.includes('esclusa')));
+ }
+});
+test('audit covers equipment without previous activities and keeps multiattack a manual decision',()=>{
+ const monster=structuredClone(raw);
+ monster.items[1].type='equipment';monster.items[1].name='Anello';
+ monster.items.push({...structuredClone(monster.items[1]),_id:'MultiAttack00001',type:'feat',name:'Multiattacco'});
+ const source=npcSheetAiSource(monster,auditOptions);
+ const draft=audit([addSave(),{...addSave(),targetId:'MultiAttack00001'}],source,head.coverage);
+ assert.deepEqual(npcSheetDraftChanges(draft).map(c=>c.target.id),[passiveId]);
+ assert.ok(draft.unsupported.some(n=>n.includes('a scelta del DM')));
+ assert.equal(draft.items[2].data.name,'Multiattacco');
+});

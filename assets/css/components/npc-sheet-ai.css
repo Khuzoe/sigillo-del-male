@@ -15,3 +15,25 @@
 .npc-sheet-ai .npc-sheet-field-choice input { flex: 0 0 auto; width: auto; margin: .2rem 0 0; }
 .npc-sheet-ai .npc-sheet-field-choice span { overflow-wrap: anywhere; white-space: pre-wrap; max-height: 12rem; overflow: auto; }
 .npc-sheet-ai [data-json-fields] code { overflow-wrap: anywhere; }
+
+.npc-sheet-ai .npc-ai-audit-hint { display:grid; gap:5px; font-size:13px; line-height:1.55; color:#d5d0ca; padding:12px 15px; border-inline-start:2px solid #c5a06b; background:#ccad7710; }
+.npc-sheet-ai .npc-ai-audit-hint strong { color:#e7c68c; font-size:14px; }
+.npc-sheet-ai .npc-ai-audit-hint small { color:#c0bebf; font-size:12px; }
+.npc-sheet-ai .npc-ai-audit-controls { display:flex; justify-content:space-between; align-items:center; gap:12px; color:#dfc795; margin:15px 0 8px; font-size:12px; }
+.npc-sheet-ai .npc-ai-audit-controls label { display:flex; align-items:center; gap:10px; cursor:pointer; padding:5px 12px; font-size:13px; }
+.npc-sheet-ai .npc-ai-audit-item { display:grid; gap:12px; grid-template-columns:18px minmax(0,1fr); align-items:start; border-radius:9px; border:1px solid #383640; padding:0 12px; background:#131419; }
+.npc-sheet-ai .npc-ai-audit-item:has(> input[hidden]) { grid-template-columns:minmax(0,1fr); }
+.npc-sheet-ai .npc-ai-audit-item:has(input:checked) { border-color:#84b1a052; }
+.npc-sheet-ai .npc-ai-audit-item input,.npc-sheet-ai [data-audit-all] { width:17px; height:17px; margin:0; accent-color:#e4c283; cursor:pointer; }
+.npc-sheet-ai .npc-ai-audit-item input { margin-top:14px; }
+.npc-sheet-ai .npc-ai-audit-item details { min-width:0; padding:0; border:0; margin:0; }
+.npc-sheet-ai .npc-ai-audit-item summary { display:flex; align-items:center; min-height:44px; gap:10px; flex-wrap:wrap; cursor:pointer; padding:8px 0; color:#e6e3df; font-size:13px; overflow-wrap:anywhere; }
+.npc-sheet-ai .npc-ai-audit-item summary span { color:#a0d4c7; margin-left:auto; font-size:12px; }
+.npc-sheet-ai .npc-ai-audit-item summary::after { content:'▸'; color:#ddbd85; }
+.npc-sheet-ai .npc-ai-audit-item details[open] summary::after { transform:rotate(90deg); }
+.npc-sheet-ai [data-unchanged] { margin: 8px 0; color:#c4c0bf; font-size:12px; overflow-wrap:anywhere; }
+@media(max-width:600px){
+ .npc-sheet-ai .npc-ai-audit-item summary { display:grid; grid-template-columns:minmax(0,1fr) 12px; gap:3px; }
+ .npc-sheet-ai .npc-ai-audit-item summary span { grid-row:2; margin-left:0; }
+ .npc-sheet-ai .npc-ai-audit-item summary::after { grid-area:1/2/3/3; }
+}

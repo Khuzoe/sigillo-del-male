@@ -190,82 +190,145 @@ window.CriptaApp.onPageReady("index", () => {
         if (element) element.textContent = String(Number.isFinite(Number(value)) ? Number(value) : 0);
     }
 
+    // Keep callbacks bound to this view, even when changing campaigns during loading.
+    const cover = document.querySelector('.archive-hero--home');
+    if (!cover) return;
+    const campaignId = getCurrentCampaignId();
+    const isCurrent = () => cover.isConnected && campaignId === getCurrentCampaignId();
+    document.querySelector('.home-hero__quote').hidden = campaignId !== 'cripta-di-sangue';
+    window.CriptaApp.campaigns.ready().then(campaign => {
+        if (isCurrent() && campaign?.name) cover.querySelector('h1').textContent = campaign.name;
+    });
+
+    // Read the same journal as Sessioni. Never bootstrap or edit it from the dashboard.
+    window.CriptaSessions.load().then(journal => {
+        if (!isCurrent()) return;
+        const published = journal.sessions.filter(s => s.status === 'published')
+            .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
+        updateHeroMetric('home-session-count', published.length);
+        setupLatestSession(published[0], document.getElementById('latest-events-section'));
+    }).catch(() => {
+        if (isCurrent()) document.getElementById('latest-events-section').hidden = true;
+    });
+
     Promise.all([
-        fetchJson(window.CriptaApp?.urls?.data?.('sessions.json') || 'assets/data/sessions.json', 'Errore caricamento sessions.json').catch((error) => {
-            if (!/HTTP 404/i.test(String(error?.message || error))) {
-                console.warn('Archivio sessioni non disponibile per questa campagna:', error);
-            }
-            return { sessions: [] };
-        }),
         fetchJson(window.CriptaApp?.urls?.data?.('players.json') || 'assets/data/players.json', 'Errore caricamento players.json').catch((error) => {
             console.info('Player non disponibili per questa campagna:', error);
             return [];
         }),
-        window.CriptaNextSession?.loadConfig
-            ? window.CriptaNextSession.loadConfig({ fallbackPath: window.CriptaApp?.urls?.data?.('next-session.json') || 'assets/data/next-session.json' })
-            : fetchJson(window.CriptaApp?.urls?.data?.('next-session.json') || 'assets/data/next-session.json', 'Errore caricamento next-session.json'),
         loadManagedPlayerIndex()
-    ])
-        .then(([sessionsData, playersData, nextSessionConfig, managedDirectory]) => {
-            const sessionContainer = document.getElementById('next-session-container');
-            window.CriptaNextSession?.render(nextSessionConfig, sessionContainer);
+    ]).then(([playersData, managedDirectory]) => {
+        if (!isCurrent()) return;
+        setupHomePlayers(playersData, managedDirectory.actors);
+        setupRecentNpcs(managedDirectory);
+    });
 
-            updateHomeCampaignLabel(nextSessionConfig);
-            const sessions = Array.isArray(sessionsData?.sessions) ? sessionsData.sessions : [];
-            updateHeroMetric('home-session-count', sessions.length);
-            const lastSession = sessions[sessions.length - 1];
-            const latestEventsContainer = document.getElementById('latest-events-section');
-            setupLatestSession(lastSession, latestEventsContainer);
-
-            setupHomePlayers(playersData, managedDirectory.actors);
-            setupRecentNpcs(managedDirectory);
-        })
-        .catch(error => {
-            console.error("Errore nel caricamento delle sessioni:", error);
-            const sessionContainer = document.getElementById('next-session-container');
-            sessionContainer.innerHTML = `<p style="color:red; text-align:center;">Impossibile caricare i dati della prossima sessione.</p>`;
-        });
+    const sessionContainer = document.getElementById('next-session-container');
+    window.CriptaNextSession.loadConfig({ fallbackPath: window.CriptaApp.urls.data('next-session.json') })
+        .then(config => isCurrent() && window.CriptaNextSession.render(config, sessionContainer))
+        .catch(() => { sessionContainer.textContent = 'Prossima sessione non disponibile.'; });
 
     function setupLatestSession(session, container) {
         if (!container) return;
-        const sessionCard = container.querySelector('.session-card');
-        if (session && sessionCard) {
-            const summaryElement = document.createElement('div');
-            summaryElement.innerHTML = String(session.summary || '').replace(/<\/(p|li|div|h[1-6])>/gi, '$& ');
-            let summaryText = summaryElement.textContent || summaryElement.innerText || "";
-            summaryText = summaryText.replace(/\s+/g, ' ').trim();
+        container.hidden = !session;
+        if (session) {
+            let summaryText = (session.teaser || session.events.find(event => event.visibility !== 'dm')?.text || session.title)
+                .replace(/\s+/g, ' ').trim();
             if (summaryText.length > 250) {
                 summaryText = summaryText.substring(0, 250) + '...';
             }
 
-            sessionCard.innerHTML = `
-            <div class="session-header">
-                <h3 class="session-title text-gold-gradient">Sessione ${session.id}</h3>
-                <span class="session-date">${session.date.split(' - ')[0]}</span>
+            const number = `Sessione ${session.number}`;
+            const title = session.title?.trim() || number;
+            container.innerHTML = `
+            <div class="cover-chapter">
+                <span>${title === number ? 'Ultima sessione' : escapeHtml(number)}</span>
+                <span>${escapeHtml(window.CriptaSessions.dateLabel(session.date, session.dateLabel))}</span>
             </div>
-            <div class="session-body">
-                <p>${summaryText}</p>
-            </div>
-            <a href="pages/sessioni.html#session-${session.id}" class="read-more">Leggi il riassunto completo &rarr;</a>
-        `;
-        }
-        if (!session && sessionCard) {
-            sessionCard.innerHTML = `
-            <div class="session-header">
-                <h3 class="session-title text-gold-gradient">Nessuna sessione registrata</h3>
-            </div>
-            <div class="session-body">
-                <p>Questa campagna non ha ancora riassunti pubblicati.</p>
-            </div>
+            <h2 id="home-events-title">${escapeHtml(title)}</h2>
+            ${summaryText && summaryText !== title ? `<p>${escapeHtml(summaryText)}</p>` : ''}
+            <a href="${escapeHtml(buildSiteUrl('pages/sessioni.html#session-' + session.number))}" class="read-more">Leggi il riassunto completo <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
         `;
         }
     }
 
-    function updateHomeCampaignLabel(config) {
-        const campaignName = String(config?.campaignName || '').trim();
-        if (!campaignName) return;
-        const title = document.querySelector('.dashboard-header h1');
-        if (title) title.textContent = campaignName;
+    function setupCover(players, managedPlayers) {
+        const party = cover.querySelector('.home-hero__party');
+        const art = cover.querySelector('.home-hero__art');
+        const signature = cover.querySelector('.home-hero__signature');
+        let selected;
+        function select(player, button) {
+            if (selected === button) return;
+            selected?.setAttribute('aria-pressed', 'false');
+            selected = button;
+            button.setAttribute('aria-pressed', 'true');
+            signature.textContent = player.name;
+            signature.href = window.CriptaApp.urls.player(player, managedPlayers);
+            signature.hidden = false;
+            const full = resolveImageUrl(player._managedActor?.media?.avatar?.path || player.images?.portrait, '');
+            const thumbnail = button.querySelector('img');
+            const show = (image, token) => {
+                if (selected !== button || !isCurrent()) return;
+                image.classList.toggle('is-token', token);
+                image.classList.toggle('is-tall', image.naturalHeight > image.naturalWidth * 1.65);
+                // The soft backdrop fills wide covers without magnifying a portrait past the face.
+                if (token) {
+                    art.replaceChildren(image);
+                } else {
+                    const backdrop = image.cloneNode(false);
+                    backdrop.className = 'home-hero__backdrop';
+                    art.replaceChildren(backdrop, image);
+                }
+                cover.classList.add('has-portrait');
+            };
+            // Use the already requested thumbnail until the full illustration is ready.
+            let portraitReady = false;
+            const preview = () => {
+                if (portraitReady || selected !== button || !isCurrent()) return;
+                if (thumbnail?.naturalWidth && thumbnail.getAttribute('src') !== 'assets/img/logo.webp') {
+                    show(thumbnail.cloneNode(false), true);
+                } else {
+                    art.replaceChildren();
+                    cover.classList.remove('has-portrait');
+                }
+            };
+            if (!thumbnail || thumbnail.naturalWidth) preview();
+            else {
+                thumbnail.addEventListener('load', preview, { once: true });
+                art.replaceChildren();
+                cover.classList.remove('has-portrait');
+            }
+            if (!full) return;
+            const image = new Image();
+            image.alt = '';
+            image.decoding = 'async';
+            image.fetchPriority = 'high';
+            image.onload = () => {
+                portraitReady = true;
+                show(image, image.naturalHeight === image.naturalWidth || image.naturalWidth < 400);
+            };
+            image.src = full;
+        }
+        players.forEach(player => {
+            const candidates = getPlayerImageCandidates(player);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.title = player.name;
+            button.setAttribute('aria-label', player.name);
+            button.setAttribute('aria-pressed', 'false');
+            const thumb = new Image();
+            thumb.alt = '';
+            thumb.onerror = () => {
+                if (candidates.length) thumb.src = candidates.shift();
+                else thumb.replaceWith(player.name.slice(0, 1));
+            };
+            thumb.src = candidates.shift();
+            button.append(thumb);
+            button.addEventListener('click', () => select(player, button));
+            party.append(button);
+        });
+        party.hidden = players.length < 2;
+        if (players.length) select(players[0], party.firstElementChild);
     }
 
     async function setupRecentNpcs(directory) {
@@ -276,6 +339,7 @@ window.CriptaApp.onPageReady("index", () => {
 
         try {
             const data = await fetchJson(window.CriptaApp?.urls?.data?.('home-recent-npcs.json') || 'assets/data/home-recent-npcs.json', 'Lista NPC recenti non trovata');
+            if (!isCurrent()) return;
             const archivedIds = new Set(directory.archivedLegacyCharacterIds);
             const managedIds = new Set(directory.managedLegacyCharacterIds || []);
             const visible = new Map(directory.actors.filter(actor => actor.profile?.legacyCharacterId)
@@ -349,8 +413,9 @@ window.CriptaApp.onPageReady("index", () => {
         const items = activePlayers.slice(0, 4);
 
         updateHeroMetric('home-player-count', activePlayers.length);
+        setupCover(activePlayers, managedPlayers);
         if (items.length === 0) {
-            container.innerHTML = '';
+            container.closest('.home-protagonists-panel').hidden = true;
             return;
         }
 

@@ -113,6 +113,14 @@ export function openDossierWriter({profile, pendingImages, pendingDecoration, ha
         const id = target.value === illustrateChapter ? artChapter.value : target.value;
         return profile.blocks.find(block => block.id === id);
     }
+    const decorationPrompt = window.CriptaImagePrompt?.attach(el('[data-notes]'), {
+        actor:profile, token, campaign, title:() => decorationActions.get(target.value)?.subject,
+        kind:() => decorationActions.get(target.value)?.slot,
+        useAvatar:() => hasAvatar && decorationActions.get(target.value)?.slot === 'engraving',
+        context:() => profile.blocks.filter(block => !block.hidden && block.type !== 'secret_dossier'
+            && (block.visibility?.state ?? block.visibility ?? 'public') === 'public')
+            .flatMap(block => [block.title,block.text?.slice(0,320)])
+    });
     const noteDrafts = new Map();
     let noteKey;
     function configure(resetAudience = true) {
@@ -122,6 +130,7 @@ export function openDossierWriter({profile, pendingImages, pendingDecoration, ha
         const revising = target.value === reviseDossier;
         const illustrating = target.value === illustrateChapter;
         const decoration = decorationActions.get(target.value);
+        if (decorationPrompt) decorationPrompt.hidden = !decoration;
         artChapter.closest('label').hidden = !illustrating;
         el('#dossier-writer-title').textContent = decoration ? target.selectedOptions[0].textContent : illustrating ? 'Illustra un capitolo' : 'Da appunti a dossier';
         audience.closest('label').hidden = organizing || revising || illustrating || Boolean(decoration);
@@ -265,6 +274,10 @@ export function openDossierWriter({profile, pendingImages, pendingDecoration, ha
         const get = selector => settings.querySelector(selector);
         const directions = get('[data-direction]'), ref = get('[data-reference]'), picture = get('[data-picture]');
         directions.value = direction;
+        window.CriptaImagePrompt?.attach(directions, {actor:profile, token, campaign,
+            title:title || 'Illustrazione del capitolo', kind:'dossier-art',
+            useAvatar:() => hasAvatar && get('[data-avatar]').checked,
+            context:() => [title, get('[data-ref-note] input').value, readText()]});
         if (standalone) directions.placeholder = 'Lascia vuoto per scegliere il soggetto dal capitolo.';
         get('[data-avatar]').closest('label').hidden = !hasAvatar;
         get('[data-avatar-label]').textContent = avatarName ? 'Usa l’avatar di ' + avatarName : 'Usa l’avatar del personaggio';

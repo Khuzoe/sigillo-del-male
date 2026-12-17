@@ -1,3 +1,4 @@
+import {capabilities as automationCapabilities,templates,validatePlan} from "../assets/js/shared/khuzoe-rules.mjs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {dirname, resolve} from "node:path";
@@ -56,7 +57,7 @@ const actor = {id: "npc", items: new Collection([["bite", item]]), async updateE
 }};
 item.parent = actor;
 const sandbox = {console, structuredClone, nativeLegendaryUse, Set, Map, WeakSet, URL, crypto: globalThis.crypto,
-  ...v14, nativeValuePreserved, validateManagedMidiRollConfig, isTemporaryWikiActor, foundry: {utils}, CONFIG: {statusEffects: statuses},
+  ...v14, automationCapabilities, nativeValuePreserved, validateManagedMidiRollConfig, isTemporaryWikiActor, foundry: {utils}, CONFIG: {statusEffects: statuses},
   MODULE_ID: "cripta-wiki-sync", SETTINGS: {}, DISCORD_WORKER_URL: "https://worker.test",
   game: {actors: new Collection([["npc", actor]]), modules: new Map([["khuzoe-automations", {api: {npcRules: {version: 1, prepare: prepareNpcRules}, midiRollConfig: {version: 1, validate() {throw new Error("Storage must not call the runtime API");}}}}]])}
 };
@@ -168,7 +169,7 @@ equal(metadata.fields["system.abilities.str.value"].base, 12, "base stat is tran
 equal(metadata.fields["system.abilities.str.value"].effective, 20, "effective stat remains visible");
 
 const worker = await readFile(new URL("../workers/main-worker/src/index.js", import.meta.url), "utf8");
-const workerSandbox = {console, Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder, structuredClone, CalendarStoreBase: class {}, ActorCardGeneration: class {},
+const workerSandbox = {validateKhuzoePlan:validatePlan,console, Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder, structuredClone, CalendarStoreBase: class {}, ActorCardGeneration: class {},
   crypto: globalThis.crypto, atob, btoa, setTimeout, clearTimeout};
 vm.runInNewContext(worker.replace(/^import [^;]*;\r?\n/gm, "").replace(/^export \{.*;\r?\n/gm, "").replace(/^export class /gm, "class ").replace("export default {", "const worker = {")
   + "\nglobalThis.api = {normalizeManagedActorCommandPatch, handleManagedActorRuntimePost, managedActorDocumentKey, managedActorCommandItemValue};", workerSandbox);
@@ -204,4 +205,32 @@ equal(kvWrites, 1, "unchanged runtime saves one KV write");
 await workerApi.handleManagedActorRuntimePost(runtimeRequest(79), route, "test", env);
 equal(kvWrites, 2, "changed HP still write immediately");
 equal(r2Calls, 0, "stat synchronization never touches R2");
+const planPath = "flags.khuzoe-automations.composition";
+const basePlan={version:1,rules:[]};
+const configured={version:1,rules:templates.inversion.rules};
+const planPatch={path:planPath,baseValue:basePlan,value:configured};
+equal(workerApi.normalizeManagedActorCommandPatch(planPatch),planPatch,"worker accepts typed rules");
+equal(workerApi.normalizeManagedActorCommandPatch({...planPatch,value:{...configured,cmd:"bad"}}),null,"worker rejects undeclared fields");
+equal(workerApi.normalizeManagedActorCommandPatch({...planPatch,value:{version:2,rules:[]}}),null,"unsupported version");
+const oldWrites=writes;
+equal((await api.applyManagedActorCommand(command([planPatch]))).status,"failed","unsupported world refuses typed rules only");
+equal(writes,oldWrites,"no accidental writes");
+updatedModule.active=true;
+updatedModule.api.composition={version:1,native:true,validate:validatePlan};
+equal(api.buildManagedEditorMetadata(actor).automation.composition,1,"installed runtime advertises the version");
+equal((await api.applyManagedActorCommand(command([planPatch]))).status,"applied","save typed rules");
+equal(api.readManagedCommandPath(item,planPath),configured,"read back same structure");
+equal((await api.applyManagedActorCommand(command([planPatch]))).status,"applied","idempotent retry");
+equal((await api.applyManagedActorCommand(command([{...planPatch,value:{version:1,rules:templates.fire.rules}}]))).status,"conflict","stale edit does not replace newer rules");
+equal((await api.applyManagedActorCommand(command([{path:planPath,baseValue:configured,value:basePlan}]))).status,"applied","remove only the custom rules");
+const regenPatch={...planPatch,value:{version:1,rules:templates.regen.rules}};
+const beforeRegen=writes;
+equal((await api.applyManagedActorCommand(command([regenPatch]))).status,"failed","v1 runtime rejects advanced events");
+equal(writes,beforeRegen,"catalog mismatch causes no writes");
+updatedModule.api.composition.catalog=2;
+equal(api.buildManagedEditorMetadata(actor).automation.catalog,2,"new catalog visible to site");
+equal((await api.applyManagedActorCommand(command([regenPatch]))).status,"applied","save turn trigger with catalog v2");
+equal(api.readManagedCommandPath(item,planPath),regenPatch.value,"v2 trigger survives readback");
+equal(item.flags["other-module"],{untouched:true},"other flags preserved");
+equal(item.flags["khuzoe-automations"].npcRules,desiredRules,"old presets preserved");
 console.log(`Managed NPC integration: ${checks} checks passed.`);

@@ -158,6 +158,7 @@ function parseYamlLite(yamlText) {
                     .map((npc) => ({ ...applyNpcCategoryMetadata(npc, categoryRegistry), rosterKind: 'npc' }));
                 const sortedNpcs = sortNpcsByRecency(unifiedNpcs, recencyData);
                 const rosterEntries = sortedNpcs;
+                if (!npcListContainer.isConnected) return;
 
                 let refreshRosterFilters = () => {};
                 const rosterState = {
@@ -169,9 +170,20 @@ function parseYamlLite(yamlText) {
                     sortMode: readNpcRosterSortMode(),
                     render: null
                 };
+                // A filter, a view change or the sidebar can resize frames without a window resize.
+                const frames = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+                    for (const { target, contentRect } of entries) {
+                        if (contentRect.width && target.isConnected) {
+                            window.CriptaImageAdjust?.initFrameCircleImages?.(target);
+                        }
+                    }
+                }) : null;
+                window.CriptaApp.getPageSignal('npc-frames').addEventListener('abort', () => frames?.disconnect());
                 const renderRoster = () => {
                     closeNpcRosterPicker();
+                    frames?.disconnect();
                     renderNpcDirectory(npcListContainer, rosterState.npcs, rosterState.basePath, rosterState.canEdit, rosterState.sortMode);
+                    npcListContainer.querySelectorAll('[data-frame-circle-host]').forEach(host => frames?.observe(host));
                     window.CriptaRosterMedia?.init(npcListContainer);
                     initNpcRosterQuickActions(npcListContainer, rosterState);
                     refreshRosterFilters();
@@ -246,12 +258,9 @@ function parseYamlLite(yamlText) {
             const avatarPath = media.avatar?.path || legacyImages.avatar || '';
             const tokenPath = media.token?.path || legacyImages.token || avatarPath;
             const dedicatedIdlePath = media.idle?.path || legacyImages.idle || '';
-            const dedicatedHoverPath = media.hover?.path || legacyImages.hover || '';
             const idlePath = dedicatedIdlePath || tokenPath;
-            const hoverPath = dedicatedHoverPath || tokenPath || idlePath;
             const tokenMedia = media.token?.path ? media.token : media.avatar;
             const idleMedia = media.idle?.path ? media.idle : tokenMedia;
-            const hoverMedia = media.hover?.path ? media.hover : tokenMedia || idleMedia;
             const legacyId = String(profile.legacyCharacterId || legacyNpc?.id || '').trim();
             const statsVisibility = String(actor?.visibility?.state || 'dm').toLowerCase();
             const profileVisibility = String(profile?.visibility?.state || 'dm').toLowerCase();
@@ -287,15 +296,10 @@ function parseYamlLite(yamlText) {
                     avatar: avatarPath,
                     token: tokenPath,
                     idle: idlePath,
-                    hover: hoverPath,
                     idleAdjust: managedPresentationToNpcAdjust(idleMedia, legacyImages.idleAdjust || legacyImages.avatarAdjust),
                     hasDedicatedIdle: Boolean(dedicatedIdlePath),
-                    hasDedicatedHover: Boolean(dedicatedHoverPath),
-                    hoverAdjust: managedPresentationToNpcAdjust(hoverMedia, legacyImages.hoverAdjust),
                     idleFallback: tokenPath || avatarPath || legacyImages.idleFallback || '',
                     idleFrameCircle: managedPresentationToFrameCircle(idleMedia, legacyImages.idleFrameCircle || legacyImages.tokenFrameCircle),
-                    hoverFrameCircle: managedPresentationToFrameCircle(hoverMedia, legacyImages.hoverFrameCircle),
-                    hoverFallback: tokenPath || idlePath || avatarPath || legacyImages.hoverFallback || '',
                     avatarFallback: tokenPath || idlePath || legacyImages.avatarFallback || ''
                 },
                 updatedAt: actor.updatedAt || legacyNpc?.updatedAt || '',
@@ -332,7 +336,7 @@ function parseYamlLite(yamlText) {
                 categoryId: profile.categoryId || '',
                 category: profile.category || 'In attesa di Foundry',
                 categoryRosterSection: profile.categoryRosterSection || 'npc',
-                images: { avatar: media.avatar || '', token: media.token || media.avatar || '', idle: pendingPose("idle"), hover: pendingPose("hover") },
+                images: { avatar: media.avatar || '', token: media.token || media.avatar || '', idle: pendingPose("idle") },
                 managedActorWorldId: request?.targetWorldId || '',
                 managedActorId: '',
                 managedProfileCanEdit: true
@@ -882,13 +886,14 @@ function parseYamlLite(yamlText) {
                     const chapter = document.createElement('button');
                     chapter.type = 'button';
                     chapter.setAttribute('aria-controls', section.id);
-                    const emblem = title.querySelector('i')?.cloneNode(false) || document.createElement('i');
-                    if (!emblem.className) emblem.className = 'fas fa-bookmark';
-                    emblem.setAttribute('aria-hidden', 'true');
-                    chapter.append(emblem, document.createTextNode(chapterName));
+                    const label = document.createElement('span');
+                    label.textContent = chapterName;
+                    chapter.setAttribute('aria-label', chapterName);
+                    chapter.appendChild(label);
                     chapter.addEventListener('click', () => {
                         index.querySelector('[aria-current]')?.removeAttribute('aria-current');
                         chapter.setAttribute('aria-current', 'location');
+                        index.parentElement.querySelector('.npc-index-toggle')?.setAttribute('aria-expanded', 'false');
                         title.focus({ preventScroll: true });
                         section.scrollIntoView({ block: 'start' });
                     });
@@ -1131,6 +1136,34 @@ function parseYamlLite(yamlText) {
             const editToggle = document.querySelector('[data-npc-edit-toggle]');
             const generateAction = document.querySelector('[data-npc-generate]');
             const state = { query: '', npcStatus: 'all', type: 'person', showArchived: false, editing: false, sortMode: normalizeNpcRosterSortMode(options.sortMode) };
+            const viewSwitch = document.querySelector('.npc-view-switch');
+            const indexToggle = container.parentElement.querySelector('.npc-index-toggle');
+            const chapterCount = indexToggle?.querySelector('[data-chapter-count]');
+            indexToggle?.addEventListener('click', () => {
+                indexToggle.setAttribute('aria-expanded', String(indexToggle.getAttribute('aria-expanded') !== 'true'));
+            });
+
+            // Reuse the same links, images and filters in both views. Editing needs the full cards.
+            const preference = 'npc-atlas-view:' + getCurrentCampaignId();
+            let view = 'gallery';
+            try {
+                if (localStorage.getItem(preference) === 'list') view = 'list';
+            } catch (_) { /* Embedded browsers can disable storage. */ }
+            const syncView = () => {
+                container.dataset.view = state.editing ? 'gallery' : view;
+                if (viewSwitch) viewSwitch.hidden = state.editing;
+                viewSwitch?.querySelectorAll('[data-npc-view]').forEach(button => {
+                    button.setAttribute('aria-pressed', String(button.dataset.npcView === view));
+                });
+            };
+            viewSwitch?.addEventListener('click', event => {
+                const button = event.target.closest('[data-npc-view]');
+                if (!button) return;
+                view = button.dataset.npcView;
+                syncView();
+                try { localStorage.setItem(preference, view); } catch (_) { /* Use this page only. */ }
+            });
+            syncView();
 
             const syncSortSwitch = () => {
                 sortSwitch?.querySelectorAll('[data-npc-sort]').forEach((button) => {
@@ -1169,8 +1202,8 @@ function parseYamlLite(yamlText) {
                 }
                 if (npcFilters) npcFilters.hidden = isBestiary;
                 if (search) search.placeholder = state.type === 'merchant'
-                    ? 'Cerca tra i mercanti...'
-                    : 'Cerca in NPC, Bestiario e Altri...';
+                    ? 'Cerca mercanti…'
+                    : 'Nome, ruolo, tipo…';
                 if (createAction) createAction.innerHTML = isBestiary
                     ? '<i class="fas fa-plus"></i><span>Nuova creatura</span>'
                     : '<i class="fas fa-plus"></i><span>Nuovo NPC</span>';
@@ -1204,13 +1237,19 @@ function parseYamlLite(yamlText) {
                     const chapter = section._npcAtlasChapter;
                     if (chapter) {
                         chapter.hidden = section.hidden;
+                        chapter.dataset.count = String(visibleCards.length);
                         if (chapter.hidden) chapter.removeAttribute('aria-current');
                     }
                     const sectionCount = section.querySelector('.npc-category-count');
                     if (sectionCount) sectionCount.textContent = String(visibleCards.length);
                 });
                 const atlasIndex = container.parentElement.querySelector('[data-npc-atlas-index]');
-                if (atlasIndex) atlasIndex.parentElement.hidden = !atlasIndex.querySelector('button:not([hidden])');
+                if (atlasIndex) {
+                    const chapters = atlasIndex.querySelectorAll('button:not([hidden])').length;
+                    atlasIndex.parentElement.hidden = chapters < 2;
+                    if (chapterCount) chapterCount.textContent = String(chapters);
+                    if (chapters < 2 || query) indexToggle?.setAttribute('aria-expanded', 'false');
+                }
                 if (count) {
                     const noun = isGlobalSearch
                         ? (visibleTotal === 1 ? 'risultato' : 'risultati')
@@ -1240,6 +1279,7 @@ function parseYamlLite(yamlText) {
             editToggle?.addEventListener('click', () => {
                 if (options.canEdit !== true) return;
                 state.editing = !state.editing;
+                syncView();
                 closeNpcRosterPicker();
                 options.onEditModeChange?.(state.editing);
                 apply();
@@ -1287,6 +1327,7 @@ function parseYamlLite(yamlText) {
             apply();
             return apply;
         }
+
         function createNpcCard(npc, base_path, canEdit = false, options = {}) {
             const statusMap = {
                 vivo: { text: 'VIVO', class: 'status-vivo' },
@@ -1358,18 +1399,10 @@ function parseYamlLite(yamlText) {
                 }
             }
             const hasDedicatedIdle = npc.images.hasDedicatedIdle ?? Boolean(npc.images.idle);
-            const hasDedicatedHover = npc.images.hasDedicatedHover ?? Boolean(npc.images.hover);
             const avatarImage = npc.images.idle || npc.images.token || npc.images.avatar || '';
-            const hoverImage = npc.images.hover || npc.images.token || avatarImage;
-            // Le immagini dedicate hanno la priorit?; token resta il fallback
-            // soltanto quando idle/hover ? assente o il file non ? disponibile.
             const avatarFallback = npc.images.idleFallback || npc.images.token || npc.images.avatarFallback || '';
             const tokenOnly = Boolean(avatarImage && !hasDedicatedIdle && npc.images.token
                 && normalizeImageIdentity(avatarImage) === normalizeImageIdentity(npc.images.token));
-            const hoverFallback = npc.images.hoverFallback || npc.images.token || avatarFallback;
-            if (normalizeImageIdentity(avatarImage) === normalizeImageIdentity(hoverImage)) {
-                card.classList.add('npc-card--no-avatar-swap');
-            }
             const visibilityBadge = hiddenFromPlayers
                 ? '<span class="npc-player-visibility-badge"><i class="fas fa-user-shield" aria-hidden="true"></i>Solo DM</span>'
                 : '';
@@ -1381,7 +1414,7 @@ function parseYamlLite(yamlText) {
                     ? `<span class="npc-sync-badge is-pending"><i class="fas fa-clock"></i>${Number(sync.pending)} in attesa</span>`
                     : '';
             const avatarMarkup = avatarImage
-                ? `<img src="${resolveNpcImageUrl(npc, avatarImage, base_path)}" data-original-src="${resolveNpcImageUrl(npc, avatarImage, base_path)}" data-fallback-src="${resolveNpcImageUrl(npc, avatarFallback, base_path)}" data-media-dedicated="${hasDedicatedIdle ? 'true' : 'false'}" alt="${escapeNpcAttribute(npc.name)}" class="npc-img-pop img-main" loading="lazy" decoding="async" fetchpriority="auto" style="${buildImageStyle('avatar', npc.images.idleAdjust || npc.images.avatarAdjust, npc.images.hoverAdjust)}"><img src="${resolveNpcImageUrl(npc, hoverImage, base_path)}" data-original-src="${resolveNpcImageUrl(npc, hoverImage, base_path)}" data-fallback-src="${resolveNpcImageUrl(npc, hoverFallback, base_path)}" data-media-dedicated="${hasDedicatedHover ? 'true' : 'false'}" alt="${escapeNpcAttribute(npc.name)} Reveal" class="npc-img-pop img-hover" loading="lazy" decoding="async" fetchpriority="low" style="${buildImageStyle('hover', npc.images.hoverAdjust, npc.images.idleAdjust || npc.images.avatarAdjust)}">`
+                ? `<img src="${resolveNpcImageUrl(npc, avatarImage, base_path)}" data-original-src="${resolveNpcImageUrl(npc, avatarImage, base_path)}" data-fallback-src="${resolveNpcImageUrl(npc, avatarFallback, base_path)}" data-media-dedicated="${hasDedicatedIdle ? 'true' : 'false'}" alt="" class="npc-img-pop img-main" loading="lazy" decoding="async" fetchpriority="auto" style="${buildImageStyle('avatar', npc.images.idleAdjust || npc.images.avatarAdjust)}">`
                 : '<span class="npc-avatar-placeholder"><i class="fas fa-hourglass-half"></i></span>';
 
             card.innerHTML = `
@@ -1435,14 +1468,13 @@ function parseYamlLite(yamlText) {
                 updateNpcDossierVisibilityControl(card, npc);
             }
             const frameHost = card.querySelector(".npc-avatar-container");
+            if (/\S{18}/u.test(npc.name)) card.querySelector(".npc-name").classList.add("is-long-name");
+            const portraitUrl = npc.images.avatar ? resolveNpcImageUrl(npc, npc.images.avatar, base_path) : '';
+            window.CriptaRosterMedia?.decoratePortrait?.(frameHost.parentElement, portraitUrl, npc.name);
             const mainImage = card.querySelector(".img-main");
-            const hoverImageElement = card.querySelector(".img-hover");
             const idleCircle = window.CriptaImageAdjust?.normalizeFrameCircle?.(npc.images.idleFrameCircle);
-            const hoverCircle = window.CriptaImageAdjust?.normalizeFrameCircle?.(npc.images.hoverFrameCircle);
-            if (idleCircle || hoverCircle) frameHost.dataset.frameCircleHost = "true";
+            if (idleCircle) frameHost.dataset.frameCircleHost = "true";
             if (idleCircle) window.CriptaImageAdjust.setFrameCircleDataset(mainImage, idleCircle, { scale: .85 });
-            if (hoverCircle) window.CriptaImageAdjust.setFrameCircleDataset(hoverImageElement, hoverCircle, { scale: 1 });
-            if (idleCircle || hoverCircle) requestAnimationFrame(() => window.CriptaImageAdjust?.initFrameCircleImages?.(card));
             return card;
 
         }

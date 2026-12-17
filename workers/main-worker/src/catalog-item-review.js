@@ -1,5 +1,6 @@
 import {readAiSettings, renderConfiguredPrompt} from './ai-settings.js';
 import {fetchGeneration, readGenerationResponse, readStructuredGeneration, responseMetadata} from './ai-generation-errors.js';
+import {catalogMessage} from '../../../assets/js/shared/khuzoe-ai.mjs';
 import {CATALOG_MECHANICS_SCHEMA, catalogMechanicsProposal} from '../../../assets/js/shared/catalog-item-mechanics.mjs';
 import {catalogWeaponRules, describeWeaponRule} from '../../../assets/js/shared/catalog-weapon-rules.mjs';
 
@@ -121,7 +122,7 @@ export async function proposeCatalogMechanics(job, env, signal) {
         return prepared.length ? {...entry, prepared} : entry;
     });
     return requestCatalogProposal(env, config, AbortSignal.any([signal, AbortSignal.timeout(180000)]),
-        JSON.stringify({...source, entries}), renderConfiguredPrompt(config, {}), 'catalog_item_mechanics', CATALOG_MECHANICS_SCHEMA,
+        JSON.stringify({...source, entries}), [renderConfiguredPrompt(config, {}),catalogMessage("item")].join("\n\n"), 'catalog_item_mechanics', CATALOG_MECHANICS_SCHEMA,
         result => catalogMechanicsProposal(source, result));
 }
 

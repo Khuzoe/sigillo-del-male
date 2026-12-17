@@ -1520,7 +1520,7 @@ function bindItemInlineEditor(grid, state, count) {
             if (!button || state.itemSaving) return;
             const item = state.itemDraft;
             try {
-                const { openItemAiEditor } = await import("../shared/item-ai-editor.mjs?v=20261207-icone");
+                const { openItemAiEditor } = await import("../shared/item-ai-editor.mjs?v=20261217-astra");
                 await openItemAiEditor({button, form, item, token: readItemsAuthToken(), campaignId: getItemsCampaignId(),
                     resolveImage: resolveImageUrl, isCurrent: () => item === state.itemDraft,
                     readEffects, writeEffects: effects => {

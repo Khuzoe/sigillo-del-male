@@ -1,5 +1,7 @@
+import {gameplaySchema,gameplayInstructions,blockInstructions,finishNewAbility,finishEditedItem} from "./npc-playability.js";
 import {TEXT_MODEL as ABILITY_MODEL} from './ai-catalog.js';
 import {readAiSettings, renderConfiguredPrompt, resolveImageQuality} from './ai-settings.js';
+import {validArtDirection} from './art-direction.js';
 import {GENERATION_WAIT_MS, GENERATION_PENDING_MS, generationDeadline, recoverGeneration, ownsGeneration, generationStopResponse} from "./generation-lifecycle.js";
 import {avatarReferenceKey, webpHasAlpha, webpSize} from "./avatar-generation.js";
 import { callActorCard } from "./actor-card.js";
@@ -9,13 +11,14 @@ import {buildAbilityIconPrompt,abilityIconQuality,ABILITY_ICON_PROMPT_VERSION,AB
 export {ABILITY_ICON_STYLE,ABILITY_ICON_MODEL} from './ability-icon-prompt.js';
 import {npcVisualReferenceInput,NPC_SHEET_VISUAL_INPUT_VERSION} from './npc-visual-reference.js';
 import {GenerationError, fetchGeneration, readGenerationResponse, readStructuredGeneration, responseMetadata, generationFailure} from "./ai-generation-errors.js";
+import {generationContext,withAutomations,compileComposedProposal,catalogMessage,supportsComposition,levelOf,checkProposal,checkProgressionRequest} from "../../../assets/js/shared/khuzoe-ai.mjs";
 import {NATIVE_ABILITY_FORMAT, NATIVE_ABILITY_SCHEMA, compileNativeAbilityProposal, validateNativeAbilityDraft, nativeAbilitySummary} from "../../../assets/js/shared/npc-native-ability.mjs";
 import {nativeAbilityContext, nativeAbilityFingerprint} from "./npc-native-ability-context.js";
 
 import {NATIVE_ABILITY_EDIT_FORMAT, NATIVE_ABILITY_EDIT_SCHEMA, NATIVE_ABILITY_EDIT_COMPILER_VERSION, compileNativeAbilityEdit, validateNativeAbilityEditDraft, nativeAbilityEditChanges, nativeAbilityEditSummary} from "../../../assets/js/shared/npc-native-ability-edit.mjs";
 import {nativeAbilityEditSource, nativeAbilityEditContext, nativeAbilityEditCapabilities, nativeAbilityEditFingerprint} from "./npc-native-ability-edit-context.js";
-import {NPC_SHEET_AI_FORMAT,NPC_SHEET_AI_COMPILER,NPC_SHEET_AI_SCHEMA,NPC_SHEET_AI_STATBLOCK_SCHEMA,NPC_SHEET_AI_TRANSLATION_SCHEMA,npcSheetProtectedEffects,compileNpcSheetProposal,validateNpcSheetDraft} from "../../../assets/js/shared/npc-sheet-ai-model.mjs";
-import {NPC_STATBLOCK_INSTRUCTIONS,NPC_LEGENDARY_INSTRUCTIONS} from './npc-sheet-ai-context.js';
+import {NPC_SHEET_AI_FORMAT,NPC_SHEET_AI_COMPILER,NPC_SHEET_AI_SCHEMA,NPC_SHEET_AUTOMATION_SCHEMA,NPC_SHEET_AI_STATBLOCK_SCHEMA,NPC_SHEET_AI_TRANSLATION_SCHEMA,npcSheetProtectedEffects,compileNpcSheetProposal,validateNpcSheetDraft} from "../../../assets/js/shared/npc-sheet-ai-model.mjs";
+import {NPC_AUTOMATION_INSTRUCTIONS,NPC_STATBLOCK_INSTRUCTIONS,NPC_LEGENDARY_INSTRUCTIONS} from './npc-sheet-ai-context.js';
 import {decodeNpcAiValue,NpcAiJsonError} from "../../../assets/js/shared/npc-ai-values.mjs";
 import {NpcAiFieldConflict} from "../../../assets/js/shared/npc-ai-field-changes.mjs";
 import {handleNpcSheetAi} from "./npc-sheet-ai-service.js";
@@ -75,7 +78,7 @@ function compileStoredSheet(job,candidate=job.rejectedProposal,selections=job.fi
     return saved.option;
   };
   try{
-    const draft=compileNpcSheetProposal(candidate,job.actorSource,job.options,true,choose);
+    const draft=compileNpcSheetProposal(candidate,job.actorSource,job.options,true,choose,sheetCompletion(job,candidate));
     if(step!==selections.length)throw new Error('La proposta contiene una scelta superata.');
     return {draft};
   }catch(error){
@@ -95,7 +98,7 @@ function fieldConflictMessage(overlap){
 const pending = job => ["pending", "running", "icon-pending", "icon-running"].includes(job?.status);
 const reply = (data, status = 200) => Response.json(data, {status, headers: {"Cache-Control": "private, no-store"}});
 const fail = (error, status = 400) => reply({ok: false, error}, status);
-const sheetCapabilities={nativeSheetFormat:NPC_SHEET_AI_FORMAT, nativeSheetEditor:NPC_SHEET_AI_COMPILER, nativeSheetVisualInput:NPC_SHEET_VISUAL_INPUT_VERSION, nativeSheetStatblock:1};
+const sheetCapabilities={nativeSheetFormat:NPC_SHEET_AI_FORMAT, nativeSheetEditor:NPC_SHEET_AI_COMPILER, nativeSheetVisualInput:NPC_SHEET_VISUAL_INPUT_VERSION, nativeSheetStatblock:1,nativeSheetAutomate:1};
 const scope = context => ['skill-node', 'catalog-item', 'dossier'].includes(context.purpose) ? JSON.stringify([context.purpose, context.campaignId, context.accountId, context.tree])
   : `${context.campaignId}:${context.worldId}:${context.actorId}${context.purpose === 'ability-translations' ? `:translations:${context.itemId || ''}` : context.purpose === "ability-icons" ? `:icons:${context.itemId || ""}` : context.purpose === "native-sheet" ? ":sheet" : context.purpose === "suggestions" ? ":suggestions" : context.purpose === "native-ability" ? ":native" : context.purpose === "native-ability-edit" ? `:edit:${context.itemId}` : ""}`;
 function sheetActivityRiders(source){
@@ -115,8 +118,18 @@ function keepRejectedEdit(job,proposal) {
   job.rejectedProposal=structuredClone(proposal);job.rejectedCompilerVersion=NATIVE_ABILITY_EDIT_COMPILER_VERSION;
   delete job.sheet;
 }
+function sheetCompletion(job,proposal) {
+  if(job.options.mode==="translate")return;
+  const scoped=job.options.mode==="general"&&proposal?.operations?.filter(op=>op.targetType==="Item").length===1;
+  return (item,original,op,notes)=>finishEditedItem(item,original,op,{actor:job.actorSource,notes,request:scoped?job.details:""});
+}
+function compileEditedAbility(job,proposal) {
+  const data=structuredClone(proposal);
+  return compileNativeAbilityEdit(data,job.itemSource,job.capabilities,false,undefined,(item,original,op)=>
+    finishEditedItem(item,original,op,{actor:job.sheet?.monster?.actor,notes:data,request:job.details}));
+}
 function compileGeneratedSheet(job,proposal){
-  try{return compileNpcSheetProposal(proposal,job.actorSource,job.options,true);}
+  try{return compileNpcSheetProposal(proposal,job.actorSource,job.options,true,undefined,sheetCompletion(job,proposal));}
   catch(error){
     const compact={...job,sheet:undefined,rejectedProposal:proposal,rejectedSheetCompiler:NPC_SHEET_AI_COMPILER};
     if(new TextEncoder().encode(JSON.stringify(compact)).length<MAX_SHEET_JOB_BYTES){
@@ -161,6 +174,7 @@ async function suggestionFingerprint(actor) {
   const avatar = actor.media?.avatar || {};
   return JSON.stringify([await fingerprint(actor), avatar.path || "", avatar.revision || 0, avatar.hash || ""]);
 }
+
 
 export async function handleAbilityGeneration(request, route, campaignId, env, services) {
   if(new URL(request.url).searchParams.get('editor')===NPC_SHEET_AI_FORMAT)return handleNpcSheetAi(request,route,campaignId,env,services);
@@ -221,6 +235,7 @@ export async function handleAbilityGeneration(request, route, campaignId, env, s
       return call("create", {id: body.requestId, kind: "suggestions", details: body.details.trim(), referenceKey, referenceEtag: reference.etag || "",
         withIcon: false, sheet: abilityContext(actor), fingerprint: await suggestionFingerprint(actor)});
     }
+    if (!validArtDirection(body.iconDirection)) return fail("Prompt dell’icona non valido.");
     if (!route.action) {
       if (!env.OPENAI_API_KEY) return fail("Il generatore deve essere attivato dall’amministratore.", 503);
       if (!/^[a-f0-9-]{36}$/i.test(body.requestId || "") || typeof body.details !== "string" || !body.details.trim() || body.details.length > 2000 || typeof body.withIcon !== "boolean") return fail("Descrivi l’abilità entro 2000 caratteri.");
@@ -229,9 +244,11 @@ export async function handleAbilityGeneration(request, route, campaignId, env, s
         const ref = referenceKey && await env.MEDIA_BUCKET.head(referenceKey);
         if (!ref || ref.size > 12 * 1024 * 1024) return fail("Per generare l’icona, carica e salva prima un avatar sulla wiki (massimo 12 MB).");
       }
-      // Existing legacy drafts keep their contract, including in the pilot.
-      // Only the pilot service can supply a native source; request data cannot.
-      const native = (nativeChannel||editChannel)&&(!body.baseDraft || body.baseDraft.version === 1) ? await services.readNativeActor?.(campaignId,route) : null;
+      // Only a new creation can opt into the simple format on an older receiver.
+      // Never downgrade a revision, an existing native draft or an Item edit.
+      const source = (nativeChannel||editChannel)&&(!body.baseDraft || body.baseDraft.version === 1) ? await services.readNativeActor?.(campaignId,route) : null;
+      const basic=nativeChannel&&!editChannel&&!body.baseDraft&&body.allowBasic===true&&actor.definition?.editor?.generatedAbilities===1;
+      const native=basic&&source?.snapshot?.versions?.nativeAbilityCreate!==1?null:source;
       if(services.nativeGenerationEnabled&&(await services.readNativeCommands?.(campaignId,route)||[]).some(command=>command.status==='pending'&&command.nativeSheetVersion))return fail('Attendi il completamento della modifica completa di questo NPC prima di avviare un’altra proposta.',409);
       if(editChannel&&!native)return fail("La scheda completa non è ancora arrivata da Foundry.",409);
       let itemSource,capabilities;
@@ -243,14 +260,15 @@ export async function handleAbilityGeneration(request, route, campaignId, env, s
       if(native && !editChannel && native.snapshot.versions.nativeAbilityCreate !== 1) return fail("Ricarica Foundry con Wiki Sync aggiornato e sincronizza la scheda prima di generare la nuova capacità.",409);
       if(native){const response=await call("latest"),available=await response.json();if(!response.ok||((editChannel?available.nativeAbilityEditing:available.nativeAbilityEditor)!==1||editChannel&&available.abilityEditCompiler!==NATIVE_ABILITY_EDIT_COMPILER_VERSION))return fail("Il generatore si sta aggiornando. La proposta non è stata avviata e non è stata prenotata una nuova chiamata AI. Riprova tra poco.",503);}
       const format=editChannel?NATIVE_ABILITY_EDIT_FORMAT:native?NATIVE_ABILITY_FORMAT:undefined;
-      return call("create", {id: body.requestId, details: body.details.trim(), withIcon: body.withIcon, referenceKey,...(format?{format}:{}),
+      const composition=editChannel?{}:generationContext(actor,body);
+      return call("create", {id: body.requestId, details: body.details.trim(), withIcon: body.withIcon, iconDirection:body.iconDirection, referenceKey,...(format?{format}:{}),
         ...(editChannel?{itemSource,capabilities}:{}),
-        sheet:editChannel?nativeAbilityEditContext(native,actor,itemSource):native?nativeAbilityContext(native,actor):abilityContext(actor), fingerprint:editChannel?await nativeAbilityEditFingerprint(native,actor,itemSource):native?await nativeAbilityFingerprint(native,actor):await fingerprint(actor), baseDraft:body.baseDraft?validateDraft(body.baseDraft,format,{itemSource,capabilities}):null});
+        sheet:editChannel?nativeAbilityEditContext(native,actor,itemSource):{...(native?nativeAbilityContext(native,actor):abilityContext(actor)),...composition}, fingerprint:editChannel?await nativeAbilityEditFingerprint(native,actor,itemSource):native?await nativeAbilityFingerprint(native,actor):await fingerprint(actor), baseDraft:body.baseDraft?validateDraft(body.baseDraft,format,{itemSource,capabilities}):null});
     }
     if (["save", "icon"].includes(route.action)) {
       if (route.action === "icon" && !env.OPENAI_API_KEY) return fail("Generazione immagini non attiva.", 503);
       if (route.action === "icon" && !/^[a-f0-9-]{36}$/i.test(body.requestId || "")) return fail("Identificativo richiesta non valido.");
-      return call(route.action, {id: route.jobId, draft:body.draft, requestId:body.requestId});
+      return call(route.action, {id: route.jobId, draft:body.draft, requestId:body.requestId, iconDirection:body.iconDirection});
     }
     if (route.action !== "confirm") return fail("Operazione non supportata.", 405);
     const response = await call("job", {id: route.jobId});
@@ -261,10 +279,17 @@ export async function handleAbilityGeneration(request, route, campaignId, env, s
     const editing=job.format===NATIVE_ABILITY_EDIT_FORMAT;
     if(editing&&(!editChannel||job.context.itemId!==itemId))return fail("La proposta riguarda un’altra capacità.",409);
     if (!editing && actor.definition?.editor?.generatedAbilities !== 1) return fail("Aggiorna e ricarica Khuzoe Wiki Sync in Foundry, poi sincronizza questo NPC prima di aggiungere l’abilità.", 409);
+    const chosen=job.prepared ? job.draft : body.draft;
+    if(!editing&&supportsComposition(actor)){
+      try{checkProposal(chosen,generationContext(actor,{composerVersion:1,catalogVersion:4}));}
+      catch(error){return fail(error.message,409);}
+    }
     const native=[NATIVE_ABILITY_FORMAT,NATIVE_ABILITY_EDIT_FORMAT].includes(job.format)?await services.readNativeActor?.(campaignId,route):null;
     if(job.format===NATIVE_ABILITY_FORMAT&&native?.snapshot?.versions?.nativeAbilityCreate!==1)return fail("Ricarica Foundry con Wiki Sync aggiornato prima di aggiungere questa capacità.",409);
     const currentItem=editing?nativeAbilityEditSource(native,itemId):null;
     if (!job.prepared && job.fingerprint !== (editing?await nativeAbilityEditFingerprint(native,actor,currentItem):native?await nativeAbilityFingerprint(native,actor):await fingerprint(actor))) return fail("Le statistiche dell’NPC sono cambiate. La bozza è conservata: aggiornala sulla scheda attuale prima di confermare.", 409);
+    if(!editing && !supportsComposition(actor) && (chosen?.automations?.length || chosen?.item?.flags?.["khuzoe-automations"]?.composition))
+      return fail("Il mondo non supporta le automazioni della bozza. Sincronizza la scheda prima di confermare.",409);
     const preparedResponse = await call("prepare", {id: route.jobId, draft: body.draft, icon: body.icon || "",mediaOrigin:new URL(request.url).origin});
     if (!preparedResponse.ok) return preparedResponse;
     const {document} = await preparedResponse.json();
@@ -327,7 +352,7 @@ export class AbilityGenerationStore {
     if(action==="latest"&&job?.format===NATIVE_ABILITY_EDIT_FORMAT&&job.status==="uncertain"&&job.rejectedProposal&&Number(job.rejectedCompilerVersion||0)<NATIVE_ABILITY_EDIT_COMPILER_VERSION){
       job.rejectedCompilerVersion=NATIVE_ABILITY_EDIT_COMPILER_VERSION;
       try{
-        job.draft=compileNativeAbilityEdit(job.rejectedProposal,job.itemSource,job.capabilities);job.status="ready";job.error="";delete job.errorDetail;delete job.rejectedProposal;
+        job.draft=compileEditedAbility(job,job.rejectedProposal);job.status="ready";job.error="";delete job.errorDetail;delete job.rejectedProposal;
         job.recoveredAt=new Date().toISOString();
         if(job.withIcon)job.iconError="Bozza recuperata senza nuove chiamate AI. L’icona può essere generata con il suo pulsante.";
       }catch(error){job.error=`La proposta conservata non supera ancora i controlli: ${String(error.message).slice(0,300)} Nessuna nuova chiamata AI è stata eseguita.`;}
@@ -556,7 +581,7 @@ export class AbilityGenerationStore {
       if(job.format===NPC_SHEET_AI_FORMAT)return fail('Usa i pulsanti dedicati per generare avatar e icone.',405);
       if (!job.referenceKey || !await this.env.MEDIA_BUCKET.head(job.referenceKey)) return fail("Avatar di riferimento non disponibile. Crea una nuova proposta dopo aver salvato l’avatar.");
       if (await s.get("active")) return fail("Una generazione è già in corso.", 409);
-      job.draft = validateDraft(input.draft,job.format,job); delete job.recoveredAt; job.iconAttempt = input.requestId; job.status = "icon-pending"; job.deadlineAt = Date.now() + GENERATION_PENDING_MS; job.iconError = ""; delete job.iconErrorDetail;
+      job.draft = validateDraft(input.draft,job.format,job); delete job.recoveredAt; job.iconDirection = input.iconDirection; job.iconAttempt = input.requestId; job.status = "icon-pending"; job.deadlineAt = Date.now() + GENERATION_PENDING_MS; job.iconError = ""; delete job.iconErrorDetail;
       job.imageModel = ABILITY_ICON_MODEL;
       await s.transaction(async tx => { await this.reserve(tx, "icon"); await tx.put({[`job:${id}`]: job, active: id}); await tx.setAlarm(Date.now() + 100); });
       return reply({ok: true, job: publicJob(job)}, 202);
@@ -636,9 +661,26 @@ export class AbilityGenerationStore {
       } else if (job.status === "running") {
         const sheetEdit = job.format === NPC_SHEET_AI_FORMAT;
         const statblock=sheetEdit&&job.options.mode==='statblock';
-        const sheetSchema=statblock?NPC_SHEET_AI_STATBLOCK_SCHEMA:job.options?.mode==='translate'?NPC_SHEET_AI_TRANSLATION_SCHEMA:NPC_SHEET_AI_SCHEMA;
+        const audit=sheetEdit&&job.options.mode==='automate';
+        const sheetSchema=audit?NPC_SHEET_AUTOMATION_SCHEMA:statblock?NPC_SHEET_AI_STATBLOCK_SCHEMA:job.options?.mode==='translate'?NPC_SHEET_AI_TRANSLATION_SCHEMA:NPC_SHEET_AI_SCHEMA;
         const generator = sheetEdit ? 'sheet' : job.format === NATIVE_ABILITY_EDIT_FORMAT ? 'edit-ability'
           : job.format === NATIVE_ABILITY_FORMAT ? 'native-ability' : 'ability';
+        const composed = (job.format === NATIVE_ABILITY_FORMAT||!job.format) && job.sheet?.composition === 1;
+        const extended = composed && job.format === NATIVE_ABILITY_FORMAT;
+        const level=levelOf(job.sheet?.catalogVersion);
+        const editing=job.format===NATIVE_ABILITY_EDIT_FORMAT;
+        const mechanical=job.format===NATIVE_ABILITY_FORMAT||editing||sheetEdit&&job.options.mode!=="translate";
+        const editCatalog=(sheetEdit?job.options?.capabilities:editing?job.capabilities:null)?.npcCatalog;
+        const canCompose=mechanical&&[3,4].includes(editCatalog);
+        const guide=canCompose?catalogMessage("ability",editCatalog).replaceAll("automations","blocks.rules"):composed?catalogMessage("ability",level):
+          sheetEdit&&level>=2&&job.options.mode!=="translate"?catalogMessage("creature",level):"";
+        const baseSchema=composed?withAutomations(extended?NATIVE_ABILITY_SCHEMA:ABILITY_SCHEMA,level,job.sheet.linkedAttacks):
+          sheetEdit?sheetSchema:editing?NATIVE_ABILITY_EDIT_SCHEMA:job.format===NATIVE_ABILITY_FORMAT?NATIVE_ABILITY_SCHEMA:ABILITY_SCHEMA;
+        const schema=mechanical?gameplaySchema(baseSchema,{sheet:sheetEdit,appendOnly:audit,blocks:canCompose?withAutomations(NATIVE_ABILITY_SCHEMA,editCatalog).properties.automations:null}):baseSchema;
+        const rulesHint=canCompose?(audit?"In blocks usa solo keep con rules [] oppure append con le nuove regole. Collega ogni blocco all’attività giusta con il suo ID o alias. Non scrivere flag di composizione in changes.":blockInstructions):composed?"Le regole avanzate del catalogo sono utilizzabili anche per i TS a fine turno.":"";
+        const contract=mechanical&&!canCompose&&!composed?"Questo formato non accetta blocchi aggiuntivi. Usa soltanto attività, regole ed effetti disponibili. Per ogni parte restante conserva il testo e indica la gestione manuale in unsupported.":"";
+        const legacyHint="Completa bonus, CD, tipo e dadi dei danni plausibili omessi per attacchi offensivi. Descrivi le stime in assumptions. Rispetta gli attacchi senza danni e le parti da risolvere al tavolo.";
+        const binding = composed && !extended && "Nel generatore semplice indica activity vuota o primary per l’attività principale, extra solo per il TS successivo. Non usare altri identificativi.";
         const config = await readAiSettings(this.env, generator);
         const sourceText=statblock?{statblockText:job.details}:{request:job.details};
         const textInput=JSON.stringify([NATIVE_ABILITY_EDIT_FORMAT,NPC_SHEET_AI_FORMAT].includes(job.format)?{...sourceText,...job.sheet,previousProposal:job.baseDraft}:{request:job.details,monster:job.sheet,previousProposal:job.baseDraft});
@@ -647,12 +689,25 @@ export class AbilityGenerationStore {
         const response = await fetchGeneration("https://api.openai.com/v1/responses", {
           method: "POST", headers: {Authorization: `Bearer ${this.env.OPENAI_API_KEY}`, "Content-Type": "application/json"}, signal: AbortSignal.any([abortController.signal, AbortSignal.timeout(180000)]),
           body: JSON.stringify({model:config.model, reasoning:{effort:sheetEdit ? 'medium' : 'low'}, store: false, max_output_tokens: sheetEdit?32000:job.format===NATIVE_ABILITY_EDIT_FORMAT?10000:job.format===NATIVE_ABILITY_FORMAT?8000:6000,
-            instructions: [renderConfiguredPrompt(config),statblock&&NPC_STATBLOCK_INSTRUCTIONS,sheetEdit&&job.options.mode!=='translate'&&NPC_LEGENDARY_INSTRUCTIONS].filter(Boolean).join('\n\n'),
+            instructions: [renderConfiguredPrompt(config),guide,binding,statblock&&NPC_STATBLOCK_INSTRUCTIONS,sheetEdit&&job.options.mode!=='translate'&&NPC_LEGENDARY_INSTRUCTIONS,mechanical?gameplayInstructions:!job.format&&legacyHint,contract,rulesHint,audit&&NPC_AUTOMATION_INSTRUCTIONS].filter(Boolean).join('\n\n'),
             input: visualInput?[{role:'user',content:[{type:'input_text',text:textInput},visualInput]}]:textInput,
-            text: {format: {type: "json_schema", name: job.format===NPC_SHEET_AI_FORMAT?'npc_sheet_edit':job.format===NATIVE_ABILITY_EDIT_FORMAT?"npc_ability_edit":job.format===NATIVE_ABILITY_FORMAT?"npc_native_ability":"npc_ability", strict: true, schema: sheetEdit?sheetSchema:job.format===NATIVE_ABILITY_EDIT_FORMAT?NATIVE_ABILITY_EDIT_SCHEMA:job.format===NATIVE_ABILITY_FORMAT?NATIVE_ABILITY_SCHEMA:ABILITY_SCHEMA}}})
+            text: {format: {type: "json_schema", name: job.format===NPC_SHEET_AI_FORMAT?'npc_sheet_edit':job.format===NATIVE_ABILITY_EDIT_FORMAT?"npc_ability_edit":job.format===NATIVE_ABILITY_FORMAT?"npc_native_ability":"npc_ability", strict: true, schema}}})
         });
         const data = await readGenerationResponse(response);
-        job.draft = readStructuredGeneration(data, job.format===NPC_SHEET_AI_FORMAT?value=>compileGeneratedSheet(job,value):job.format===NATIVE_ABILITY_EDIT_FORMAT?value=>{try{return compileNativeAbilityEdit(value,job.itemSource,job.capabilities);}catch(error){keepRejectedEdit(job,value);throw error;}}:job.format===NATIVE_ABILITY_FORMAT?compileNativeAbilityProposal:validateAbility, responseMetadata(response));
+        const compileBlocks=value=>{
+          checkProposal(value,job.sheet);
+          const proposal=level>=4?checkProgressionRequest(job.details,value):value;
+          return extended?compileComposedProposal(proposal):validateAbility(proposal);
+        };
+        job.draft = readStructuredGeneration(data,value=>{
+          if(sheetEdit)return compileGeneratedSheet(job,value);
+          if(editing){
+            try{return compileEditedAbility(job,value);}
+            catch(error){keepRejectedEdit(job,value);throw error;}
+          }
+          const complete=job.format===NATIVE_ABILITY_FORMAT?finishNewAbility(value,job.sheet?.actor,job.details):value;
+          return composed?compileBlocks(complete):job.format===NATIVE_ABILITY_FORMAT?compileNativeAbilityProposal(complete):validateAbility(complete);
+        },responseMetadata(response));
         job.status = job.withIcon ? "icon-pending" : "ready";
         delete job.sheet; delete job.baseDraft;
       } else {
@@ -685,7 +740,7 @@ export class AbilityGenerationStore {
           images, prompt: catalogItem ? buildCatalogItemPrompt(job, hasConcept, config)
             : buildAbilityIconPrompt({
               hasReference:Boolean(reference), hasConcept, optionalImages,
-              name:job.draft.item?.name || job.draft.name, visualDirection:job.draft.iconPrompt,
+              name:job.draft.item?.name || job.draft.name, visualDirection:job.iconDirection?.trim() || job.draft.iconPrompt,
               context:job.iconContext || (job.format === NATIVE_ABILITY_EDIT_FORMAT ? nativeAbilityEditSummary(job.draft)
                 : job.format === NATIVE_ABILITY_FORMAT ? nativeAbilitySummary(job.draft)
                 : {mode:job.draft.mode, damage:job.draft.damage, extraDamage:job.draft.extraDamage})

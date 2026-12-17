@@ -13,10 +13,12 @@ let checks=0;const eq=(a,b,message)=>{assert.deepEqual(a,b,message);checks++;},o
 class Storage{
  values=new Map();async get(k){return structuredClone(this.values.get(k));}async put(k,v){if(typeof k==="object")for(const[key,value]of Object.entries(k))await this.put(key,value);else this.values.set(k,structuredClone(v));}async delete(k){this.values.delete(k);}async setAlarm(value){this.alarm=value;}async deleteAlarm(){this.alarm=null;}async transaction(fn){const before=structuredClone(this.values);try{return await fn(this);}catch(error){this.values=before;throw error;}}
 }
-const campaign=process.argv[2]||"cripta-di-sangue",world="world",id=nativeAbilityActor._id.toLowerCase(),secret="native-ai-local-test";
+const campaign=process.argv.slice(2).find(arg=>!arg.startsWith("--"))||"cripta-di-sangue",world="world",id=nativeAbilityActor._id.toLowerCase(),secret="native-ai-local-test";
 const actorKey=`campaign:${campaign}:managed-actor:${world}:${id}`,snapshotKey=`campaign:${campaign}:managed-actor-native-snapshot:${world}:${id}`;
 const actor={campaignId:campaign,worldId:world,actorId:id,foundryActorId:nativeAbilityActor._id,name:nativeAbilityActor.name,actorType:"npc",revision:5,visibility:{state:"dm"},prototypeToken:{actorLink:true},definition:{editor:{generatedAbilities:1},attributes:{hp:{value:20,max:90,temp:0}},items:[]},runtime:{hp:{value:20,max:90}}};
+const withBlocks=process.argv.includes('--blocks');
 const record={campaignId:campaign,worldId:world,actorId:id,snapshot:{schemaVersion:1,actor:structuredClone(nativeAbilityActor),versions:{...structuredClone(nativeAbilityVersions),nativeAbilityEdit:1,nativeSheetEditor:1,npcRulesHealingTypes:1}},receivedAt:"now"};
+if(withBlocks)record.snapshot.versions.npcAutomationCatalog=4;
 record.snapshot.actor.items=[structuredClone(editAbilityItem)];
 const kv=new Map([[actorKey,"ORIGINAL KV ACTOR"],[`campaign:${campaign}:managed-actor-profile:${world}:${id}`,"ORIGINAL KV DOSSIER"],[`campaign:unconfigured:managed-actor:${world}:${id}`,JSON.stringify({...actor,campaignId:"unconfigured"})],["unrelated-key","ORIGINAL OTHER DATA"]]);
 const beforeKV=structuredClone([...kv]),writes=[],objects=new Map(),references=new Map(),referenceReads=[],storage=new Storage();
@@ -86,11 +88,25 @@ try{
  const {npcSheetJobStorage}=await import('../workers/main-worker/src/npc-sheet-job-storage.js'),chunks=npcSheetJobStorage(storage),prepared=await chunks.get(`job:${jobId}`);prepared.status='confirming';delete prepared.command;await chunks.put(`job:${jobId}`,prepared);eq((await call(`/${jobId}/confirm`,{draft})).body.command.id,command.id,'Accepted acknowledgement can be recovered without duplicate queue entries');
  await db.prepare("UPDATE managed_actor_commands SET status='applied',payload=json_set(payload,'$.status','applied')").run();await seed(snapshotKey,record);
  proposal={summary:'Potenziamento del mostro',balance:'Revisione',assumptions:[],unsupported:[],operations:[operation('Actor',nativeAbilityActor._id,[nativeField('system.attributes.hp.max',120)]),operation('Item',itemId,[nativeField('name','Morso maggiore')]),operation('Item','nuova-onda',[nativeField('system.description.value','Onda oscura'),{activityType:{activity:'onda',type:'save'}},{newActivitySave:{activity:'onda',ability:'wis',dc:15}}],{operation:'create',itemType:'feat',name:'Onda oscura'})]};
+ if(withBlocks){
+   Object.assign(proposal.operations[2],{
+     blocks:{mode:'append',rules:[{activity:"onda",event:"failedSave",when:"always",compare:"",target:"target",action:"progressCurse",kind:"restrained",amount:"petrified",cap:0,rounds:0,once:false,ask:false}]},
+     impacts:[{activity:'onda',outcome:'control',formula:'',kind:'',inferred:false,reason:''}]
+   });
+ }
  const generalId=crypto.randomUUID();eq((await call('',{requestId:generalId,details:'Aumenta PF e aggiungi una capacità',mode:'general'})).status,202);await coordinator.alarm();state=await call();eq(state.body.job.status,'ready',JSON.stringify(state.body));eq(state.body.job.draft.createdItems.length,1);
  const stale=structuredClone(record);stale.snapshot.actor.system.attributes.hp.max=100;await seed(snapshotKey,stale);eq((await call(`/${generalId}/confirm`,{draft:state.body.job.draft})).status,409,'Conflicting stat is not overwritten');eq((await db.prepare("SELECT count(*) AS n FROM managed_actor_commands WHERE status='pending'").first()).n,0);eq((await call()).body.job.status,'ready','A failed preflight does not freeze the proposal');await seed(snapshotKey,record);
  confirmed=await call(`/${generalId}/confirm`,{draft:state.body.job.draft});eq(confirmed.status,200,JSON.stringify(confirmed.body));const group=JSON.parse((await db.prepare("SELECT payload FROM managed_actor_commands WHERE status='pending'").first()).payload);eq(group.document.operations.length,3);eq(group.document.operations.map(o=>o.operation),['update','update','create']);eq((await db.prepare("SELECT count(*) AS n FROM managed_actor_commands WHERE status='pending'").first()).n,1,'A whole-sheet change is one group, not partial commands');
  eq(Object.values(group.document.operations[2].document.system.activities)[0].save.dc.formula,'15');
  const structured=requests.at(-1).text.format;ok(structured.strict);ok(structured.schema.properties.operations.items.properties.changes.items.anyOf.some(v=>v.properties.newActivitySave));
+ if(withBlocks){
+   const item=group.document.operations[2].document;
+   eq(group.nativePermissions.npcCatalog,4);
+   eq(item.flags["khuzoe-automations"].composition.rules[0].activity,Object.keys(item.system.activities)[0]);
+   ok(structured.schema.properties.operations.items.properties.blocks);
+   ok(requests.at(-1).instructions.includes("progressCurse"));
+   ok(!translationOp.blocks&&!translationOp.impacts);
+ }
  const contract=JSON.parse(requests.at(-1).input).contract;
  eq(Object.keys(contract.itemTemplates).length,8);eq(contract.itemTemplates.weapon.range,{value:null,long:null,reach:null,units:'ft'});
  eq(contract.fieldForms.abilityBonus,'Actor');eq(contract.fieldForms.newActivitySave,'create:activity');
@@ -321,6 +337,61 @@ try{
   const inspect=await call('/'+jobId+'/reopen',{});eq(inspect.body.overlap.choices.map(c=>c.value),['Entro 3 metri.','Entro 6 metri.']);
   const choice=await call('/'+jobId+'/reopen',{resolution:{step:0,opIndex:0,path,option:0}});eq(choice.body.job.status,'ready');
   eq(choice.body.job.draft.createdItems[0].data.system.description.value,'Entro 3 metri.');eq(requests.length,start+1);
+ }
+ {
+  const staged=structuredClone(statblockRecord),effectId="OroDebolezza0001";
+  staged.snapshot.actor.items.push({_id:effectId,name:'Sguardo',type:'feat',flags:{},system:{description:{value:'TS Saggezza CD 17.'},uses:{spent:0},activities:{}},effects:[]});
+  await seed(actorKey,{...actor,media:{avatar:{path:secondAvatarKey}}});
+  const newRule={activity:'lampo',event:'failedSave',when:'always',compare:'',target:'target',action:'progressCurse',kind:'restrained',amount:'petrified',cap:0,rounds:0,once:false,ask:false};
+  const power=operation('Item',effectId,[{activityType:{activity:'lampo',type:'save'}},{activitySave:{activity:'lampo',ability:'wis',dc:17}}],
+   {impacts:[{activity:'lampo',outcome:'control',formula:'',kind:'',inferred:false,reason:''}],...(withBlocks?{blocks:{mode:'append',rules:[newRule]}}:{})});
+  const coinId='MonetaDiMida0001',offenseId='MorsaOffensiva01';
+  const emptyAttack=(id,name,text)=>{
+   const attack=structuredClone(editAbilityItem.system.activities[attackId]);
+   attack.damage.parts=[];attack.effects=[];attack.name=name;
+   return {_id:id,name,type:'feat',flags:{},system:{description:{value:text},activities:{[attackId]:attack}},effects:[]};
+  };
+  staged.snapshot.actor.items.push(emptyAttack(coinId,'Moneta di Mida','La moneta non infligge danni.'),emptyAttack(offenseId,'Morso','Il morso infligge danni perforanti.'));
+  await seed(snapshotKey,staged);
+  const impact={activity:attackId,outcome:'damage',formula:'1d8+4',kind:'piercing',inferred:true,reason:'Stima per un morso.'};
+  const coin=operation('Item',coinId,[{activityDamageParts:{activity:attackId,weaponBase:'preserve',parts:[{number:1,denomination:8,bonus:'4',damageType:'piercing'}]}}],{impacts:[impact]});
+  const bite=operation('Item',offenseId,[],{impacts:[impact]});
+  const auditId=crypto.randomUUID(),start=requests.length;
+  proposal={summary:'Aggiunge due automazioni',balance:'',assumptions:[],unsupported:[],operations:[operation('Item',itemId,[{legendaryUse:{activity:attackId,cost:2}}]),power,coin,bite],
+   coverage:[{targetId:itemId,manualRules:[]},{targetId:effectId,manualRules:withBlocks?[]:['Gestisci la progressione.']},{targetId:coinId,manualRules:[]},{targetId:offenseId,manualRules:[]}]};
+  for(const entry of proposal.operations){
+   entry.impacts??=[];
+   if(withBlocks)entry.blocks??={mode:'keep',rules:[]};
+  }
+  const created=await call('',{requestId:auditId,mode:'automate',details:''});eq(created.status,202,JSON.stringify(created.body));
+  await coordinator.alarm();
+  const req=requests.at(-1),input=JSON.parse(req.input),state=await call(),op=req.text.format.schema.properties.operations.items.properties;
+  eq(req.text.format.schema.required.includes('coverage'),true);
+  eq(op.operation.enum,['update']);eq(op.targetType.enum,['Item']);
+  if(withBlocks)eq(op.blocks.properties.mode.enum,['keep','append']);else ok(!op.blocks);
+  eq(input.contract.abilityIds,[itemId,effectId,coinId,offenseId]);eq(input.visualReference.included,false);
+  ok(!input.contract.itemTemplates);eq(input.request,'');ok(req.instructions.includes('Automatizza la scheda ESISTENTE'));
+  eq(state.body.job.status,'ready',JSON.stringify(state.body.job.errorDetail));
+  const audited=state.body.job.draft;eq(audited.mode,'automate');eq(audited.createdItems.length,0);
+  eq(audited.items[0].data.flags['cripta-wiki-sync']?.legendaryUse?.cost,2,JSON.stringify(audited.unsupported));
+  eq(Object.values(audited.items[1].data.system.activities)[0]?.save.dc.formula,'17',JSON.stringify(audited.unsupported));
+  eq(audited.items[2].data.system.activities[attackId].damage.parts,[]);
+  ok(audited.assumptions.some(n=>n.includes('Moneta di Mida')),JSON.stringify(audited.unsupported));
+  eq(audited.items[3].data.system.activities[attackId].damage.parts.length,1,JSON.stringify(audited.unsupported));
+  eq(audited.items[3].data.system.activities[attackId].attack.bonus,'8');
+  audited.items[3]=structuredClone(audited.base.items[3]);
+  const unsafe=structuredClone(audited);unsafe.actor.name='Sostituzione';
+  eq((await call('/'+auditId+'/confirm',{draft:unsafe})).status,409);
+  audited.items[0]=structuredClone(audited.base.items[0]);
+  const accepted=await call('/'+auditId+'/confirm',{draft:audited});eq(accepted.status,200,JSON.stringify(accepted.body));
+  const payload=JSON.parse((await db.prepare("SELECT payload FROM managed_actor_commands WHERE status='pending'").first()).payload);
+  eq(payload.document.operations.map(o=>[o.operation,o.target.id]),[['update',effectId]]);
+  if(withBlocks)ok(payload.document.operations[0].patches.some(p=>p.path==='flags.khuzoe-automations.composition'));
+  eq(requests.length,start+1);
+  await db.prepare("UPDATE managed_actor_commands SET status='applied',payload=json_set(payload,'$.status','applied')").run();
+  const empty=structuredClone(staged);empty.snapshot.actor.items=[];await seed(snapshotKey,empty);
+  eq((await call('',{requestId:crypto.randomUUID(),mode:'automate',details:''})).status,409);
+  eq(requests.length,start+1,'No charge if the source has no automation candidates');
  }
  eq([...kv],beforeKV,'All original KV bytes unchanged');eq(writes,[],'No original KV put/delete');
  console.log(`Whole NPC Worker: ${checks} checks passed: real D1 routes, one-group queue, idempotence, privacy, version gates, translation and preserved KV. No paid calls.`);

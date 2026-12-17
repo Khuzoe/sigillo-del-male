@@ -32,6 +32,9 @@
         const posePickers = Object.fromEntries(["idle", "hover"].map(phase =>
             [phase, poseReferencePicker(dialog.querySelector("[data-pose-" + phase + "]"), phase, controls)]));
         el("name").textContent = actor.name;
+        window.CriptaImagePrompt?.attach(el("idle-direction"), {actor,token,kind:"npc-idle",title:"Posa a riposo"});
+        window.CriptaImagePrompt?.attach(el("direction"), {actor,token,kind:"npc-hover",title:"Posa al passaggio del mouse",
+            context:() => el("idle-direction").value});
         document.body.append(dialog);
         const controller = new AbortController(), images = {};
         let state, job, busy = false, applying = false, timer, pending, storageKey, source = "current";

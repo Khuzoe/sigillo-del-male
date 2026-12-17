@@ -9,25 +9,29 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&family=Montserrat:wght@400;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="../../assets/css/abyssal.css?v=20260715-sidebar-visual2">
+    <link rel="stylesheet" href="../../assets/css/abyssal.css?v=20261212-portrait-fit">
     <link rel="stylesheet" href="../../assets/css/pages/managed-actors.css?v=20260714-campaign-items1" data-page-style>
 
-    <link rel="stylesheet" href="../../assets/css/pages/managed-actor-modern.css?v=20261127-card-1600" data-page-style data-retry-style>
+    <link rel="stylesheet" href="../../assets/css/pages/managed-actor-modern.css?v=20261214-token-webm" data-page-style data-retry-style>
     <link rel="stylesheet" href="../../assets/css/pages/managed-npc-workspace.css?v=20260919-npc-dossier" data-page-style>
     <link rel="stylesheet" href="../../assets/css/pages/managed-npc-dossier.css?v=20261211-ink-alignment" data-page-style>
     <link rel="stylesheet" href="../../assets/css/pages/managed-economy.css?v=20260719-economy1" data-page-style>
     <link rel="stylesheet" href="../../assets/css/components/page-layout.css?v=20260915-layout1" data-page-style>
     <link rel="stylesheet" href="../../assets/css/pages/managed-npc-editor.css?v=20260924-midi-roll1" data-page-style>
     <link rel="stylesheet" href="../../assets/css/pages/npc-sheet-editor.css?v=20261031-edit1" data-page-style>
-    <link rel="stylesheet" href="../../assets/css/pages/managed-npc-reader.css?v=20261211-dossier-cover" data-page-style>
+    <link rel="stylesheet" href="../../assets/css/pages/managed-npc-reader.css?v=20261212-portrait-fit" data-page-style>
+    <link rel="stylesheet" href="../../assets/css/pages/managed-npc-folio.css?v=20261212-company" data-page-style>
+    <link rel="stylesheet" href="../../assets/css/pages/managed-character-sections.css?v=20261212-company" data-page-style>
     <link rel="stylesheet" href="../../assets/css/components/npc-avatar-generator.css?v=20261201-pose-refs" data-page-style>
     <link rel="stylesheet" href="../../assets/css/components/dossier-writer.css?v=20261211-transparent-ink" data-page-style>
-    <link rel="stylesheet" href="../../assets/css/components/npc-ability-generator.css?v=20261031-edit1" data-page-style>
+    <link rel="stylesheet" href="../../assets/css/components/npc-ability-generator.css?v=20261215-npc" data-page-style>
     <link rel="stylesheet" href="../../assets/css/components/npc-ability-icons.css?v=20261127-only-active" data-page-style>
     <link rel="stylesheet" href="../../assets/css/components/icon-reference-picker.css?v=20261120-icon-refs" data-page-style>
     <link rel="stylesheet" href="../../assets/css/components/ability-translations.css?v=20261117-player1" data-page-style>
-    <link rel="stylesheet" href="../../assets/css/components/npc-ai-tools.css?v=20261123-pose-preview" data-page-style>
-    <link rel="stylesheet" href="../../assets/css/components/npc-sheet-ai.css?v=20261205-overlaps" data-page-style>
+    <link rel="stylesheet" href="../../assets/css/components/npc-ai-tools.css?v=20261215-automation" data-page-style>
+    <link rel="stylesheet" href="../../assets/css/components/npc-sheet-ai.css?v=20261215-automation" data-page-style>
+    <link rel="stylesheet" href="../../assets/css/components/wiki-interface.css?v=20261212-wiki" data-page-style>
+    <link rel="stylesheet" href="../../assets/css/components/image-prompt.css?v=20261217-astra" data-page-style>
 </head>
 <body class="page-managed-actor site-layout">
     <nav class="sidebar" id="sidebar-container"></nav>
@@ -42,21 +46,23 @@
     <script src="../../assets/js/shared/media-service.js?v=20260713-managed-player1"></script>
 
     <script src="../../assets/js/shared/image-adjust.js?v=20260713-frame-circle6"></script>
+    <script src="../../assets/js/shared/roster-media.js?v=20261216-gallery"></script>
     <script src="../../assets/js/shared/npc-categories.js?v=20261107-uncategorized-campaigns1"></script>
     <script src="../../assets/js/shared/skill-tree-sheet.js?v=20261125-scoped"></script>
-    <script src="../../assets/js/shared/managed-player-extensions.js?v=20261211-tree-icons"></script>
+    <script src="../../assets/js/shared/image-prompt.js?v=20261217-astra"></script>
+    <script src="../../assets/js/shared/managed-player-extensions.js?v=20261217-astra"></script>
     <script src="../../assets/js/shared/economy-service.js?v=20260720-merchant-currency1"></script>
-    <script src="../../assets/js/shared/npc-avatar-generator.js?v=20261125-player-images"></script>
-    <script src="../../assets/js/shared/npc-drop-generator.js?v=20261106-drop"></script>
-    <script src="../../assets/js/shared/npc-ability-generator.js?v=20261127-card"></script>
-    <script src="../../assets/js/shared/npc-ability-icons.js?v=20261205-bulk-apply"></script>
+    <script src="../../assets/js/shared/npc-avatar-generator.js?v=20261217-astra"></script>
+    <script src="../../assets/js/shared/npc-drop-generator.js?v=20261217-astra"></script>
+    <script src="../../assets/js/shared/npc-ability-generator.js?v=20261217-astra"></script>
+    <script src="../../assets/js/shared/npc-ability-icons.js?v=20261217-astra"></script>
     <script src="../../assets/js/shared/ability-translations.js?v=20261117-player1"></script>
-    <script src="../../assets/js/shared/npc-sheet-ai.js?v=20261205-legendary-review"></script>
+    <script src="../../assets/js/shared/npc-sheet-ai.js?v=20261215-automation"></script>
     <script src="../../assets/js/shared/npc-suggestions.js?v=20261119-consigli"></script>
-    <script src="../../assets/js/shared/npc-poses.js?v=20261201-pose-refs"></script>
-    <script src="../../assets/js/shared/actor-card.js?v=20261127-card-1600"></script>
-    <script src="../../assets/js/shared/npc-ai-tools.js?v=20261211-transparent-ink"></script>
+    <script src="../../assets/js/shared/npc-poses.js?v=20261217-astra"></script>
+    <script src="../../assets/js/shared/actor-card.js?v=20261217-astra"></script>
+    <script src="../../assets/js/shared/npc-ai-tools.js?v=20261215-automation"></script>
     <script src="../../assets/js/shared/npc-forms.js?v=20261203-form-carousel"></script>
-    <script src="../../assets/js/pages/managed-actor.js?v=20261211-transparent-ink"></script>
+    <script src="../../assets/js/pages/managed-actor.js?v=20261217-astra"></script>
 </body>
 </html>

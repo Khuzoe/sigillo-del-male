@@ -1,4 +1,5 @@
-import {nativeGet, nativeSet, nativeEqual, nativeDiff, nativeValidateChanges, nativeEditorSource, nativeValidateValue, nativeActivitiesAmbiguous, nativeLegendaryUse, canUseAsLegendary, LEGENDARY_USE_PATH} from "./npc-native-model.mjs?v=20261205-legendary";
+import {PATH as PLAN,describe as describeRule,validatePlan} from "./khuzoe-rules.mjs";
+import {nativeGet, nativeSet, nativeEqual, nativeDiff, nativeValidateChanges, nativeEditorSource, nativeValidateValue, nativeActivitiesAmbiguous, nativeLegendaryUse, canUseAsLegendary, LEGENDARY_USE_PATH} from "./npc-native-model.mjs?v=20261215-npc";
 import {decodeNpcAiValue,validateNpcDomainFields,NPC_AI_ACTIVITY_TYPES} from './npc-ai-values.mjs';
 import {combineNpcAiFields,NpcAiFieldConflict} from './npc-ai-field-changes.mjs';
 import {normalizeNpcItemMechanics, NpcItemMechanicsError} from './npc-item-mechanics.mjs';
@@ -6,7 +7,7 @@ import {nativePreserveActivityReferences,nativeEffectsAmbiguous} from './npc-nat
 export {nativeAbilityAutomationWarnings,nativeEffectsAmbiguous} from './npc-native-automation.mjs';
 
 export const NATIVE_ABILITY_EDIT_FORMAT = "npc-native-ability-edit-v1";
-export const NATIVE_ABILITY_EDIT_COMPILER_VERSION = 10;
+export const NATIVE_ABILITY_EDIT_COMPILER_VERSION = 11;
 const clone = value => value === undefined ? undefined : structuredClone(value);
 const object = properties => ({type:"object",properties,required:Object.keys(properties),additionalProperties:false});
 const string = {type:"string"};
@@ -37,6 +38,11 @@ export function nativeAbilityEditProjection(item,legacyBonuses=false) {
   const source=nativeEditorSource(item,"Item"),system=project(source.system||{},"system",legacyBonuses);
   for(const key of ["source","sourceItem","advancement"])delete system[key];
   const publicFlags=flags(source.flags,legacyBonuses), use=source.type!=='npc'&&nativeLegendaryUse(source.flags);
+  const plan=nativeGet(source,PLAN);
+  if(plan && ["feat","weapon","equipment","tool","consumable","spell"].includes(source.type)){
+    // Project only recognized rules. Private/older module data stays on the original.
+    try{validatePlan(plan,system.activities||{});publicFlags["khuzoe-automations"].composition=clone(plan);}catch{}
+  }
   if(use)publicFlags['cripta-wiki-sync']={legendaryUse:use};
   return {name:source.name,system,flags:publicFlags,effects:(source.effects||[]).filter(effect=>(effect.system?.changes||[]).every(change=>/^system\./.test(change.key||"")&&!blocked(change.key,legacyBonuses)&&change.type!=="custom")).map(effect=>{
     const result={};
@@ -135,6 +141,8 @@ function assignCreatedIds(item,baseline) {
     if(Object.hasOwn(effect,'label')&&!Object.hasOwn((original.effects||[]).find(value=>value._id===id)||{},'label'))delete effect.label;
   }
   const activityId=id=>maps.A.get(id)||id,effectId=id=>maps.E.get(id)||id;
+  const plan=nativeGet(item,PLAN);
+  if(plan?.rules)for(const r of plan.rules)if(r?.activity)r.activity=activityId(r.activity);
   const alternate=nativeGet(item,LEGENDARY_USE_PATH);
   if(alternate && typeof alternate==='object')alternate.activityId=activityId(alternate.activityId);
   for(const [id,activity]of Object.entries(nextActivities)) {
@@ -247,7 +255,7 @@ export function validateNativeAbilityEditDraft(draft,baseline,capabilities={},al
   }
   const patches=nativeDiff(base,draft.item,"Item",{isAdmin:false,embeddedEffects:true});
   for(const patch of patches) {
-    if(!allowed(patch.path))throw new Error(`L’AI non può modificare questo campo: ${patch.path}`);
+    if(!allowed(patch.path)&&!(patch.path===PLAN&&[3,4].includes(capabilities?.npcCatalog)))throw new Error(`L’AI non può modificare questo campo: ${patch.path}`);
     if(patch.op==="set")assertData(patch.value,patch.path);
   }
   const original=baseline?nativeEditorSource(baseline,"Item"):{_id:draft.itemId,type:draft.itemType,...base},next=nativeEditorSource(reconcile(original,base,draft.item),"Item");
@@ -272,7 +280,7 @@ export function validateNativeAbilityEditDraft(draft,baseline,capabilities={},al
   validateMechanics(next,original,capabilities,unresolvedTypes);
   validateNpcDomainFields(original,next,'Item');
   const actual=nativeDiff({name:original.name,system:original.system,flags:original.flags||{},effects:original.effects||[]},{name:next.name,system:next.system,flags:next.flags||{},effects:next.effects||[]},"Item",{isAdmin:false,embeddedEffects:true});
-  if(actual.length)nativeValidateChanges(original,{type:"Item",id:draft.itemId},actual,{isAdmin:false,embeddedEffects:true});
+  if(actual.length)nativeValidateChanges(original,{type:"Item",id:draft.itemId},actual,{isAdmin:false,embeddedEffects:true,npcCatalog:capabilities.npcCatalog});
   for(const effect of original.effects||[])if(effect.flags?.['khuzoe-automations']?.npcRule&&!nativeEqual(effect,(next.effects||[]).find(value=>value._id===effect._id)))throw new Error("Modifica le condizioni dagli effetti dell’attività: questo effetto è generato automaticamente.");
   if(new TextEncoder().encode(JSON.stringify(draft)).length>320*1024)throw new Error("Bozza troppo grande.");
   return {...clone(draft),capabilities:clone(capabilities),generatedEffects:(original.effects||[]).filter(effect=>effect.flags?.["khuzoe-automations"]?.npcRule).map(effect=>effect._id),base:clone(base),item:nativeAbilityEditProjection(next)};
@@ -317,7 +325,29 @@ function repairLegendaryActivity(item,baseline,choose){
   if(!Number.isInteger(index)||!issue.choices[index])throw issue;
   const choice=issue.choices[index];nativeSet(item,LEGENDARY_USE_PATH,choice.value,choice.op==='delete');
 }
-export function compileNativeAbilityEdit(proposal,baseline,capabilities={},allowItemCorrection=false,chooseField) {
+// AI proposals use a typed operation. Raw changes never grant access to module flags.
+function applyBlockChange(item,change,capabilities) {
+  if(change==null)return;
+  const {mode,rules}=change;
+  if(!Array.isArray(rules)||!["keep","append","replace","remove"].includes(mode)||
+      (["append","replace"].includes(mode)!==Boolean(rules.length)))throw new Error("Operazione sulle automazioni non valida.");
+  if(mode==="keep")return;
+  if(![3,4].includes(capabilities?.npcCatalog))throw new Error("Questa scheda non accetta blocchi Khuzoe. Sincronizzala con Wiki Sync aggiornato.");
+  if(mode==="remove"){nativeSet(item,PLAN,undefined,true);return;}
+  const rows=mode==="append"?clone(nativeGet(item,PLAN)?.rules||[]):[];
+  const canonical=rule=>{
+    const row=clone(rule);
+    if(row?.once===false)delete row.once;
+    if(row?.ask===false)delete row.ask;
+    return row;
+  };
+  for(const rule of rules){
+    const row=canonical(rule);
+    if(!rows.some(old=>nativeEqual(canonical(old),row)))rows.push(row);
+  }
+  nativeSet(item,PLAN,{version:1,rules:rows});
+}
+export function compileNativeAbilityEdit(proposal,baseline,capabilities={},allowItemCorrection=false,chooseField,complete) {
   if(!Array.isArray(proposal?.changes)||proposal.changes.length>256)throw new Error("Modifiche generate non valide.");
   const base=nativeAbilityEditProjection(baseline),item=clone(base);
   const decoded=proposal.changes.map(change=>{
@@ -328,6 +358,10 @@ export function compileNativeAbilityEdit(proposal,baseline,capabilities={},allow
   });
   const choose=issue=>{describeLegendaryChoices(issue,base,decoded);return chooseField?.(issue);};
   for(const change of combineNpcAiFields(decoded,base,choose))nativeSet(item,change.path,change.value,change.op==='delete');
+  applyBlockChange(item,proposal.blocks,capabilities);
+  if(proposal.blocks && proposal.blocks.mode!=="keep" && (nativeActivitiesAmbiguous(baseline)||
+    (nativeGet(baseline,PLAN)!==undefined&&!nativeGet(base,PLAN))))throw new Error("I blocchi esistenti richiedono una verifica manuale. Nessuna sostituzione automatica.");
+  complete?.(item,baseline,proposal);
   assignCreatedIds(item,baseline);
   if(allowItemCorrection&&chooseField&&decoded.some(c=>c.path===LEGENDARY_USE_PATH))repairLegendaryActivity(item,baseline,chooseField);
   return validateNativeAbilityEditDraft({version:1,format:NATIVE_ABILITY_EDIT_FORMAT,itemId:baseline._id,itemType:baseline.type,base,item,
@@ -340,7 +374,7 @@ export function nativeAbilityEditChanges(draft,baseline,capabilities={}) {
 }
 export function nativeAbilityEditSummary(draft) {
   const patches=nativeDiff(draft.base,draft.item,"Item",{isAdmin:false,embeddedEffects:true});
-  return [draft.summary,`${patches.length} ${patches.length===1?"campo modificato":"campi modificati"} nella capacità esistente.`].filter(Boolean);
+  return [draft.summary,`${patches.length} ${patches.length===1?"campo modificato":"campi modificati"} nella capacità esistente.`,...(nativeGet(draft.item,PLAN)?.rules||[]).map(r=>describeRule(r))].filter(Boolean);
 }
 
 export const nativeAbilityEditDiff = draft => nativeDiff(draft.base,draft.item,"Item",{isAdmin:false,embeddedEffects:true});

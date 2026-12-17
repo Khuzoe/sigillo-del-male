@@ -356,12 +356,12 @@
                 <article class="player-transformation-card ${isBaseEntry ? 'is-base' : ''} ${managedByFoundry ? 'is-managed-actor' : ''}" data-transformation-id="${escapeHtml(entry.id)}">
                     ${isBaseEntry || managedByFoundry ? `
                     <div class="player-transformation-token ${image ? 'has-image' : ''} ${isBaseEntry ? 'is-base' : ''}" title="${managedByFoundry ? 'Variante condivisa tra sito e Foundry' : 'Token base del personaggio'}">
-                        ${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(title)}">` : `<span>${escapeHtml(initials)}</span>`}
+                        ${image ? (window.CriptaRosterMedia?.videoMarkup?.(image, title, true) || `<img src="${escapeHtml(image)}" alt="${escapeHtml(title)}">`) : `<span>${escapeHtml(initials)}</span>`}
                         <small><i class="fas ${managedByFoundry ? 'fa-cloud' : 'fa-home'}"></i> ${managedByFoundry ? 'Condivisa' : 'Base'}</small>
                     </div>
                     ` : `
                     <button type="button" class="player-transformation-token ${image ? 'has-image' : ''}" data-transformation-action="upload" data-transformation-id="${escapeHtml(entry.id)}" ${canEditEntry ? '' : 'disabled'} title="${canEditEntry ? 'Carica token personalizzato' : 'Token personalizzato'}">
-                        ${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(title)}">` : `<span>${escapeHtml(initials)}</span>`}
+                        ${image ? (window.CriptaRosterMedia?.videoMarkup?.(image, title, true) || `<img src="${escapeHtml(image)}" alt="${escapeHtml(title)}">`) : `<span>${escapeHtml(initials)}</span>`}
                         ${canEditEntry ? '<small><i class="fas fa-upload"></i> Cambia</small>' : ''}
                     </button>
                     `}

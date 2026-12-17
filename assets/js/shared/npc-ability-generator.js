@@ -1,24 +1,29 @@
 (function () {
     "use strict";
-    const schemaUrl = new URL("npc-ability-schema.mjs?v=20261113-fields4", document.currentScript.src).href;
-    const nativeUrl = new URL("npc-native-ability.mjs?v=20261113-fields4", document.currentScript.src).href;
+    const reviewUrl = new URL("npc-ai-review.mjs?v=20261215", document.currentScript.src).href;
+    const rulesUrl = new URL("khuzoe-editor.mjs?v=20261214-rules4", document.currentScript.src).href;
+    const schemaUrl = new URL("npc-ability-schema.mjs?v=20261214-rules4", document.currentScript.src).href;
+    const nativeUrl = new URL("npc-native-ability.mjs?v=20261214-rules4", document.currentScript.src).href;
     const editorUrl = new URL("npc-sheet-editor.mjs?v=20261113-fields4", document.currentScript.src).href;
-    const editUrl=new URL("npc-native-ability-edit.mjs?v=20261123-damage",document.currentScript.src).href;
+    const editUrl=new URL("npc-native-ability-edit.mjs?v=20261215-npc",document.currentScript.src).href;
     window.CriptaAbilityGenerator = {open};
     async function open({actor, token, onQueued, initialDetails = "", editorAdapters = {}, targetItem = null}) {
         if (document.querySelector("[data-ability-generator]")) return;
-        const {validateAbility, abilitySummary, DAMAGE_TYPES, CONDITIONS, ABILITIES, LABELS} = await import(schemaUrl);
+        const [{validateAbility, abilitySummary, DAMAGE_TYPES, CONDITIONS, ABILITIES, LABELS},{renderReview}] = await Promise.all([import(schemaUrl),import(reviewUrl)]);
         const app = window.CriptaApp;
         const base = `api/managed-actors/${encodeURIComponent(actor.worldId)}/${encodeURIComponent(actor.actorId)}/ability-generation`;
         const baseKey = `ability-generation:${app.campaigns.currentId()}:${actor.worldId}:${actor.actorId}`;
-        const nativeClient=(actor.campaignId||app.campaigns.currentId())==="cripta-di-sangue",editing=Boolean(targetItem),key=editing?`${baseKey}:edit:${targetItem.id}`:nativeClient?`${baseKey}:native`:baseKey;
+        const nativeClient=["cripta-di-sangue","mago-folle","oltre-il-velo"].includes(actor.campaignId||app.campaigns.currentId()),editing=Boolean(targetItem),key=editing?`${baseKey}:edit:${targetItem.id}`:nativeClient?`${baseKey}:native`:baseKey;
         const readLocal = k => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } };
         const writeLocal = (k, value) => { try { if (value) sessionStorage.setItem(k, JSON.stringify(value)); else sessionStorage.removeItem(k); } catch {} };
         let retry = readLocal(key)||(nativeClient&&readLocal(baseKey)?{...readLocal(baseKey),legacy:true}:null), job = null, busy = false, enabled = false, canSync = false, canStop = false, loaded = false, timer, closed = false, previewUrl = "", previewId = "";
         let startFresh = Boolean(initialDetails) && !retry;
-        let nativeModule, nativeEditorModule, proposalEditor;
+        let nativeModule, nativeEditorModule, proposalEditor, proposalPlan;
+        const composerAvailable = !editing && actor.definition?.editor?.automation?.composition === 1;
+        const catalog = composerAvailable && [2,3,4].includes(actor.definition.editor.automation.catalog)?actor.definition.editor.automation.catalog:1;
         const isEdit=()=>job?.format==="npc-native-ability-edit-v1";
         const isNative = () => isEdit()||job?.format === "npc-native-ability-v1";
+        const canCompose=()=>isEdit()?[3,4].includes(job?.draft?.capabilities?.npcCatalog):composerAvailable;
         const validate = value => isEdit()?nativeModule.validateNativeAbilityEditDraft(value,undefined,job.draft.capabilities):isNative() ? nativeModule.validateNativeAbilityDraft(value) : validateAbility(value);
         const controller = new AbortController(), previousFocus = document.activeElement;
         const dialog = document.createElement("dialog");
@@ -28,17 +33,21 @@
         dialog.innerHTML = `<header><div><small>CAPACITÀ NPC</small><h2 id="ability-generator-title">Crea abilità con AI</h2></div><button type="button" data-close aria-label="Chiudi">×</button></header>
           <div class="npc-avatar-generator__body">
             <p data-name></p><p class="npc-avatar-generator__status" data-status role="status" aria-live="polite">Caricamento…</p><details data-error-details class="npc-generation-error-details" hidden><summary>Dettagli del problema</summary><pre data-error-reference></pre></details>
-            <details data-request-panel open><summary>La richiesta</summary><div><label class="npc-avatar-generator__direction">Cosa deve fare?<textarea data-prompt maxlength="2000" rows="3" placeholder="Morde un bersaglio entro 10 piedi. Un TS Costituzione evita danni necrotici aggiuntivi, che curano il mostro."></textarea></label>
+            <details data-request-panel open><summary>La richiesta</summary><div><p class="npc-ai-guide" data-guide></p><label class="npc-avatar-generator__direction">Cosa deve fare?<textarea data-prompt maxlength="2000" rows="3" placeholder="Un morso lacerante. Se colpisce, il bersaglio deve superare un TS Costituzione o restare avvelenato per un round."></textarea></label>
             <label class="npc-ability-check"><input type="checkbox" data-with-icon> Genera anche l’icona dall’avatar · 512 × 512</label>
-            <p class="npc-avatar-generator__hint">Generando un’icona, se manca la card Foundry del personaggio viene generata anche quella a qualità extra-alta.</p>
+            <p class="npc-avatar-generator__hint" data-image-help hidden>Se la carta Foundry manca, con l’icona verrà generata anche la carta a qualità extra alta.</p>
             <p class="npc-avatar-generator__hint">La scheda dell’NPC viene inviata a OpenAI per proporre valori coerenti. Con l’icona viene inviato anche l’avatar. Ogni generazione usa il budget API.</p></div></details>
+            <div data-icon-prompt-panel hidden>
+              <label class="npc-avatar-generator__direction">Prompt per l’icona (facoltativo)<textarea data-icon-direction maxlength="1500" rows="2" placeholder="Un gesto o un simbolo riconoscibile anche in piccolo"></textarea></label>
+            </div>
             <p data-stop-note class="npc-avatar-generator__hint" hidden>Interrompere l’attesa libera il generatore e conserva la bozza già pronta. Non garantisce l’annullamento del costo della chiamata.</p><section data-proposal hidden>
-              <div class="npc-ability-heading"><div><h3 data-proposal-name>La tua proposta</h3><details data-summary-panel open><summary>Come funziona</summary><section class="npc-ability-summary" aria-label="Come funziona"><div data-summary></div></section></details></div><div class="npc-ability-icon"><img data-icon alt="Icona della capacità" hidden><button type="button" data-icon-generate>Genera icona</button><label class="npc-ability-check"><input type="checkbox" data-use-icon checked> Usa questa icona</label></div></div>
+              <div class="npc-ability-heading"><div><h3 data-proposal-name>La tua proposta</h3><div class="npc-ai-review" data-mechanics></div><details data-summary-panel><summary>Dettagli della proposta</summary><section class="npc-ability-summary" aria-label="Come funziona"><div data-summary></div></section></details></div><div class="npc-ability-icon"><img data-icon alt="Icona della capacità" hidden><button type="button" data-icon-generate>Genera icona</button><label class="npc-ability-check"><input type="checkbox" data-use-icon checked> Usa questa icona</label></div></div>
+              <p data-unsupported role="note"></p><button type="button" class="npc-sheet-button is-subtle" data-edit-rules hidden>Automazioni della bozza</button>
               <p data-icon-status class="npc-avatar-generator__hint"></p>
+              <details data-estimates><summary>Valori stimati e bilanciamento</summary><p data-balance></p><ul data-assumptions></ul></details>
               <details class="npc-ability-edit"><summary>Modifica valori, effetti e icona</summary><form data-fields novalidate></form></details>
               <details data-change-review hidden><summary>Cosa cambia</summary><div data-changes></div></details><div data-native-proposal hidden></div>
-              <details open><summary>Bilanciamento e ipotesi dell’ultima proposta AI</summary><p data-balance></p><ul data-assumptions></ul></details>
-              <p data-unsupported class="is-error" role="alert"></p>
+
               <p data-validation class="is-error" role="alert"></p>
             </section>
           </div>
@@ -47,7 +56,16 @@
         const el = s => dialog.querySelector(s);
         if(editing){el("[data-confirm]").textContent="Applica modifiche";el("#ability-generator-title").textContent="Modifica abilità con AI";el("[data-prompt]").previousSibling.textContent="Cosa vuoi cambiare?";el("[data-prompt]").placeholder="Aggiungi una cura pari ai soli danni necrotici del morso. Mantieni gli altri danni e il tiro per colpire.";el("footer > span").textContent="La capacità esistente cambia soltanto alla conferma. Controlla la bozza prima di inviarla a Foundry.";}
         el("[data-name]").textContent = editing?`${actor.name} · ${targetItem.name}`:actor.name;
-        el("[data-with-icon]").checked = !editing&&Boolean(actor.media?.avatar?.path);
+        el("[data-guide]").textContent=(editing
+            ? "Cambia solo l’abilità selezionata. Indica cosa modificare e quali valori mantenere. "
+            : "Descrivi una sola abilità. Indica cosa succede, a chi e quando. ")+
+            "L’AI completa i valori mancanti e segnala le parti da risolvere al tavolo. Per un effetto di solo controllo scrivi “nessun danno”.";
+        const iconDirection = el("[data-icon-direction]");
+        iconDirection.value = retry?.body?.iconDirection || "";
+        window.CriptaImagePrompt?.attach(iconDirection, {actor,token,kind:"ability-icon",title:"Icona dell’abilità",
+            context:() => [targetItem?.name, el("[data-prompt]").value, !startFresh && job?.draft?.name, !startFresh && job?.draft?.item?.name]});
+        el("[data-with-icon]").addEventListener("change",()=>{controls();el("[data-image-help]").hidden=!el("[data-with-icon]").checked;});
+        el("[data-with-icon]").checked = false;
         if (startFresh) el("[data-prompt]").value = String(initialDetails).slice(0, 2000);
         if (retry?.body?.details) el("[data-prompt]").value = retry.body.details;
         const status = (message, error = false) => { el("[data-status]").textContent = message; el("[data-status]").classList.toggle("is-error", error); };
@@ -73,19 +91,56 @@
             el("[data-fields]").querySelectorAll("[data-field]").forEach(control => set(draft, control.dataset.field, control.type === "checkbox" ? control.checked : control.type === "number" ? Number(control.value) : control.value));
             if(!isNative()) { draft.healing.fraction = Number(draft.healing.fraction);
             draft.conditions = Array.from(el("[data-fields]").querySelectorAll("[data-condition]:checked"), c => c.value); }
+            if (proposalPlan) setPlan(draft, proposalPlan);
             return draft;
         }
+        function getPlan(draft) {
+            return isNative() ? draft.item.flags?.["khuzoe-automations"]?.composition : draft.automations ? {version:1,rules:draft.automations} : null;
+        }
+        function setPlan(draft, plan) {
+            if (isNative()) {
+                const flags=(draft.item.flags??={})["khuzoe-automations"]??={};
+                if(plan.rules.length) flags.composition=structuredClone(plan);
+                else delete flags.composition;
+            } else if(plan.rules.length) draft.automations=structuredClone(plan.rules);
+            else delete draft.automations;
+        }
+        el("[data-edit-rules]").addEventListener("click", async () => {
+            if(!canCompose() || !job?.draft || locked()) return;
+            try {
+                const jobId=job.id, {openEditor,attackOptions}=await import(rulesUrl);
+                if (closed || locked() || job?.id!==jobId) return;
+                const draft=readDraft();
+                const activities=isNative()
+                    ? Object.fromEntries(Object.entries(draft.item.system.activities??{}).map(([id,a])=>[id,a.name||a.type||id]))
+                    : {primary:"Attività principale",...(draft.mode==="attack"&&draft.save?.enabled?{extra:"Effetto aggiuntivo"}:{})};
+                openEditor({name:isNative()?draft.item.name:draft.name,activities,catalog:isEdit()?draft.capabilities.npcCatalog:catalog,
+                    activityTypes:isNative()?Object.fromEntries(Object.entries(draft.item.system.activities??{}).map(([id,a])=>[id,a.type])):{primary:draft.mode,extra:draft.save?.enabled?"save":""},attacks:attackOptions(actor.definition.items),plan:getPlan(draft)??{version:1,rules:[]},
+                    submit:"Applica alla bozza",success:"Modifica locale. Salva la bozza o conferma la capacità.",
+                    save:async plan=>{
+                        if(closed || locked() || job?.id!==jobId)throw Error("La bozza è cambiata. Riapri le automazioni.");
+                        const next=readDraft();
+                        setPlan(next,plan);validate(next);
+                        proposalPlan=structuredClone(plan);
+                        writeLocal(`${key}:${job.id}`,next);
+                        el("[data-summary-panel]").open=true;
+                        controls();
+                    }});
+            }catch(error){status(error.message,true);}
+        });
         function preview() {
             if (!job?.draft || startFresh) return false;
             try {
                 const draft = validate(readDraft());
+                if(!isNative())el("[data-summary-panel]").open=true;
                 el("[data-proposal-name]").textContent = isNative()?draft.item.name:draft.name;
                 el("[data-validation]").textContent = "";
                 el("[data-summary]").replaceChildren(...(isNative()?(isEdit()?nativeModule.nativeAbilityEditSummary(draft):nativeModule.nativeAbilitySummary(draft)):abilitySummary(draft)).map(text => { const p = document.createElement("p"); p.textContent = text; return p; }));
                 if(isEdit())renderChanges(draft);
-                const warnings=[...new Set([...draft.unsupported,...(isNative()?nativeModule.nativeAbilityAutomationWarnings(draft.item):[])])];const notice=el('[data-unsupported]');notice.classList.remove('is-error');notice.setAttribute('role','note');notice.textContent=warnings.length?`Avvisi sulle automazioni · gestione manuale del GM: ${warnings.join('; ')} Puoi confermare.`:'';
+                const warnings=[...draft.unsupported,...(isNative()?nativeModule.nativeAbilityAutomationWarnings(draft.item):[])];
+                renderReview(el('[data-mechanics]'),isNative()?[{item:draft.item}]:[],warnings,el('[data-unsupported]'));
                 return !isEdit()||nativeModule.nativeAbilityEditDiff(draft).length>0;
-            } catch (error) { el("[data-validation]").textContent = error.message; return false; }
+            } catch (error) { el("[data-mechanics]").replaceChildren();el("[data-validation]").textContent = error.message; return false; }
         }
         function controls() {
             const valid = preview();
@@ -93,11 +148,22 @@
             el("[data-stop]").disabled = busy || !running();
             el("[data-stop-note]").hidden = !running() || !canStop;
             el("[data-generate]").disabled = busy || running() || !loaded || !enabled || job?.status === "confirming";
-            el("[data-generate]").textContent = retry ? "Riprova invio" : running() ? "Generazione in corso…" : startFresh ? (editing?"Genera modifica":"Genera questa abilità") : job?.draft && job.status !== "accepted" ? "Rivedi con AI" : editing?"Genera modifica":"Genera proposta";
+            el("[data-generate]").textContent = retry ? "Riprova invio" : running() ? "Generazione in corso…" : startFresh ? (editing?"Genera modifica":"Genera questa abilità") : job?.draft && job.status !== "accepted" ? "Rivedi con AI" : job?.status==="accepted"?"Nuova richiesta":editing?"Genera modifica":"Genera proposta";
             el("[data-confirm]").disabled = startFresh || busy || running() || Boolean(retry) || !canSync || !(job?.status === "confirming" || (job?.status === "ready" && valid && (!job.iconId || previewId === job.iconId || !el("[data-use-icon]").checked)));
             el("[data-confirm]").textContent = job?.status === "confirming" ? "Completa invio" : editing?"Applica modifiche":"Aggiungi abilità";
-            el("[data-new-request]").hidden=!editing||!job?.draft||startFresh;
-            el("[data-new-request]").disabled=locked();
+            el("[data-new-request]").hidden=!job?.draft||startFresh||running()||job.status==="accepted";
+            el("[data-new-request]").textContent=editing?"Nuova richiesta":"Nuova abilità";
+            el("[data-new-request]").disabled=busy||Boolean(retry)||job?.status==="confirming";
+            const editRules = el("[data-edit-rules]");
+            editRules.hidden = !canCompose() || !job?.draft || job.status==="accepted";
+            editRules.disabled = locked();
+            const reviewing=Boolean(job?.draft&&!startFresh&&job.status!=="accepted");
+            el("[data-icon-prompt-panel]").hidden = !reviewing && !el("[data-with-icon]").checked;
+            iconDirection.disabled = busy || running() || Boolean(retry) || (!startFresh && locked());
+            el("[data-save]").hidden=!reviewing;
+            el("[data-confirm]").hidden=!reviewing&&job?.status!=="confirming";
+            el("[data-use-icon]").closest("label").hidden=!job?.iconId;
+            el("[data-generate]").classList.toggle("npc-avatar-generator__confirm",!reviewing);
             el("[data-save]").disabled = startFresh || locked() || !job?.draft;
             el("[data-icon-generate]").disabled = locked() || !enabled || !job?.draft || !actor.media?.avatar?.path;
             el("[data-icon-generate]").textContent = job?.iconId ? "Rigenera icona" : "Genera icona";
@@ -114,9 +180,12 @@
             const host=el("[data-changes]");host.replaceChildren();
             const names={name:"Nome",system:"Regole",activities:"Attività",description:"Descrizione",value:"Valore",npcRules:"Effetti dell’attività",healing:"Cura dai danni",healingTypes:"Danni che curano",damage:"Danni",parts:"Componenti",attack:"Attacco",bonus:"Bonus",save:"Tiro salvezza",dc:"CD",range:"Distanza",uses:"Utilizzi",max:"Massimo",conditions:"Condizioni",rounds:"Durata in round",effects:"Effetti",flags:"Automazioni",activation:"Attivazione",target:"Bersagli"};
             const valueText=value=>value===undefined?"Non impostato":value===null?"Automatico":typeof value==="object"?JSON.stringify(value,null,2):typeof value==="boolean"?(value?"Sì":"No"):String(value);
-            for(const patch of nativeModule.nativeAbilityEditDiff(draft)){const row=document.createElement("div");row.className="npc-ability-change";const label=document.createElement("strong");label.textContent=patch.path.split('.').filter(part=>part!=="khuzoe-automations").map(part=>draft.item.system.activities?.[part]?.name||draft.base.system.activities?.[part]?.name||names[part]||part).join(" › ");const details=document.createElement("details"),summary=document.createElement("summary");summary.textContent="Prima e dopo";const before=document.createElement("pre"),after=document.createElement("pre");before.textContent=valueText(patch.baseValue);after.textContent=patch.op==="delete"?"Rimosso":valueText(patch.value);before.setAttribute("aria-label","Prima");after.setAttribute("aria-label","Dopo");details.append(summary,before,after);row.append(label,details);host.append(row);}
+            for(const patch of nativeModule.nativeAbilityEditDiff(draft)){const row=document.createElement("div");row.className="npc-ability-change";const label=document.createElement("strong");label.textContent=patch.path==="flags.khuzoe-automations.composition"?"Automazioni Khuzoe":patch.path.split('.').filter(part=>part!=="khuzoe-automations").map(part=>draft.item.system.activities?.[part]?.name||draft.base.system.activities?.[part]?.name||names[part]||part).join(" › ");const details=document.createElement("details"),summary=document.createElement("summary");summary.textContent="Prima e dopo";const before=document.createElement("pre"),after=document.createElement("pre");before.textContent=valueText(patch.baseValue);after.textContent=patch.op==="delete"?"Rimosso":valueText(patch.value);before.setAttribute("aria-label","Prima");after.setAttribute("aria-label","Dopo");details.append(summary,before,after);row.append(label,details);host.append(row);}
         }
         function renderFields(draft) {
+            el("[data-estimates]").open=Boolean(draft.assumptions.length);
+            el("[data-estimates]").hidden=!draft.assumptions.length&&!draft.balance;
+            proposalPlan=canCompose() ? structuredClone(getPlan(draft) ?? null) : null;
             const form = el("[data-fields]"); form.replaceChildren();
             const host=el("[data-native-proposal]");host.replaceChildren();host.hidden=!isNative();proposalEditor=null;
             el(".npc-ability-edit").hidden=isNative();
@@ -129,7 +198,7 @@
                 if (choices.length) for (const [value, text] of choices) { const option = document.createElement("option"); option.value = value; option.textContent = text; control.append(option); }
                 control.dataset.field = path;
                 if (type === "checkbox") { control.checked = Boolean(get(draft, path)); wrapper.className = "npc-ability-check"; }
-                else control.value = get(draft, path);
+                else control.value = get(draft, path)??(path==="attackClassification"?"weapon":"");
                 wrapper.append(span, control); parent.append(wrapper);
             };
             const choices = values => values.map(v => [v, LABELS[v] || v]);
@@ -168,6 +237,7 @@
             field(basics, "flavor", "Descrizione narrativa", "textarea");
             const attack = group("Attacco e danni principali");
             field(attack, "attackKind", "Attacco", "select", [["melee", "Mischia"], ["ranged", "Distanza"]]); field(attack, "attackBonus", "Bonus per colpire", "number");
+            if(catalog>=4)field(attack,"attackClassification","Tipo di attacco","select",[["weapon","Arma"],["spell","Incantesimo"]]);
             field(attack, "damage.formula", "Danni (es. 2d8+4)"); field(attack, "damage.type", "Tipo danni", "select", choices(DAMAGE_TYPES));
             const save = group("Tiro salvezza");
             field(save, "save.enabled", "Richiede TS (dopo il colpo, se è un attacco)", "checkbox"); field(save, "save.ability", "Caratteristica", "select", choices(ABILITIES));
@@ -214,7 +284,7 @@
             else if (!enabled) status("Il generatore deve essere attivato dall’amministratore.");
             else if (!canSync) status(editing?"Ricarica Foundry con Wiki Sync aggiornato e sincronizza questo NPC per modificarne le capacità.":"Puoi preparare una proposta. Per aggiungerla, aggiorna Wiki Sync in Foundry e sincronizza questo NPC.");
             else if(job?.draft&&job.recoveredAt)status("Bozza recuperata senza nuove chiamate AI. Controllala e conferma quando ti convince.");
-            else status(job?.draft ? "Controlla la proposta e conferma quando ti convince." : editing?"Descrivi la modifica: userò la capacità originale e la scheda completa del mostro.":"Descrivi l’abilità: userò le statistiche e le capacità già presenti.");
+            else status(job?.draft ? "Controlla la proposta prima di inviarla a Foundry." : "Userò le statistiche e le abilità già presenti sulla scheda.");
             if (startFresh && !running()) status(job?.status === "confirming" ? "Completa prima l’invio della capacità precedente riaprendo il generatore senza selezionare una nuova idea." : "Idea pronta. Controlla la descrizione e premi Genera questa abilità: l’NPC non è stato modificato.");
             controls();
         }
@@ -250,13 +320,25 @@
             await showJob(data.job);
         }));
         el("[data-generate]").addEventListener("click", () => execute(async () => {
+            if(!retry&&job?.status==="accepted"&&!startFresh){newRequest();return;}
             if (retry) return sendPaid(retry.suffix, retry.body);
             const details = el("[data-prompt]").value.trim();
             if (!details) throw new Error("Descrivi l’abilità o la modifica che desideri.");
             const baseDraft = !startFresh && job?.draft && job.status !== "accepted" ? validate(readDraft()) : null;
-            await sendPaid("", {requestId: crypto.randomUUID(), details, withIcon: el("[data-with-icon]").checked, baseDraft});
+            await sendPaid("", {requestId: crypto.randomUUID(), details, ...(!editing&&!baseDraft?{allowBasic:true}:{}), ...(composerAvailable?{composerVersion:1,catalogVersion:catalog}:{}), withIcon: el("[data-with-icon]").checked, iconDirection:iconDirection.value.trim(), baseDraft});
         }));
-        el("[data-new-request]").addEventListener("click",()=>{startFresh=true;el("[data-proposal]").hidden=true;el("[data-request-panel]").open=true;status("Nuova richiesta sulla scheda attuale. La bozza precedente resta conservata finché non avvii una nuova generazione.");controls();});
+        el("[data-new-request]").addEventListener("click",newRequest);
+        function newRequest(){
+            startFresh=true;
+            el("[data-proposal]").hidden=true;
+            el("[data-request-panel]").open=true;
+            el("[data-prompt]").value="";
+            iconDirection.value="";
+            el("[data-with-icon]").checked=false;
+            el("[data-image-help]").hidden=true;
+            status("La proposta precedente resta disponibile finché non generi quella nuova.");
+            controls();queueMicrotask(()=>el("[data-prompt]").focus());
+        }
         el("[data-save]").addEventListener("click", () => execute(async () => {
             const draft = validate(readDraft());
             const data = await (await request(`/${job.id}/save`, {draft})).json(); job = data.job;
@@ -264,7 +346,7 @@
             writeLocal(`${key}:${job.id}`, null); status("Bozza salvata. Nessuna generazione a pagamento.");
         }));
         el("[data-icon-generate]").addEventListener("click", () => execute(async () => {
-            await sendPaid(`/${job.id}/icon`, {requestId: crypto.randomUUID(), draft: validate(readDraft())});
+            await sendPaid(`/${job.id}/icon`, {requestId: crypto.randomUUID(), iconDirection:iconDirection.value.trim(), draft: validate(readDraft())});
         }));
         el("[data-confirm]").addEventListener("click", () => execute(async () => {
             let icon = "";

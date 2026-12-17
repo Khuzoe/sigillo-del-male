@@ -2,14 +2,20 @@
 
 Anche il proprietario di un personaggio può usare **Genera icone abilità** e **Traduci abilità**. Può confermare insieme più icone selezionate e approvare le traduzioni individualmente. Il Worker verifica la proprietà del personaggio. Gli altri strumenti sono riservati ai gestori della campagna. [Permessi e percorso del personaggio](player-ability-ai.md).
 
-DM e admin aprono **Strumenti AI** dalla barra della scheda, in lettura e in modifica. Il pannello riunisce gli accessi prima distribuiti fra dossier, media, combattimento e inventario:
+DM e admin aprono **Strumenti AI** dalla barra della scheda, in lettura o in modifica. Per un nuovo NPC crea prima la scheda di base dall’elenco e attendi la sincronizzazione con Foundry.
 
-| Sezione | Azioni |
-| --- | --- |
-| Immagini | Genera avatar, Genera token, Genera icone abilità |
-| Abilità | Traduci abilità, Crea abilità, Modifica abilità |
-| Scheda NPC | Modifica scheda NPC, Suggerisci miglioramenti |
-| Bottino | Genera bottino |
+| Cosa vuoi fare | Comando | Esempio |
+| --- | --- | --- |
+| Aggiungere una singola mossa | Crea abilità | «Morde e avvelena per un round se il bersaglio fallisce un TS Costituzione». |
+| Correggere una mossa | Modifica abilità | «Mantieni il tiro per colpire e i danni, aggiungi un TS Saggezza CD 15». |
+| Preparare statistiche e mosse insieme | Modifica scheda NPC | «Guardiano di GS 5, un attacco e una reazione difensiva. Mantieni i nomi». |
+| Completare tiri ed effetti nelle voci già presenti | Automatizza scheda | Lascia vuoto per esaminare tutta la scheda, poi scegli quali proposte applicare. |
+| Configurare azioni descritte nel testo | Modifica scheda NPC → Converti un testo in abilità giocabili | Incolla le regole o lascia il campo vuoto per usare i testi sincronizzati. |
+| Valutare idee senza applicarle | Suggerisci miglioramenti | Scegli una proposta da sviluppare. |
+
+I pannelli **Traduzioni e bottino** e **Immagini e dossier** raccolgono gli altri strumenti disponibili. Generare anche l’icona è facoltativo. Attiva la casella solo se desideri inviare l’avatar come riferimento per l’immagine.
+
+Nella richiesta indica sempre i vincoli importanti, come «nessun danno» oppure «solo se colpisce». L’AI propone i valori mancanti usando il profilo della creatura. Prima della conferma verifica i tiri configurati in **Foundry**, le regole in **Automazioni Khuzoe**, le stime e le eccezioni in **Da gestire al tavolo**. Il multiattacco rimane a discrezione del DM.
 
 **Modifica abilità** mostra attacchi, capacità e incantesimi con ricerca per nome e tipo. Le capacità con modifiche in attesa di Foundry sono disabilitate. Il collegamento contestuale **Modifica con AI** resta anche sulle singole capacità e nell’editor completo.
 

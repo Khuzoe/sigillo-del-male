@@ -1,0 +1,263 @@
+/* Shared reading surfaces. Theme colours and font families live in abyssal.css. */
+body:is(.site-layout, .login-page) {
+    --wiki-body: "Crimson Text", Georgia, serif;
+    --wiki-surface: color-mix(in srgb, var(--campaign-panel) 63%, var(--campaign-base));
+    --wiki-raised: color-mix(in srgb, var(--campaign-panel) 93%, var(--campaign-metal));
+    --wiki-well: color-mix(in srgb, var(--campaign-base) 85%, black);
+    --wiki-rule: rgba(var(--campaign-metal-rgb), .15);
+    --wiki-highlight: linear-gradient(120deg, rgba(var(--campaign-metal-rgb), .065), transparent 59%);
+    --wiki-card: var(--wiki-highlight), var(--wiki-surface);
+    --wiki-radius: 10px;
+    --wiki-inset: clamp(1rem, 1.65vw, 1.75rem);
+    --wiki-label: 600 .72rem/1.45 var(--font-ui);
+    --wiki-title: 600 clamp(1.7rem, 2.45vw, 2.2rem)/1.12 var(--campaign-display);
+    --wiki-name: 600 clamp(1.4rem, 1.75vw, 1.7rem)/1.14 var(--campaign-display);
+    --wiki-text: 400 1.13rem/1.52 var(--wiki-body);
+    color-scheme: dark;
+    accent-color: var(--campaign-metal);
+    & ::selection { background: var(--campaign-metal); color: var(--campaign-base); }
+    & :is(a, button, summary, select, [tabindex], [role="button"]):focus-visible {
+        outline: 2px solid var(--campaign-metal);
+        outline-offset: 2px;
+    }
+    & :is(input, textarea):focus-visible { outline: 2px solid var(--campaign-metal); outline-offset: -2px; }
+    & :is(input, textarea)::placeholder { color: color-mix(in srgb, var(--campaign-muted) 80%, transparent); }
+    & :is(input, select, textarea) { caret-color: var(--campaign-metal); }
+}
+html[data-campaign] body.site-layout:not(.is-embed, .page-managed-actor, .page-character, .roster-page) {
+    background: var(--campaign-wash);
+    background-attachment: fixed;
+    &::before { opacity: .045; }
+}
+html[data-campaign] body.site-layout .sidebar-panel {
+    box-shadow: 6px 0 30px #0002;
+    & .campaign-switcher {
+        background: var(--wiki-highlight), var(--wiki-surface);
+        padding: .6rem;
+        border-color: var(--campaign-line);
+        border-radius: 9px;
+        box-shadow: none;
+    }
+    & .campaign-switcher__label { font-size: .68rem; }
+    & .campaign-switcher__select {
+        background: var(--wiki-well);
+        min-height: 38px;
+        font-size: .86rem;
+        border-radius: 5px;
+        border-color: var(--wiki-rule);
+    }
+    & .nav-links a, & .sidebar-search {
+        font-size: .88rem;
+        letter-spacing: 0;
+        min-height: 40px;
+        border-radius: 7px;
+    }
+    & .nav-links a.active {
+        background: linear-gradient(105deg, rgba(var(--campaign-metal-rgb), .17), rgba(var(--campaign-metal-rgb), .04));
+        border-color: var(--campaign-line);
+    }
+    & .nav-links a.active .nav-icon { color: var(--campaign-metal); background: var(--campaign-light); }
+    & .nav-links a:not(.active):is(:hover, :focus-visible), & .sidebar-search:hover {
+        color: var(--campaign-ink);
+        background: var(--campaign-light);
+        transform: none;
+    }
+    & .sidebar-nav-heading { letter-spacing: .14em; }
+    & .sidebar-nav-scroll { scrollbar-color: var(--campaign-line) transparent; }
+}
+html[data-campaign] body.sidebar-collapsed .sidebar-panel .campaign-switcher { padding: 0; }
+@media (min-width: 901px) and (max-height: 790px) {
+    html[data-campaign] body.site-layout .sidebar-panel {
+        & .sidebar-header { padding-block: .4rem; }
+        & .logo a { min-height: 42px; }
+        & .logo-img { height: 42px; }
+        & .sidebar-campaign-slot { margin-top: .2rem; }
+        & .nav-links a { min-height: 34px; }
+    }
+}
+@media (max-width: 900px) {
+    /* During a change in orientation the collapsed margin must disappear with the rail. */
+    html[data-campaign] body.site-layout .main-content { transition-property: opacity; }
+    html[data-campaign] body.site-layout .sidebar-panel {
+        & .nav-links a, & .sidebar-search, & .campaign-switcher__select { min-height: 44px; }
+        & .campaign-switcher__select { font-size: 1rem; }
+    }
+}
+@media (min-width: 901px) {
+    html[data-campaign] body.site-layout:not(.is-embed) .top-auth-bar {
+        background: color-mix(in srgb, var(--campaign-base) 94%, transparent);
+        border-color: var(--campaign-line);
+        box-shadow: 0 4px 16px #0002;
+    }
+}
+
+/* A common seal for older pages that only supply a title and a subtitle. */
+body.site-layout:not(.page-character) .hero-mini {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse at 86% 105%, rgba(var(--campaign-glow-rgb), .36), transparent 60%),
+        linear-gradient(112deg, var(--campaign-base), var(--campaign-panel));
+    border-color: var(--campaign-line);
+    border-radius: var(--wiki-radius);
+    box-shadow: inset 0 1px var(--campaign-light);
+    &::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto auto;
+        width: min(60%, 450px);
+        height: 100%;
+        background: repeating-linear-gradient(123deg, transparent 0 9px, var(--campaign-light) 9px 10px);
+        mask-image: linear-gradient(90deg, transparent, #0009);
+        z-index: -1;
+        pointer-events: none;
+    }
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 50% 1.5rem auto auto;
+        width: 110px;
+        height: 110px;
+        transform: translateY(-50%);
+        border-radius: 50%;
+        border: 1px solid var(--campaign-line);
+        background: repeating-conic-gradient(var(--campaign-metal) 0deg 1deg, transparent 1deg 7.5deg);
+        mask-image: radial-gradient(transparent 46%, black 47% 54%, transparent 55% 66%, black 67%);
+        opacity: .64;
+        z-index: -1;
+        pointer-events: none;
+    }
+    & .hero-title { position: relative; z-index: 1; }
+    & h1 { color: var(--campaign-ink); background: none; -webkit-text-fill-color: currentColor; text-shadow: none; }
+    & .subtitle { color: var(--campaign-muted); line-height: 1.5; font-size: .93rem; }
+}
+body.site-layout:not(.page-home) :is(.archive-hero, .items-hero) {
+    border-radius: var(--wiki-radius);
+    & h1 { text-shadow: none; }
+    & :is(.archive-hero__meta,.items-hero-meta) > * { font-size: .73rem; letter-spacing: .045em; }
+}
+@media (min-width: 641px) {
+    body.site-layout:not(.page-character) .hero-mini > .hero-title:only-child { max-width: calc(100% - 130px); }
+}
+@media (max-width: 640px) {
+    body.site-layout:not(.page-character) .hero-mini::after { right: -40px; opacity: .2; }
+    body.site-layout :is(.hero-mini, .archive-hero, .items-hero) { animation: none; }
+}
+
+/* Search and filters share the same scale on every collection. */
+body.site-layout {
+    & :is(.missions-toolbar, .sessions-toolbar, .roster-tools, .items-tools, .locations-tools, .calendar-toolbar, .search-box) {
+        background: var(--wiki-card);
+        border: 1px solid var(--wiki-rule);
+        box-shadow: 0 5px 16px #0002;
+        border-radius: var(--wiki-radius);
+        min-width: 0;
+    }
+    & :is(.missions-search, .sessions-search, .roster-search, .items-search, .locations-search, .search-box) {
+        background: var(--wiki-well);
+        border: 1px solid var(--campaign-line);
+        color: var(--campaign-muted);
+        border-radius: 7px;
+        min-width: 0;
+        &:focus-within { border-color: var(--campaign-metal); box-shadow: 0 0 0 3px var(--campaign-light); }
+        & > i { color: var(--campaign-metal); opacity: 1; }
+        & input { background: transparent; border: 0; box-shadow: none; outline: 0; min-width: 0; font: 500 .9rem/1.45 var(--font-ui); color: var(--campaign-ink); }
+    }
+    & :is(.missions-filter, .roster-filter, .locations-filter-chip, .items-filter, .items-toolbar-button, .calendar-view-tabs button) {
+        font: 600 .81rem/1.35 var(--font-ui);
+        color: var(--campaign-muted);
+        border-radius: 6px;
+        min-height: 38px;
+        &.is-active, &[aria-pressed="true"], &:hover:not(:disabled) {
+            background: var(--campaign-light);
+            border-color: var(--campaign-line);
+            color: var(--campaign-metal);
+        }
+    }
+    & :is(.sessions-select-wrap, .missions-select-wrap, .calendar-toolbar, .calendar-filterbar, .locations-tools) select {
+        color: var(--campaign-ink);
+        border-color: var(--campaign-line);
+        background-color: var(--wiki-well);
+        font: 600 .82rem/1.3 var(--font-ui);
+        min-height: 42px;
+    }
+    @media (max-width: 760px) {
+        & :is(.missions-search, .sessions-search, .roster-search, .items-search, .locations-search, .search-box) input { font-size: 1rem; }
+        & :is(.missions-filter, .roster-filter, .locations-filter-chip, .items-filter, .items-toolbar-button, .calendar-view-tabs button) { min-height: 44px; }
+    }
+}
+
+/* The existing shortcut opens a dialog appended directly to the body. */
+body.command-palette-open { overflow: hidden; }
+.command-palette:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    display: grid;
+    grid-template-columns: minmax(0, 46rem);
+    justify-content: center;
+    align-items: start;
+    grid-template-rows: minmax(0, 1fr);
+    padding: clamp(16px, 12dvh, 128px) 1rem 2rem;
+    background: rgb(5 6 10 / .75);
+    backdrop-filter: blur(7px);
+    color: var(--campaign-ink);
+    font-family: var(--font-ui);
+    & .command-palette__panel {
+        display: grid;
+        grid-template-rows: auto auto minmax(0, 1fr);
+        max-height: 100%;
+        background: var(--wiki-surface);
+        border: 1px solid var(--campaign-line);
+        border-radius: 14px;
+        box-shadow: 0 28px 100px #0009;
+        overflow: hidden;
+    }
+    & .command-palette__search {
+        display: flex;
+        align-items: center;
+        gap: .85rem;
+        padding: 0 1.2rem;
+        background: var(--wiki-well);
+        color: var(--campaign-metal);
+        border-bottom: 1px solid var(--campaign-line);
+    }
+    & .command-palette__search:focus-within { box-shadow: inset 0 -2px var(--campaign-metal); }
+    & .command-palette__search input { flex: 1; min-width: 0; height: 64px; background: none; color: var(--campaign-ink); outline: none; border: none; font: 500 1rem var(--font-ui); }
+    & kbd { border: 1px solid var(--campaign-line); border-radius: 5px; font: var(--wiki-label); padding: .2rem .45rem; }
+    & .command-palette__meta { padding: .85rem 1.2rem .65rem; font-size: .82rem; color: var(--campaign-muted); }
+    & .command-palette__results { min-width: 0; padding: 0 .55rem .6rem; overflow: auto; overscroll-behavior: contain; }
+    & .command-palette__item {
+        display: grid;
+        align-items: center;
+        grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+        gap: .75rem;
+        padding: .8rem;
+        border-radius: 8px;
+        text-decoration: none;
+        color: var(--campaign-ink);
+        overflow-wrap: anywhere;
+        &:is(:hover, :focus-visible) { background: var(--campaign-light); }
+        & i { display: grid; place-items: center; aspect-ratio: 1; background: var(--campaign-light); color: var(--campaign-metal); border-radius: 50%; }
+        & strong { display: block; font: 600 1.36rem/1.15 var(--campaign-display); }
+        & small { display: block; margin-top: .24rem; font: 400 .83rem/1.45 var(--font-ui); color: var(--campaign-muted); }
+        & em { color: var(--campaign-metal); font: var(--wiki-label); }
+    }
+    @media (max-width: 550px) {
+        padding: max(14px, env(safe-area-inset-top)) .65rem 1.5rem;
+        & .command-palette__item { grid-template-columns: 1.85rem minmax(0, 1fr); gap: .45rem .75rem; padding: .7rem .45rem; }
+        & .command-palette__item i { grid-row: 1 / 3; }
+        & .command-palette__item em { grid-column: 2; }
+        & .command-palette__search { padding-inline: .75rem; }
+        & kbd { display: none; }
+    }
+}
+/* Headings should already be visible as the main document fades in. */
+body.site-layout.page-ready :is(.hero-mini, .dashboard-header) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+    body.site-layout :is(.hero-mini, .archive-hero, .items-hero, .home-panel, .mission-card, .session-card, .item-card, .sidebar-panel, .nav-links a) {
+        animation: none;
+        transition: none;
+    }
+}
