@@ -1,6 +1,7 @@
-import {parsePrompt, renderConfiguredPrompt} from './ai-prompt-template.mjs?v=20261201-istruzioni';
+import {parsePrompt, renderConfiguredPrompt} from './ai-prompt-template.mjs?v=20261217-anatomia';
 
 const labels = {
+    anatomy:'Controllo anatomico automatico per il formato scelto. Resta attivo anche se togli il segnaposto.',
     purpose:'Tipo di immagine e composizione', limit:'Caratteri disponibili nel campo',
     name:'Nome del personaggio', description:'Descrizione del personaggio', direction:'Indicazioni del DM',
     references:'Riferimenti visivi', target:'Rettangolo da modificare', width:'Larghezza in pixel',
@@ -11,6 +12,7 @@ const labels = {
 };
 const dataLabels = {'item-art':'Dati dell’oggetto', 'drop-art':'Dati del bottino', 'dossier-art':'Dati del capitolo', 'skill-icon':'Dati del nodo'};
 const conditions = {
+    character:['Per un personaggio', 'Per gli altri soggetti'],
     concept:['Con immagine di riferimento', 'Senza immagine di riferimento'],
     portrait:['Con avatar originale', 'Senza avatar originale'],
     landscape:['Formato orizzontale (16:9)', 'Formato verticale (9:16)'],
@@ -31,7 +33,7 @@ function conditionLabel(id, name, op) {
 }
 
 const guides = {
-    'image-prompt':['Migliora le indicazioni visive prima di generare un’immagine. Il risultato è una bozza modificabile.', 'Privilegia un gesto riconoscibile e una luce naturale.'],
+    'image-prompt':['Migliora le indicazioni visive prima di generare un’immagine. Il risultato è una bozza modificabile.', 'Lascia che il carattere guidi la posa, la prospettiva e la luce. Riprendi i tratti distintivi dell’avatar.'],
     'npc-avatar': ['Crea il primo ritratto di un NPC a partire dalla sua descrizione.', 'Illumina il volto di lato e scegli uno sfondo dai colori tenui.'],
     'npc-token': ['Trasforma il ritratto del nuovo NPC in una pedina per la mappa.', 'Lascia un po’ di spazio tra le corna e il bordo della pedina.'],
     'actor-avatar': ['Usa il ritratto esistente per creare una nuova immagine dello stesso personaggio.', 'Conserva i colori del costume e cambia leggermente la posa.'],
@@ -63,8 +65,8 @@ const guides = {
 
 export function exampleValues(id, full) {
     if (id === 'image-prompt') return full
-        ? {purpose:'Posa a riposo del soggetto isolato. Gesto naturale e silhouette chiara.',limit:500}
-        : {purpose:'Ritratto fantasy a figura intera. Delinea fisicità, abiti, gesto, materiali e luce.',limit:1500};
+        ? {purpose:'Ritratto a riposo, testa e spalle o dettaglio equivalente. Comunica il temperamento con postura e sguardo. Conserva lo stile dell’avatar e lascia spazio al movimento. Sagoma isolata su trasparenza.',limit:500,character:true,portrait:true,closeup:true}
+        : {purpose:'Ritratto fantasy a figura intera dalla descrizione. Scegli una posa che riveli il ruolo e una prospettiva che ne valorizzi la presenza. Rispetta il formato e lascia un margine attorno alla figura.',limit:1500,character:true,portrait:false,figure:true};
     const name = 'Livia', description = 'Custode del faro, con un mantello blu.';
     const direction = id === 'tile' ? 'Aggiungi una scala di pietra.' : full ? 'Solleva la lanterna.' : 'None.';
     const item = {item:'Lanterna del faro', description:'Ottone e vetro azzurro.'};
@@ -107,7 +109,7 @@ export function mountPromptEditor(root, onEdit) {
     function updatePreview() {
         try {
             if (!source.value.trim()) throw new Error('Scrivi il prompt di base prima di salvare.');
-            const config = {prompt:source.value, instructions:notes.value};
+            const config = {prompt:source.value, instructions:notes.value, anatomy:entry.anatomy};
             el('preview').textContent = renderConfiguredPrompt(config, exampleValues(entry.id, scenario.value === 'full'), allowed);
             error.hidden = true;
         } catch (issue) {

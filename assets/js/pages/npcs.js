@@ -178,7 +178,9 @@ function parseYamlLite(yamlText) {
                         }
                     }
                 }) : null;
-                window.CriptaApp.getPageSignal('npc-frames').addEventListener('abort', () => frames?.disconnect());
+                const frameSignal = window.CriptaApp.getPageSignal('npc-frames');
+                frameSignal.addEventListener('abort', () => frames?.disconnect());
+                initNpcPortraitTilt(npcListContainer, rosterState, frameSignal);
                 const renderRoster = () => {
                     closeNpcRosterPicker();
                     frames?.disconnect();
@@ -222,6 +224,58 @@ function parseYamlLite(yamlText) {
                 npcListContainer.innerHTML = '<p style="color: var(--red);">Impossibile caricare la lista degli NPC.</p>';
             }
         });
+
+        function initNpcPortraitTilt(container, state, signal) {
+            const motion = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+            const options = { passive: true, signal };
+            let plate = null;
+            let frame = 0;
+            let x, y;
+
+            function reset() {
+                if (!plate) return;
+                cancelAnimationFrame(frame);
+                frame = 0;
+                plate.classList.remove('is-tilting');
+                plate.style.removeProperty('--npc-tilt-x');
+                plate.style.removeProperty('--npc-tilt-y');
+                plate = null;
+            }
+
+            function paint() {
+                frame = 0;
+                if (!plate.isConnected || state.canEdit || container.dataset.view !== 'gallery') return reset();
+                // Use the stationary card for hit testing, even when a corner tilts away.
+                const rect = plate.parentElement.getBoundingClientRect();
+                const u = (x - rect.left) / rect.width;
+                const v = (y - rect.top - plate.offsetTop) / plate.offsetHeight;
+                if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return reset();
+                plate.style.setProperty('--npc-tilt-x', (2 * u - 1).toFixed(3));
+                plate.style.setProperty('--npc-tilt-y', (2 * v - 1).toFixed(3));
+                plate.classList.add('is-tilting');
+            }
+
+            container.addEventListener('pointermove', event => {
+                if (event.pointerType !== 'mouse' || event.buttons || !motion.matches
+                    || state.canEdit || container.dataset.view !== 'gallery') return reset();
+                const next = event.target.closest('.npc-card')?.querySelector('.npc-atlas-plate');
+                if (next !== plate) reset();
+                if (!next) return;
+                plate = next;
+                x = event.clientX;
+                y = event.clientY;
+                if (!frame) frame = requestAnimationFrame(paint);
+            }, options);
+            container.addEventListener('pointerout', event => {
+                if (!plate?.parentElement?.contains(event.relatedTarget)) reset();
+            }, options);
+            container.addEventListener('pointerdown', reset, options);
+            container.addEventListener('pointercancel', reset, options);
+            window.addEventListener('scroll', reset, { ...options, capture: true });
+            window.addEventListener('blur', reset, options);
+            motion.addEventListener('change', reset, options);
+            signal.addEventListener('abort', reset, { once: true });
+        }
 
         async function loadManagedNpcEntries(visibleLegacyNpcs = [], requestOptions = {}) {
             if (typeof window.CriptaApp?.api?.get !== 'function') return { managedLegacyCharacterIds: [], npcCategories: [], npcs: [] };

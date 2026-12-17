@@ -41,6 +41,9 @@ export function renderPrompt(template, values = {}, allowed) {
 // Keep free-form instructions literal, even when they contain template delimiters.
 export function renderConfiguredPrompt(config, values, allowed) {
     if (typeof config === 'string') return renderPrompt(config, values, allowed);
-    const base = renderPrompt(config.prompt, values, allowed);
-    return config.instructions?.trim() ? base + '\n\n' + config.instructions : base;
+    // The slot controls placement. Older templates may omit it or hide it in a branch.
+    const anatomy = config.anatomy ? renderPrompt(config.anatomy, values).trim() : '';
+    const base = renderPrompt(config.prompt, anatomy ? {...values, anatomy} : values, allowed);
+    const prompt = anatomy && !base.includes(anatomy) ? anatomy + '\n\n' + base : base;
+    return config.instructions?.trim() ? prompt + '\n\n' + config.instructions : prompt;
 }

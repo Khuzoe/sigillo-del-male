@@ -47,6 +47,7 @@
         el("[data-reference]").src = referenceUrl;
         window.CriptaImagePrompt?.attach(el("[data-details]"), {
             token, actor, kind: isToken ? "actor-token" : "actor-avatar",
+            previousDirection: () => job?.details,
             title: isToken ? "Token" : "Avatar", context: () => isToken ? actor.name : [actor.name, selectedRatio()]
         });
         if (pendingRequest?.details) el("[data-details]").value = pendingRequest.details;

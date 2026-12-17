@@ -50,8 +50,9 @@ export async function readAiSettings(env, id) {
   const object = await env.MEDIA_BUCKET?.get(keyFor(id));
   const overrides = object ? await object.json() : {};
   const defaults = defaultsFor(env, id);
-  const {baseQuality} = aiCatalog[id];
-  return {...defaults, ...overrides, ...(baseQuality && {baseQuality}), revision: object?.etag || '', defaults};
+  const {baseQuality, anatomy} = aiCatalog[id];
+  return {...defaults, ...overrides, ...(baseQuality && {baseQuality}), ...(anatomy && {anatomy}),
+    revision: object?.etag || '', defaults};
 }
 
 export async function handleAiSettings(request, env, cors) {

@@ -5283,7 +5283,7 @@
     async function openManagedDossierAi(root, illustrateId) {
         if (!currentCanEdit || !currentProfilePermissions.canEdit || !currentProfile || managedSaveInProgress) throw new Error('Il dossier non è disponibile per la modifica.');
         const actor = currentDocument;
-        const {openDossierWriter} = await import('../shared/dossier-writer.mjs?v=20261217-astra');
+        const {openDossierWriter} = await import('../shared/dossier-writer.mjs?v=20261217-astra-art');
         if (currentDocument !== actor || !root.isConnected) throw new Error('La scheda è cambiata.');
         if (!managedEditMode) await toggleManagedEditMode(root,true);
         const profile = collectManagedProfileFromRoot(root);

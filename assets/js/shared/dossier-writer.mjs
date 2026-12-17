@@ -117,7 +117,7 @@ export function openDossierWriter({profile, pendingImages, pendingDecoration, ha
         actor:profile, token, campaign, title:() => decorationActions.get(target.value)?.subject,
         kind:() => decorationActions.get(target.value)?.slot,
         useAvatar:() => hasAvatar && decorationActions.get(target.value)?.slot === 'engraving',
-        context:() => profile.blocks.filter(block => !block.hidden && block.type !== 'secret_dossier'
+        context:() => decorationActions.get(target.value)?.slot === 'engraving' ? [] : profile.blocks.filter(block => !block.hidden && block.type !== 'secret_dossier'
             && (block.visibility?.state ?? block.visibility ?? 'public') === 'public')
             .flatMap(block => [block.title,block.text?.slice(0,320)])
     });

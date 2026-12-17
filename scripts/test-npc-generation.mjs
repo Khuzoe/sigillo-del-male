@@ -136,6 +136,8 @@ try {
   const avatarOnly = (await status()).job;
   assert.equal(avatarOnly.options.aspectRatio, "9:16");
   assert.match(calls[0].body.prompt, /Vertical 9:16/);
+  assert.match(calls[0].body.prompt, /Keep each limb continuous/);
+  assert.match(calls[0].body.prompt, /Anatomical left and right belong to the subject/);
   assert.equal(avatarOnly.phase, "token"); assert.equal(avatarOnly.hasAvatar, true); assert.equal(avatarOnly.hasToken, false);
   assert.equal((await req(`${base}/${id}/avatar`, undefined, dm)).status, 200);
   assert.equal((await req(`${base}/${id}/token`, undefined, dm)).status, 409);
@@ -146,6 +148,7 @@ try {
   await coordinator.alarm();
   assert.equal(calls.length, 2); assert.ok(calls[1].url.endsWith("/edits")); assert.equal(calls[1].body.size, "1536x1536");
   assert.equal(calls[1].body.images.length, 1); assert.equal(calls[1].body.images[0].image_url, `data:image/webp;base64,${Buffer.from(image(1296, 2304)).toString("base64")}`);
+  assert.match(calls[1].body.prompt, /Within the requested crop/);
   assert.match(calls[1].body.prompt, /transparent alpha channel/); assert.match(calls[1].body.prompt, /entire circular frame/);
   assert.equal(calls[1].body.background, "transparent"); assert.equal(calls[1].body.output_compression, 100);
   assert.equal(calls[1].body.quality, "high"); assert.equal(calls[0].body.background, undefined, "avatar settings are unchanged");
@@ -309,6 +312,7 @@ try {
   assert.ok(!idleCall.prompt.includes(hoverOnly));
   assert.equal(idleCall.quality, "xhigh");
   assert.equal(idleCall.complexity, undefined);
+  assert.match(idleCall.prompt, /Within the requested crop/);
   assert.equal(idleCall.images.length, 2); assert.equal(idleCall.background, "transparent"); assert.match(idleCall.prompt, /frameless/);
   const uploadBytes = image(1024, 1024, true), uploaded = await (await upload(uploadBytes)).json();
   const beforeImport = calls.length;
@@ -322,6 +326,8 @@ try {
   assert.equal((await poseAction(imported.id, "generate-hover", { idleRevision: imported.idleRevision, direction })).status, 202);
   await coordinator.alarm();
   const pair = (await status()).job, hoverCall = calls.at(-1).body;
+  assert.match(hoverCall.prompt, /Within the requested crop/);
+  assert.match(hoverCall.prompt, /same anatomy and side/);
   assert.ok(hoverCall.prompt.startsWith("Create an animation from image 1."));
   assert.ok(hoverCall.prompt.endsWith(`Follow the DM's direction for the hover pose within this framing: ${JSON.stringify(direction)}.`));
   assert.match(hoverCall.prompt, /original exposure, light, and palette/);

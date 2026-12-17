@@ -1,4 +1,4 @@
-import {aiCatalog} from './ai-catalog.js';
+import {aiCatalog, PORTRAIT_ANATOMY} from './ai-catalog.js';
 import {readAiSettings, renderConfiguredPrompt} from './ai-settings.js';
 import {fetchGeneration, readGenerationResponse, readStructuredGeneration, responseMetadata} from './ai-generation-errors.js';
 import {dossierPassages, dossierPromptText, organizeDossierBlocks} from '../../../assets/js/shared/dossier-organization.mjs';
@@ -223,7 +223,7 @@ export function dossierArtInput(job, avatar, attachment, config = aiCatalog['dos
             ? 'Image 1 is the character avatar and defines the likeness. Image 2 is the actual dossier paper: use its upper-right color and grain only to choose the ink. Draw a side-profile engraving facing left, head and shoulders in the far right third, recognizable at a small size. Choose a character-appropriate ink with strong lightness contrast against the paper: lighter ink on dark paper, darker on light paper. Draw only the contours and a few fine hatch marks. Leave every uninked area fully transparent, including the face, hair, spaces between strokes and the left two thirds. No paper in the output, background, silhouette fill, glow, lettering or border.'
             : 'Create a flat paper texture for the entire reading page of this fantasy character. Choose a distinctive dark paper hue and subtle material or motif from the public chapters and direction. Concentrate details along the outermost left edge, with smaller details at the right edge. Leave the central 78% dark, evenly lit and quiet for readable text. Keep the edges suitable for vertical repetition. No faces, figures, lettering, frames or illustrations of scenes.';
         const brief = {character, direction:job.draft.iconPrompt, ...(engraving ? {paperColor:job.draft.paperColor} : {chapters:job.draft.motifs})};
-        return {images:engraving ? [avatar, attachment] : [], prompt:composition + '\n' + JSON.stringify(brief)};
+        return {images:engraving ? [avatar, attachment] : [], prompt:[composition, engraving && PORTRAIT_ANATOMY, JSON.stringify(brief)].filter(Boolean).join('\n')};
     }
     const portrait = avatar && {input:avatar, source:'dossier avatar', subject:character || 'the dossier character'};
     const upload = attachment && {input:attachment, source:'uploaded reference', label:job.draft.referenceNote || ''};

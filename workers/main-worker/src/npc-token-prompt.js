@@ -1,5 +1,5 @@
 export const NPC_TOKEN_SIZES = Object.freeze({ medium: 1024, high: 1536, '2k': 2048 });
-export const NPC_TOKEN_PROMPT = `Using IMAGE 1, the full body character image, create a circular dynamic portrait close-up. Focus on the face and upper torso, keeping facial features, species, skin, markings, clothing and design consistent with IMAGE 1. Choose the most suitable viewing angle and pose freely.
+export const NPC_TOKEN_PROMPT = `Using IMAGE 1, the full body character image, create a circular dynamic portrait close-up. Focus on the face and upper torso, keeping facial features, species, skin, markings, clothing and design consistent with IMAGE 1. Follow the requested viewing angle, pose and lighting within this framing. Choose any unspecified details to express the character's personality.
 
 Frame the composition inside a themed uniform circular frame, with the entire circular frame visible and a small clear margin on every side. Add a shallow depth of field background INSIDE the circle. Highly detailed fantasy illustration, cinematic lighting, sharp focus on the face.
 

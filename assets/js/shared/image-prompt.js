@@ -26,6 +26,8 @@
     function review(field, options) {
         const owner = field.closest('dialog');
         const original = field.value;
+        // A saved image job can prefill the field with a complete, outdated prompt.
+        const restored = Boolean(original && original === valueOf(options.previousDirection));
         const limit = field.maxLength > 0 ? Math.min(field.maxLength, 1500) : 1500;
         const campaign = options.campaign || window.CriptaApp.campaigns.currentId();
         const kind = valueOf(options.kind);
@@ -60,15 +62,35 @@
         el('[data-subject]').textContent = [valueOf(options.title), actor?.name].filter(Boolean).join(' · ');
         el('[data-original]').textContent = original;
         el('details').hidden = !original;
-        area.value = original;
-        let busy = false;
+        area.value = restored ? '' : original;
+        // For portraits, an untouched suggestion is an alternative, not a new user instruction.
+        let portraitInput = area.value;
+        const direction = () => options.previousDirection ? portraitInput : area.value;
+        let busy = false, reuse;
+        if (options.previousDirection) retry.title = 'Chiedi una variante dalle tue indicazioni o modifica la bozza per rielaborarla';
+        if (restored) {
+            el('summary').textContent = 'Testo precedente · escluso dalla nuova proposta';
+            reuse = document.createElement('button');
+            reuse.type = 'button';
+            reuse.textContent = 'Riprendi testo';
+            reuse.onclick = () => {
+                if (busy) return;
+                area.value = original;
+                area.dispatchEvent(new Event('input'));
+                el('summary').textContent = 'Testo precedente';
+                el('details').open = false;
+                area.focus();
+            };
+            el('details').append(reuse);
+        }
         function controls() {
             area.readOnly = busy;
             const size = area.value.trim().length;
             el('small').textContent = size + ' / ' + limit;
             el('small').classList.toggle('is-error',size > limit);
             apply.disabled = busy || !size || size > limit;
-            retry.disabled = busy || size > 2000;
+            retry.disabled = busy || direction().trim().length > 2000;
+            if (reuse) reuse.disabled = busy;
             el('[data-copy]').disabled = busy || !size;
             dialog.setAttribute('aria-busy',String(busy));
         }
@@ -86,7 +108,7 @@
                     method:'POST', cache:'no-store',
                     headers:{Authorization:'Bearer ' + token, 'Content-Type':'application/json'},
                     signal:AbortSignal.any([controller.signal,AbortSignal.timeout(100000)]),
-                    body:JSON.stringify({kind, context, limit, direction:visible(area.value), useAvatar,
+                    body:JSON.stringify({kind, context, limit, direction:visible(direction()), useAvatar,
                         ...(actor && {actor:{worldId:actor.worldId,actorId:actor.actorId}}),
                         ...(options.itemId && {itemId:options.itemId})})
                 });
@@ -105,7 +127,11 @@
         owner?.addEventListener('close', close, {once:true,signal:controller.signal});
         dialog.addEventListener('cancel', event => {event.preventDefault(); close();});
         el('[data-cancel]').onclick = el('[data-discard]').onclick = close;
-        area.oninput = () => {controls(); status(area.value.trim().length > limit ? 'Testo troppo lungo.' : '');};
+        area.oninput = () => {
+            portraitInput = area.value;
+            controls();
+            status(area.value.trim().length > limit ? 'Testo troppo lungo.' : '');
+        };
         retry.onclick = improve;
         el('[data-copy]').onclick = async () => {
             try { await navigator.clipboard.writeText(area.value); status('Prompt copiato.'); }

@@ -97,6 +97,8 @@ try {
     assert.equal(calls, 1); assert.equal(captured.model, AVATAR_MODEL); assert.equal(captured.n, 1); assert.equal(captured.size, '1536x1536'); assert.equal(captured.quality, 'high');
     assert.equal(captured.background, 'transparent'); assert.equal(captured.output_compression, 100); assert.equal(captured.output_format, 'webp');
     assert.ok(captured.prompt.startsWith(NPC_TOKEN_PROMPT)); assert.ok(captured.prompt.includes(input.details));
+    assert.match(captured.prompt, /Within the requested crop/);
+    assert.doesNotMatch(captured.prompt, /supporting limbs|heel lift/);
     assert.equal(captured.images[0].image_url, `data:image/webp;base64,${Buffer.from(objects.get(avatarKey)).toString('base64')}`);
     assert.equal((await call(generation)).body.job.mediaSlot, 'token');
     assert.equal((await call(generation)).body.job.status, 'ready');

@@ -106,7 +106,12 @@ const application = {
           isEditor: user => isAuthenticatedCampaignContentEditor(user, env, queryCampaignId),
           isOwner: (user, actor) => isManagedActorOwner(actor, user, env),
           readActor: async (worldId, actorId) => safeJsonParse(await env.SIGILLO_KV.get(
-            managedActorDocumentKey(queryCampaignId, worldId, actorId)))
+            managedActorDocumentKey(queryCampaignId, worldId, actorId))),
+          readProfile: async (route, actor, user, editor) => {
+            const profile = await readManagedDossierProfile(actor, queryCampaignId, route, env);
+            if (!canReadManagedActorProfile(profile, user, editor, actor, env)) return null;
+            return filterManagedActorProfileForReader(profile, user, editor, actor, env);
+          }
         });
       }
 
@@ -5277,14 +5282,17 @@ function preserveManagedProfileVisibilityForOwner(next, existing = null) {
   return { ...next, legacyCharacterId: existing?.legacyCharacterId || "", categoryId: existing?.categoryId || "", category: existing?.category || "", kind: existing?.kind || "person", tags: normalizeManagedNpcTags(existing?.tags), lifecycle: normalizeManagedNpcLifecycle(existing?.lifecycle, existing?.lifecycle, existing?.updatedBy), visibility: { state: profileState }, blocks };
 }
 
-async function managedDossierOwnerVisibility(blocks, actor, campaignId, route, env) {
+async function readManagedDossierProfile(actor, campaignId, route, env) {
   const key = managedActorProfileKey(campaignId, route.worldId, route.actorId);
-  let profile = safeJsonParse(await env.SIGILLO_KV.get(key));
-  if (!profile) {
-    const characters = await readDataCollectionDocument("characters", campaignId, env);
-    const legacy = findLegacyCharacterForManagedActor(characters?.data, actor);
-    profile = legacy ? managedActorProfileFromLegacy(legacy, actor, campaignId, route) : emptyManagedActorProfile(actor, campaignId, route);
-  }
+  const profile = safeJsonParse(await env.SIGILLO_KV.get(key));
+  if (profile) return profile;
+  const characters = await readDataCollectionDocument("characters", campaignId, env);
+  const legacy = findLegacyCharacterForManagedActor(characters?.data, actor);
+  return legacy ? managedActorProfileFromLegacy(legacy, actor, campaignId, route) : emptyManagedActorProfile(actor, campaignId, route);
+}
+
+async function managedDossierOwnerVisibility(blocks, actor, campaignId, route, env) {
+  const profile = await readManagedDossierProfile(actor, campaignId, route, env);
   const effective = preserveManagedProfileVisibilityForOwner({blocks:blocks.map(({id}) => ({id}))}, profile);
   return {defaultAudience:effective.visibility.state, audiences:effective.blocks.map(block => block.visibility.state)};
 }

@@ -72,7 +72,9 @@ try {
     assert.equal(entries.find(row => row.id === 'npc-hover').modelFamily, 'image');
     for (const entry of entries) {
         assert.equal(entry.instructions, '');
-        assert.equal(renderConfiguredPrompt(entry), renderPrompt(entry.prompt));
+        const anatomy = entry.anatomy ? renderPrompt(entry.anatomy).trim() : '';
+        assert.equal(renderConfiguredPrompt(entry), renderPrompt(entry.prompt, {anatomy}), entry.id);
+        if (anatomy) assert.equal(renderConfiguredPrompt(entry).split(anatomy).length, 2, entry.id);
     }
     assert.equal(renderPrompt('{{#name}}{{name}}{{/name}}', {name:'{{description}}'}), '{{description}}');
     const idle = entries.find(row => row.id === 'npc-idle');
@@ -102,6 +104,11 @@ try {
     assert.equal((await readAiSettings(env, hover.id)).instructions, instructions);
     const preserved = await readAiSettings(env, hover.id);
     assert.equal(preserved.quality, 'low');
+    assert.equal(preserved.prompt, legacy.prompt);
+    const withPose = npcImagePrompt(pose, 'hover', 2, preserved);
+    assert.match(withPose, /Within the requested crop/);
+    assert.ok(withPose.includes('Immagine. "Solleva la lanterna."'));
+    assert.ok(withPose.endsWith(instructions));
     assert.equal((await call('admin', {id:hover.id, revision:preserved.revision, ...hover.defaults})).status, 200);
     assert.equal((await readAiSettings(env, hover.id)).quality, '');
     const entry = entries.find(row => row.id === 'translation');

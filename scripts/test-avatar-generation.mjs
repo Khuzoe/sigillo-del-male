@@ -136,6 +136,9 @@ try {
     assert.equal(captured.n, 1);
     assert.equal(captured.size, "1296x2304");
     assert.match(captured.prompt, /Vertical 9:16/);
+    assert.match(captured.prompt, /supporting limbs/);
+    assert.match(captured.prompt, /keep the back visible/);
+    assert.match(captured.prompt, /knee, ankle and foot/);
     assert.equal(captured.quality, "high");
     assert.equal(captured.output_format, "webp");
     assert.ok(captured.prompt.endsWith(AVATAR_STYLE));

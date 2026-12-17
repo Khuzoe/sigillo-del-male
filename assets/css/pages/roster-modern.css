@@ -2076,10 +2076,9 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
     background: none;
 }
 .page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate {
-    /* Keep the arch height at 40% of the width as the frame grows taller. */
     aspect-ratio: 3 / 5;
-    border-radius: 50% 50% 4px 4px / 24% 24% 4px 4px;
-    border: 1px solid rgba(var(--campaign-metal-rgb), .36);
+    border-radius: 9px;
+    border: 1px solid rgba(var(--campaign-metal-rgb), .44);
     background:
         radial-gradient(circle closest-side, transparent 82%, var(--campaign-line) 83%, transparent 84%),
         radial-gradient(circle closest-side, transparent 89%, var(--campaign-light) 90%, transparent 91%),
@@ -2101,14 +2100,29 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
     content: "";
     position: absolute;
     z-index: 3;
-    inset: 5px;
-    border: 1px solid rgba(var(--campaign-metal-rgb), .35);
-    border-radius: inherit;
+    inset: 4px;
+    border: 1px solid rgba(var(--campaign-metal-rgb), .31);
+    border-radius: 5px;
     pointer-events: none;
 }
 .page-npcs .npc-list[data-view="gallery"] .npc-card:is(:hover, :focus-visible) .npc-atlas-plate,
 .page-npcs .npc-list[data-view="gallery"] .npc-card:is(:hover, :focus-visible) .npc-atlas-plate::after {
     border-color: var(--campaign-metal);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate {
+        transition: transform .32s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease, border-color .2s ease;
+    }
+    .page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate.is-tilting {
+        transform: perspective(1000px) translateY(-2px)
+            rotateX(calc(var(--npc-tilt-y) * 4deg)) rotateY(calc(var(--npc-tilt-x) * -6deg)) scale(1.012);
+        transition-duration: .12s, .22s, .2s;
+        box-shadow: 0 14px 28px #0007, 0 0 18px rgba(var(--campaign-metal-rgb), .1);
+    }
+    .page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate.is-tilting::after {
+        background: radial-gradient(ellipse 75% 55% at calc(50% + 50% * var(--npc-tilt-x)) calc(50% + 50% * var(--npc-tilt-y)),
+            rgba(var(--campaign-metal-rgb), .14), transparent);
+    }
 }
 .page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate .npc-avatar-container {
     z-index: 2;

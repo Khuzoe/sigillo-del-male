@@ -138,6 +138,12 @@ try {
         assert.equal(await value('[data-ai-model-choice]'), entry.model);
     }
 
+    await selectEntry('image-prompt');
+    await page.click('.ai-settings__example > summary');
+    assert.match(await content('[data-ai-preview]'), /baricentro/);
+    await page.select('[data-ai-scenario]', 'full');
+    assert.match(await content('[data-ai-preview]'), /soltanto ciò che rientra nel ritratto/);
+    assert.doesNotMatch(await content('[data-ai-preview]'), /baricentro/);
     await selectEntry('npc-hover');
     assert.match(await content('[data-ai-purpose]'), /mouse/);
     assert.ok((await choices()).includes('gpt-image-2.6-flare'));
@@ -199,7 +205,8 @@ try {
     await page.waitForSelector('[data-ai-model-retry]', {hidden:true});
     assert.equal(await value('[data-ai-model]'), 'modello-personalizzato');
     assert.equal(await value('[data-ai-model-choice]'), '@manual');
-    assert.equal(await content('[data-ai-preview]'), 'Prima  riga.\n\nA riposo.\n\nUltima riga.\n\n' + guide);
+    assert.match(hover.anatomy, /Within the requested crop/);
+    assert.equal(await content('[data-ai-preview]'), hover.anatomy + '\n\nPrima  riga.\n\nA riposo.\n\nUltima riga.\n\n' + guide);
     await save();
     assert.equal((await saved()).prompt, raw);
     assert.equal((await saved()).model, 'modello-personalizzato');

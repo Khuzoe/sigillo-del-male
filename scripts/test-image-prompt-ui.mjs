@@ -33,7 +33,7 @@ try {
         window.fetch = async (url,opt={})=>{
             if(opt.method!=='POST') return Response.json({enabled:true,hasAvatar:true,canSync:true,canGenerateIdle:true,
                 supportsIdleDirection:true,optionsVersion:1,tokenGenerationVersion:1,version:1,tokenTransparencyVersion:1,supportedResolutions:['high','medium'],
-                supportedQualities:['high','medium'],jobs:[],items:[{name:'Lampo',id:'s',active:true,type:'feat'}]});
+                supportedQualities:['high','medium'],job:qa.previousJob,jobs:[],items:[{name:'Lampo',id:'s',active:true,type:'feat'}]});
             const b=JSON.parse(opt.body);
             if(new URL(url).pathname==='/api/ai/image-prompt'){
                 qa.prompts.push(b);
@@ -108,6 +108,44 @@ try {
         await page.evaluate(()=>document.querySelector('dialog[open] [data-close]').click());
         await page.waitForSelector('dialog[open]',{hidden:true});
     };
+    // Opening a previous image job should not turn its equipment list into a new request.
+    const history = 'Mezza armatura +1, scudo +2, bacchetta, amuleto e mantello.';
+    await page.evaluate(text=>{
+        qa.previousJob={id:'old',status:'failed',details:text,idleDirection:text,poseDirection:text};
+        CriptaAvatarGenerator.open({...qa.args,referenceUrl:'data:,'});
+    },history);
+    await page.waitForSelector('[data-avatar-generator] [data-details]:enabled');
+    const latest = () => page.evaluate(()=>qa.prompts.at(-1));
+    await begin();
+    assert.equal((await latest()).direction,'');
+    assert.equal(await page.$eval('.astra-review [data-original]',el=>el.textContent),history);
+    await begin('.astra-review [data-retry]');
+    assert.equal((await latest()).direction,'');
+    await page.click('.astra-review summary');
+    await page.click('.astra-review details button');
+    assert.equal(await page.$eval('.astra-review textarea',el=>el.value),history);
+    await begin('.astra-review [data-retry]');
+    assert.equal((await latest()).direction,history);
+    const gesture = 'Si gira di scatto verso il mare.';
+    await page.$eval('.astra-review textarea',(el,text)=>{el.value=text;el.dispatchEvent(new Event('input'));},gesture);
+    await begin('.astra-review [data-retry]');
+    assert.equal((await latest()).direction,gesture);
+    await begin('.astra-review [data-retry]');
+    assert.equal((await latest()).direction,gesture);
+    await close();
+    assert.equal(await page.$eval('[data-details]',el=>el.value),history);
+    await page.$eval('[data-details]',(el,text)=>{el.value=text;el.dispatchEvent(new Event('input'));},gesture);
+    await begin();
+    assert.equal((await latest()).direction,gesture);
+    await close();
+    await leave();
+    await page.evaluate(()=>CriptaNpcPoses.open({...qa.args,resolveMedia:()=>'',referenceUrl:'data:,'}));
+    await page.waitForFunction(()=>document.querySelector('[data-npc-poses] [data-direction]:enabled')?.value===qa.previousJob.poseDirection);
+    await check('[data-npc-poses] [data-direction]','npc-hover',1);
+    assert.equal((await latest()).direction,'');
+    assert.equal((await latest()).context,'');
+    await leave();
+    await page.evaluate(()=>{delete qa.previousJob;});
     for(const [name,field,kind] of [
         ['CriptaAvatarGenerator','[data-details]','actor-avatar'],
         ['CriptaTokenGenerator','[data-details]','actor-token'],
@@ -121,6 +159,11 @@ try {
             if(n==='CriptaAbilityGenerator') document.querySelector('[data-with-icon]').click();
         },name);
         await check(field,kind);
+        if (['actor-avatar','actor-token','npc-idle'].includes(kind)) {
+            const prompt = await page.evaluate(()=>qa.prompts.at(-1));
+            assert.equal(prompt.useAvatar,true);
+            assert.deepEqual(prompt.actor,{worldId:'world',actorId:'alice'});
+        }
         if(name==='CriptaNpcPoses')await check('[data-npc-poses] [data-direction]','npc-hover',1);
         await leave();
     }
@@ -133,8 +176,10 @@ try {
     assert.doesNotMatch(await page.evaluate(()=>qa.prompts.at(-1).context),/PRIVATE/);
     await page.select('select[data-target]',':paper');
     await check('[data-notes]','paper');
+    assert.match(await page.evaluate(()=>qa.prompts.at(-1).context),/Castello/);
     await page.select('select[data-target]',':engraving');
     await check('[data-notes]','engraving');
+    assert.deepEqual(await page.evaluate(()=>[qa.prompts.at(-1).useAvatar,qa.prompts.at(-1).context]),[true,'']);
     await leave();
     for(const kind of ['skill-icon','item-art','item-effect-icon']){
         await page.evaluate(async k=>{
