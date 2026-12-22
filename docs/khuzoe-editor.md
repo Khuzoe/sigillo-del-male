@@ -1,6 +1,6 @@
-# Automazioni nella wiki locale
+# Automazioni nella wiki
 
-Apri [Automazioni → Editor](http://localhost:5501/pages/automazioni.html#editor) dal menu. La sezione è disponibile solo su localhost, 127.0.0.1 e [::1]. Il catalogo e il simulatore si caricano al primo utilizzo. Servi la wiki dalla radice con i file di output locali presenti.
+Apri [Automazioni → Editor](../pages/automazioni.html#editor) dal menu della wiki, sia sul sito sia in locale. Il catalogo e il simulatore si caricano al primo utilizzo. Le bozze salvate su localhost restano separate da quelle del sito. Per spostarle usa Esporta e Importa.
 
 ## Prima prova
 
@@ -10,7 +10,7 @@ Apri [Automazioni → Editor](http://localhost:5501/pages/automazioni.html#edito
 4. Aggiungi i passaggi con **+** o trascinali nel punto desiderato. Prova a inserire **Tira i dadi** e poi **Infliggi danni**. Il secondo può usare il totale del primo. Le condizioni permettono di scegliere quando eseguire un passaggio.
 5. Se ci sono problemi, premi l’avviso sopra la sequenza per trovare il punto da correggere. In **Avanzate** puoi intervenire sui riferimenti e sulle formule della stessa bozza.
 
-Il [catalogo](http://localhost:5501/pages/automazioni.html#catalogo) permette di cercare un’azione, leggerne la descrizione e aggiungerla all’editor. Le firme e gli identificativi sono in **Dettagli tecnici**.
+Il [catalogo](../pages/automazioni.html#catalogo) permette di cercare un’azione, leggerne la descrizione e aggiungerla all’editor. Le firme e gli identificativi sono in **Dettagli tecnici**.
 
 ## Creare e modificare con Astra
 
@@ -21,7 +21,7 @@ Accedi con un account che può modificare la campagna. Premi **Astra** nella bar
 3. Premi **Genera proposta** oppure Ctrl+Invio. Se Astra chiede un dettaglio, rispondi nella stessa finestra. Controlla il riepilogo, le differenze e gli eventuali dati di prova. Usa **Rivedi** per una precisazione o **Scarta** per ricominciare.
 4. **Prova** manda la proposta al simulatore senza salvarla. Torna all’editor e riapri **Astra** per riprenderla. **Crea bozza** conserva la nuova automazione. **Applica modifiche** aggiorna il programma selezionato con un solo passaggio annullabile e preserva i dati di prova esistenti. Le nuove regole collegate compaiono nell’anteprima. Una proposta in attesa rimane in memoria finché la pagina e il documento restano aperti.
 
-La wiki locale usa il Worker configurato dal sito. La generazione richiede la rotta `POST /api/ai/automations`, la chiave OpenAI del Worker e i permessi di modifica della campagna. Il modello predefinito è `gpt-6.2-astra`. Il generatore **Automazioni → Crea e modifica con Astra** è configurabile nelle impostazioni AI. La generazione invia al servizio AI la richiesta, le precisazioni, l’eventuale proposta precedente, esempi selezionati dal catalogo e, in modifica, il solo programma attivo con l’indice del blocco. Evita dati riservati nelle istruzioni o nei programmi.
+La wiki usa il Worker configurato dal sito. La generazione richiede la rotta `POST /api/ai/automations`, la chiave OpenAI del Worker e i permessi di modifica della campagna. Il modello predefinito è `gpt-6.2-astra`. Il generatore **Automazioni → Crea e modifica con Astra** è configurabile nelle impostazioni AI. La generazione invia al servizio AI la richiesta, le precisazioni, l’eventuale proposta precedente, esempi selezionati dal catalogo e, in modifica, il solo programma attivo con l’indice del blocco. Evita dati riservati nelle istruzioni o nei programmi.
 
 La prima richiesta include le firme più pertinenti e un indice delle altre operazioni. Se Astra risponde `unsupported`, il Worker ripete la valutazione con tutte le 436 operazioni, le 902 firme, le istruzioni e gli operatori. Solo questa seconda valutazione può mostrare un limite nell’editor. Richiede più tempo e token. Se fallisce, l’editor segnala un errore tecnico e conserva la richiesta.
 
@@ -55,4 +55,6 @@ Le bozze rimangono nel browser, divise per origine, versione del catalogo e camp
 
 L’importazione verifica la versione e la struttura dei dati. Un manifesto autonomo del formato SDK 1 usa la prima regola come ingresso. In una bozza sono ammessi fino a 192 programmi, incluse le dipendenze. I programmi della libreria, le schede e i mondi di Foundry restano invariati. Il simulatore esegue il motore con risposte locali, senza riprodurre le interazioni reali dei client.
 
-Per rigenerare gli strumenti segui le istruzioni del [simulatore](khuzoe-simulatore.md). Esegui i test dell’editor con `node --test scripts/khuzoe-editor/*.test.mjs`.
+La wiki legge le tre risorse statiche versionate in `assets/khuzoe-blocks/<versione>/`. Per aggiornarle esegui `node scripts/khuzoe-catalog/review.mjs --web` e `node scripts/khuzoe-simulator/build.mjs --web` con l’SDK verificato. Il catalogo delle regole è pubblico. Le bozze e le schede importate restano separate dall’archivio.
+
+Per rigenerare gli strumenti autonomi segui le istruzioni del [simulatore](khuzoe-simulatore.md). Esegui i test dell’editor con `node --test scripts/khuzoe-editor/*.test.mjs`.

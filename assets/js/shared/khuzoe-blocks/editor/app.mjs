@@ -1,15 +1,13 @@
-import { catalog,checkManifest } from '../index.mjs';
-import { createLibrary } from '../simulator/library.mjs';
-import { examples } from '../simulator/examples.mjs';
+import { checkManifest } from '../index.mjs';
+import { asset, loadArchive } from './archive.mjs';
 import { readScenario } from '../simulator/session.mjs';
 import { mountEditor } from './editor.mjs';
 
 export async function mount(root,scope,app) {
   const $ = id => root.querySelector('#ka-' + id);
-  const local = file => new URL('../output/khuzoe-blocks/' + file,location.href);
   const views = ['editor','catalogo','simulatore'];
   const alive = () => !scope.signal.aborted && root.isConnected;
-  let editor, loading, archive, timer;
+  let editor, loading, timer;
   let simReady = false, busy = false, pending = null;
   const frames = new Map();
   function notice(message = '',error = false) {
@@ -27,26 +25,11 @@ export async function mount(root,scope,app) {
       if (busy) return notice('Termina la simulazione prima di aprire un NPC.',true);
       npc.disabled = true;
       try {
-        const {openNpcPanel} = await import('./npc-panel.mjs');
+        const {openNpcPanel} = await import('./npc-panel.mjs?v=2');
         if (alive()) await openNpcPanel({app,anchor:npc});
       } catch (e) { fail(e); }
       finally { npc.disabled=false; }
     });
-  }
-  function loadArchive() {
-    if (!archive) {
-      const load = async name => {
-        const response = await fetch(local(catalog.moduleVersion + '/' + name + '.json'),{signal:scope.signal});
-        if (!response.ok) throw Error('Archivio locale non disponibile · ' + response.status);
-        return response.json();
-      };
-      archive = Promise.all([load('manifest'),load('directory')]).then(([manifest,directory]) => ({
-        library:createLibrary({manifest,directory,examples}),
-        rules:new Map(manifest.rules.map(r => [r.id,r])),
-        events:[...new Set(manifest.rules.map(r => r.on))].sort()
-      })).catch(e => { archive = null; throw e; });
-    }
-    return archive;
   }
   async function getEditor() {
     if (!loading) loading = mountEditor({root,$,scope,notice,loadArchive,app,
@@ -58,7 +41,7 @@ export async function mount(root,scope,app) {
   function ensureFrame(view) {
     if (frames.has(view)) return;
     const frame = document.createElement('iframe');
-    const src = local(view + '.html');
+    const src = asset(view + '.html');
     src.searchParams.set('wiki','1');
     frame.title = view === 'catalogo' ? 'Catalogo dei blocchi' : 'Simulatore delle automazioni';
     frame.src = src.href;
@@ -118,7 +101,7 @@ export async function mount(root,scope,app) {
   });
   scope.listen(document,'click',event => {
     if (event.button !== 0 || event.ctrlKey || event.shiftKey || event.metaKey || event.altKey) return;
-    const tab = event.target.closest('[data-local-automations] a[data-page],#ka [data-view]');
+    const tab = event.target.closest('[data-automations] a[data-page],#ka [data-view]');
     if (!tab) return;
     const view = tab.dataset.view ?? tab.hash.slice(1);
     if (!views.includes(view)) return;

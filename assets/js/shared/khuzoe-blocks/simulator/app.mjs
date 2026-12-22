@@ -17,8 +17,7 @@ import { $, node, button, badge, disclosure, pretty, timeline, isInternal,
 
 function wikiParent() {
   if (new URLSearchParams(location.search).get('wiki') !== '1' ||
-      !['http:','https:'].includes(location.protocol) ||
-      !['localhost','127.0.0.1','[::1]'].includes(location.hostname)) return null;
+      !['http:','https:'].includes(location.protocol)) return null;
   try {
     return window.parent !== window && window.parent.location.origin === location.origin ? window.parent : null;
   } catch { return null; }

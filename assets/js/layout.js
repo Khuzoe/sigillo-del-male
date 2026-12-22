@@ -1,5 +1,5 @@
-const SIDEBAR_CACHE_KEY = "wiki_sidebar_html_v4";
-const SIDEBAR_ASSET_VERSION = "20261222-automazioni";
+const SIDEBAR_CACHE_KEY = "wiki_sidebar_html_v5";
+const SIDEBAR_ASSET_VERSION = "20261222-automazioni-web";
 const SIDEBAR_COLLAPSED_KEY = "wiki_sidebar_collapsed_v1";
 const SIDEBAR_MOBILE_QUERY = "(max-width: 900px)";
 const DISCORD_WORKER_URL = "https://sigillo-api.khuzoe.workers.dev";
@@ -743,9 +743,6 @@ function initSidebar(html, basePath) {
 
     container.setAttribute("aria-label", "Navigazione principale");
     container.innerHTML = html;
-    if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
-        container.querySelector("[data-local-automations]")?.remove();
-    }
     fixPaths(container, basePath);
     applyCampaignSidebarConfig(container, basePath);
     initCampaignSwitcher(container);

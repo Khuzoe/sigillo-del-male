@@ -55,10 +55,9 @@ for (const kind of ['instructions','operators']) for (const item of catalog[kind
   rows.push(row(kind,item.id,item.label,item.description,'<pre>' + escape(JSON.stringify(item,null,2)) + '</pre>'));
 
 // L'indice di ricerca viene costruito prima dei comandi riservati alla wiki.
-function enhanceLocalCatalog() {
+function enhanceWikiCatalog() {
   if (new URLSearchParams(location.search).get('wiki') !== '1' ||
-      !['http:','https:'].includes(location.protocol) ||
-      !['localhost','127.0.0.1','[::1]'].includes(location.hostname)) return;
+      !['http:','https:'].includes(location.protocol)) return;
   const wiki = window.parent;
   try { if (wiki === window || wiki.location.origin !== location.origin) return; }
   catch { return; }
@@ -124,9 +123,11 @@ const html = [
 'for(const [el,text] of records){el.hidden=Boolean(select.value&&select.value!==el.dataset.kind)||!terms.every(t=>text.includes(t));if(!el.hidden) count++}',
 'for(const b of quick)b.setAttribute("aria-pressed",String(input.value===b.dataset.find));output.textContent=count===1?"1 voce":count+" voci"}',
 'input.addEventListener("input",filter);select.addEventListener("change",filter);filter();',
-'(' + enhanceLocalCatalog.toString() + ')();',
+'(' + enhanceWikiCatalog.toString() + ')();',
 '</script></html>'
 ].join('\n');
-const output = new URL('../../output/khuzoe-blocks/',import.meta.url);
+const output = new URL(process.argv.includes('--web')
+  ? '../../assets/khuzoe-blocks/' + catalog.moduleVersion + '/'
+  : '../../output/khuzoe-blocks/',import.meta.url);
 mkdirSync(output,{recursive:true});
 writeFileSync(new URL('catalogo.html',output),html);

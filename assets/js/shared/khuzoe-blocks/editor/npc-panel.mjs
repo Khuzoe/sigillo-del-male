@@ -1,7 +1,5 @@
-import {catalog} from '../index.mjs';
+import {asset,loadArchive} from './archive.mjs';
 import {eventText,stepText} from '../game-text.mjs';
-import {examples} from '../simulator/examples.mjs';
-import {createLibrary} from '../simulator/library.mjs';
 import {readScenario} from '../simulator/session.mjs';
 import {simulation} from './model.mjs';
 import {askAstra} from './astra.mjs';
@@ -10,20 +8,7 @@ import {describeClassic} from './npc-classic.mjs';
 import {proposed,createAnalysis,review,requestFor,generateRows,reuse,acceptTrial,labels,approvals,readyForBatch,tryProject} from './npc-session.mjs';
 
 const root = new URL('../../../../../',import.meta.url);
-const local = file => new URL('output/khuzoe-blocks/'+file,root);
 const sessions = new WeakMap();
-let loading;
-function archive() {
-  const load = async name => {
-    const response = await fetch(local(catalog.moduleVersion+'/'+name+'.json'),{credentials:'same-origin'});
-    if (!response.ok) throw Error('Catalogo locale non disponibile. Riapri la pagina delle automazioni.');
-    return response.json();
-  };
-  return loading ??= Promise.all([load('manifest'),load('directory')]).then(([manifest,directory])=>({
-    manifest,directory,examples,library:createLibrary({manifest,directory,examples}),
-    rules:new Map(manifest.rules.map(r=>[r.id,r]))
-  })).catch(e=>{loading=null;throw e;});
-}
 function el(tag,cls='',text) {
   const node=document.createElement(tag);
   if (cls) node.className=cls;
@@ -98,8 +83,7 @@ function stateLabel(row) {
 const isReady=r=>proposed(r) && ['catalog','generated'].includes(r.status);
 
 export async function openNpcPanel({app,anchor,actor,bridge}) {
-  if (!['localhost','127.0.0.1','[::1]'].includes(location.hostname) ||
-    (actor && (actor.actorType!=='npc'||actor.permissions?.isEditor!==true))) return;
+  if (actor && (actor.actorType!=='npc'||actor.permissions?.isEditor!==true)) return;
   const campaign = document.documentElement.dataset.campaign || 'default';
   const host=el('div');
   host.setAttribute('data-npc-workbench','');
@@ -121,7 +105,7 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
   const upload=btn('Importa JSON',()=>file.click(),'quiet');
   const status=el('p','notice');
   status.setAttribute('role','status');
-  const mode=el('small','local','Solo locale');
+  const mode=el('small','local','Bozze nel browser');
   header.append(identity,upload,mode,close,file);
   const body=el('div','body');
   const foot=el('footer');
@@ -194,9 +178,9 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
   }
   async function load(source) {
     wait=true; upload.disabled=true;
-    notice('Confronto delle capacità con il catalogo locale…');
+    notice('Confronto delle capacità con il catalogo Khuzoe…');
     try {
-      index=await archive();
+      index=await loadArchive();
       if(!alive()) return;
       const result=createAnalysis(source,index);
       if(!result.rows.length) throw Error('La scheda non contiene capacità leggibili. Importa il JSON completo dell’NPC con le sue azioni, i tratti e gli incantesimi.');
@@ -226,7 +210,7 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
   function setup() {
     const {sheet,rows}=analysis;
     notice();
-    mode.textContent=connection?'Foundry · '+actor.worldId:'Solo locale';
+    mode.textContent=connection?'Foundry · '+actor.worldId:'Bozze nel browser';
     store=null;
     name.textContent=sheet.name;
     try {
@@ -599,7 +583,7 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
     bar.append(btn('← Torna alla revisione',hideOverlay,'secondary'),note);
     const frame=el('iframe');
     frame.title='Simula '+slug(row);
-    frame.src=local('simulatore.html?wiki=1&npc='+(row.saved||row.ability.linked?'readonly':'1')).href;
+    frame.src=asset('simulatore.html?wiki=1&npc='+(row.saved||row.ability.linked?'readonly':'1')).href;
     wrap.append(bar,frame);showOverlay(wrap);
     trial={frame,note,row};
   }

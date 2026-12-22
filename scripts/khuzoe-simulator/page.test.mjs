@@ -75,7 +75,7 @@ async function loadPage(embedded = false) {
     Option:class extends Element {constructor(v){super('option');this.textContent = v;}}});
   const suffix = embedded ? '#wiki' : '#standalone';
   const messages = [];
-  const origin = 'http://localhost:5501';
+  const origin = 'https://wiki.example.test';
   const parent = { location:{origin}, postMessage(message,destination) {
     assert.equal(destination,origin);
     messages.push(structuredClone(message));
@@ -85,7 +85,7 @@ async function loadPage(embedded = false) {
   globalThis.window = {parent,addEventListener(key,fn) {
     if (key === 'message') onMessage = fn;
   }};
-  globalThis.location = embedded ? new URL(origin + '/simulatore.html?wiki=1') : new URL('file:///simulatore.html?wiki=1');
+  globalThis.location = embedded ? new URL(origin + '/sigillo-del-male/assets/khuzoe-blocks/0.56.2/simulatore.html?wiki=1') : new URL('file:///simulatore.html?wiki=1');
   const code = await bundle('worker.mjs',{trace:true});
   await import(moduleURL(code) + suffix);
   el('runner').textContent = code;
