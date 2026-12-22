@@ -71,6 +71,7 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
             }
             const chapters = [{audience:"public", original:Boolean(source), title:"Al ponte",text:"Custodisce il **ponte**.",visual:"",ideas:["Porta uno stemma."]},
                 {audience:"dm", original:false,title:"Il cancello",text:"Lo aprì lei.",visual:"",ideas:[]}];
+            if (notes.length === 50_000) chapters[0].text = notes;
             if (!source && notes.includes('porto')) chapters.splice(0,1,
                 {audience:'public',original:false,title:'Infanzia al porto',text:'È cresciuta al porto.',visual:'',ideas:[]},
                 {audience:'public',original:false,title:'Il ritorno',text:'È tornata al ponte.',visual:'',ideas:[]});
@@ -121,6 +122,14 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
         } catch { return request.respond({ status: 404, body: "" }); }
     });
     page.setDefaultTimeout(8000);
+    async function openDossierTool() {
+        await page.waitForSelector('[data-managed-ai-tools]');
+        await page.$eval('[data-managed-ai-tools]', button => button.click());
+        await page.$eval('[data-ai-tool="dossier"]', button =>
+            button.closest('details:not([open])')?.querySelector('summary').click());
+        await page.click('[data-ai-tool="dossier"]');
+        await page.waitForSelector('[data-dossier-writer][open]');
+    }
     async function clickNavigatingFormAction(action) {
         const selector = '[data-action="'+action+'"]';
         await page.$eval(selector, button=>button.scrollIntoView({block:'center',behavior:'instant'}));
@@ -144,18 +153,41 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
         if (writerOnly) {
             await page.setViewport({width:390,height:844});
             await page.goto(dossier);
-            await page.waitForSelector('[data-managed-ai-tools]');
-            await page.$eval('[data-managed-ai-tools]', button => button.click());
-            await page.click('[data-ai-tool="dossier"]');
-            await page.waitForSelector('[data-dossier-writer][open]');
+            await openDossierTool();
             assert.deepEqual(await page.$$eval('[data-target] option', options => options.filter(o => [':paper',':engraving'].includes(o.value)).map(o => o.textContent)), ['Genera la carta del dossier','Genera il profilo inciso']);
             await page.select('[data-target]', ':engraving');
             assert.equal(await page.$eval('[data-write]', button => button.disabled),true);
+            assert.equal(await page.$eval('[data-notes]', field => field.maxLength), 1000);
             assert.match(await page.$eval('[data-dossier-writer] [role="status"]', node => node.textContent),/Genera la carta/);
             await page.select('[data-target]', '');
-            await page.type('[data-dossier-writer] [data-notes]','Una guardia del ponte');
+            await page.click('[data-secret] summary');
+            const longNotes = 'Una guardia del ponte.\n'.padEnd(49_995, 'a') + ' Fine';
+            const dmNotes = 'Il patto.\n'.padEnd(49_995, 'b') + ' Solo';
+            for (const [selector, text] of [['[data-notes]', longNotes], ['[data-secret-notes]', dmNotes]]) {
+                await page.focus(selector);
+                await page.keyboard.sendCharacter(text);
+                const result = await page.$eval(selector, field => {
+                    const clipboardData = new DataTransfer();
+                    clipboardData.setData('text/plain', '!');
+                    const paste = () => field.dispatchEvent(new ClipboardEvent('paste',{cancelable:true, clipboardData}));
+                    const append = paste();
+                    field.setSelectionRange(0, 1);
+                    return [field.maxLength, document.getElementById(field.getAttribute('aria-describedby')).textContent, append, paste()];
+                });
+                assert.deepEqual(result, [50_000, '50.000 / 50.000 caratteri', false, true]);
+            }
+            assert.match(await page.$eval('[data-dossier-writer] [role="status"]', node => node.textContent),/50\.001/);
+            await page.select('[data-target]', ':paper');
+            await page.select('[data-target]', '');
+            assert.equal(await page.$eval('#dossier-notes-count', node => node.textContent), '50.000 / 50.000 caratteri');
             await page.click('[data-dossier-writer] [data-write]');
             await page.waitForSelector('.dossier-proposal [data-reading]');
+            assert.equal(writerRequests.at(-1).notes, longNotes);
+            assert.equal(writerRequests.at(-1).secretNotes, dmNotes);
+            assert.ok(await page.$eval('.dossier-proposal [data-reading]', node => node.textContent.includes(' Fine')));
+            await page.click('.dossier-proposal [data-options] input');
+            await page.click('[data-dossier-writer] [data-apply]');
+            assert.match(await page.$eval('[data-dossier-writer] [role="status"]', node => node.textContent), /supera i 50\.000/);
             await page.click('[data-dossier-writer] [data-close]');
             await page.waitForFunction(()=>!document.querySelector('[data-dossier-writer]'));
             assert.equal(await page.$$eval('[data-managed-profile-block]',nodes=>nodes.length),1);
@@ -391,9 +423,7 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
             assert.equal((await call(formsRoute,{action:'current',key:'world:angel',expectedRevision:group.revision})).status,200);
             await page.goto(dossier + '&form=world:human');
             await page.waitForSelector('.nf-slide[data-form-key="world:human"]');
-            await page.$eval('[data-managed-ai-tools]', button=>button.click());
-            await page.click('[data-ai-tool="dossier"]');
-            await page.waitForSelector('[data-dossier-writer][open]');
+            await openDossierTool();
             await page.select('[data-target]', ':engraving');
             assert.equal(await page.$eval('[data-write]', button=>button.disabled),false,'the base form can engrave with its own avatar');
             await page.goto(dossier);
@@ -405,9 +435,7 @@ export async function verifyDossierForms(call, dm, player, writerOnly = false) {
             await page.click('#managed-npc-stats-tab');
             assert.doesNotMatch(await paper(),/paper-first/);
             await page.click('#managed-npc-profile-tab');
-            await page.$eval('[data-managed-ai-tools]', button=>button.click());
-            await page.click('[data-ai-tool="dossier"]');
-            await page.waitForSelector('[data-dossier-writer][open]');
+            await openDossierTool();
             await page.select('[data-target]', ':paper');
             await page.click('[data-write]');
             await page.waitForSelector('[data-picture]');
@@ -648,7 +676,8 @@ async function verifyDossierPortraits(page, call, site) {
         try { await img.decode(); } catch { throw new Error('Immagine di prova non caricata: '+img.src); }
     })));
     await page.waitForSelector(pair);
-    assert.deepEqual(await page.$$eval(pair+' figcaption', nodes=>nodes.map(n=>n.textContent)),['01Biografia','02Forma oscura']);
+    const captions = () => page.$$eval(pair+' figcaption', nodes=>nodes.map(n=>[n.firstChild.textContent,n.lastChild.textContent]));
+    assert.deepEqual(await captions(), [['I','Biografia'], ['II','Forma oscura']]);
     const buttons = await page.$$(pair+' figure button');
     const bounds = await Promise.all(buttons.map(b=>b.evaluate(node=>node.getBoundingClientRect().toJSON())));
     assert.ok(bounds[1].left > bounds[0].right && Math.abs(bounds[0].top-bounds[1].top)<1);
@@ -668,6 +697,6 @@ async function verifyDossierPortraits(page, call, site) {
     const landscapeUrl = await page.$eval('#managed-dossier-chapter-4 img',img=>img.src);
     await buttons[0].evaluate((b,src)=>{b.querySelector('img').src=src;},landscapeUrl);
     await page.waitForSelector(pair+' #managed-dossier-chapter-3');
-    assert.deepEqual(await page.$$eval(pair+' figcaption',nodes=>nodes.map(n=>n.textContent)),['02Forma oscura','03Il ritorno']);
+    assert.deepEqual(await captions(), [['II','Forma oscura'], ['III','Il ritorno']]);
     assert.equal(await buttons[0].evaluate(b=>b.closest('article').id),'managed-dossier-chapter-1');
 }

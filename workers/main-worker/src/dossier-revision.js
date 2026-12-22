@@ -1,5 +1,5 @@
 import {dmLabel, readFullDossier, splitNotes} from './dossier-generation.js';
-import {dossierPromptText} from '../../../assets/js/shared/dossier-organization.mjs';
+import {DOSSIER_NOTES_LIMIT, DOSSIER_CHAPTER_TEXT_LIMIT, dossierPromptText} from '../../../assets/js/shared/dossier-organization.mjs';
 import {readAiSettings, renderConfiguredPrompt} from './ai-settings.js';
 import {fetchGeneration, GenerationError, readGenerationResponse, readStructuredGeneration, responseMetadata} from './ai-generation-errors.js';
 import {MAX_SHEET_JOB_BYTES} from './npc-sheet-job-storage.js';
@@ -21,7 +21,7 @@ export async function readDossierRevision(body, dossier) {
         throw new Error('Un capitolo contiene già un segnaposto riservato al generatore.');
     }
     const separate = body.secretNotes ?? '';
-    if (typeof separate !== 'string' || separate.length > 8000) throw new Error('Indicazioni riservate troppo lunghe.');
+    if (typeof separate !== 'string' || separate.length > DOSSIER_NOTES_LIMIT) throw new Error('Indicazioni riservate troppo lunghe.');
     const {visible, hidden} = splitNotes(body.notes ?? '');
     const privateNotes = [hidden, separate.trim()].filter(Boolean).join('\n');
     const audiences = [...new Set(review.blocks.map(block => block.audience))];
@@ -109,7 +109,7 @@ function compileRevision(proposal, sources, allowSplit, limit) {
         const anchor = originals[0];
         const chapters = group.chapters.map((chapter, i) => {
             const title = restoreField(chapter?.title, i === 0 ? anchor.title : null, 180, anchor.block.audience);
-            const text = restoreField(chapter?.text, i === 0 ? anchor.text : null, 50000, anchor.block.audience);
+            const text = restoreField(chapter?.text, i === 0 ? anchor.text : null, DOSSIER_CHAPTER_TEXT_LIMIT, anchor.block.audience);
             if (!title.trim() || (!text.trim() && (i > 0 || originals.some(source => source.block.text.trim())))) {
                 throw new Error('La revisione ha svuotato un titolo o un capitolo narrativo.');
             }

@@ -1,3 +1,6 @@
+export const DOSSIER_NOTES_LIMIT = 50_000;
+export const DOSSIER_CHAPTER_TEXT_LIMIT = 50_000;
+
 // The model selects passages by number. Only the original Markdown is ever
 // copied into the dossier, and media and other block fields stay with their block.
 const dmNote = /\b(?:segreto|segreti|nota|note)\s+(?:del\s+|per\s+il\s+)?DM\s*:/i;
@@ -83,7 +86,7 @@ export function organizeDossierBlocks(blocks, plan) {
         });
         if (unchanged) return blocks[index];
         const text = parts.join('\n\n');
-        if (text.length > 50000) throw new Error('Un capitolo proposto supera il limite di 50.000 caratteri.');
+        if (text.length > DOSSIER_CHAPTER_TEXT_LIMIT) throw new Error('Un capitolo proposto supera il limite di 50.000 caratteri.');
         return {...blocks[index], text};
     });
     if (used.size !== passages.length) throw new Error('La proposta ha omesso un paragrafo del dossier.');

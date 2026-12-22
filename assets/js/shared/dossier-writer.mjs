@@ -1,4 +1,4 @@
-import {dossierOrganizationSource, organizeDossierBlocks} from './dossier-organization.mjs?v=20261211-text-revision';
+import {DOSSIER_NOTES_LIMIT, DOSSIER_CHAPTER_TEXT_LIMIT, dossierOrganizationSource, organizeDossierBlocks} from './dossier-organization.mjs?v=20261221-long-notes';
 
 const pending = new Set(['pending','running','icon-pending','icon-running']);
 const entireDossier = ':dossier';
@@ -64,8 +64,8 @@ export function openDossierWriter({profile, pendingImages, pendingDecoration, ha
             <label hidden>Capitolo da illustrare<select data-art-chapter></select></label>
             <label>Visibilità<select data-audience><option value="public">Tutti i lettori del dossier</option><option value="dm">Solo DM</option></select></label>
             <details data-original hidden><summary>Leggi il capitolo attuale</summary><div></div></details>
-            <label><span data-notes-label>Appunti</span><textarea data-notes rows="5" maxlength="8000"></textarea></label>
-            <details data-secret><summary>Appunti riservati al DM</summary><textarea data-secret-notes rows="3" maxlength="8000" aria-label="Appunti riservati al DM"></textarea></details>
+            <label><span data-notes-label id="dossier-notes-label">Appunti</span><textarea data-notes rows="5" aria-labelledby="dossier-notes-label" aria-describedby="dossier-notes-count"></textarea><small id="dossier-notes-count"></small></label>
+            <details data-secret><summary>Appunti riservati al DM</summary><textarea data-secret-notes rows="3" maxlength="${DOSSIER_NOTES_LIMIT}" aria-label="Appunti riservati al DM" aria-describedby="dossier-secret-count"></textarea><small id="dossier-secret-count"></small></details>
             <label class="dossier-check"><input type="checkbox" data-ideas> Suggerisci anche idee nuove da valutare</label>
             <button type="button" data-write>Prepara proposta</button>
         </fieldset><div data-results></div></div>
@@ -74,6 +74,28 @@ export function openDossierWriter({profile, pendingImages, pendingDecoration, ha
     const target = el('[data-target]'), audience = el('[data-audience]'), results = el('[data-results]');
     const artChapter = el('[data-art-chapter]');
     const status = message => { el('[role="status"]').textContent = message; };
+    const notesField = el('[data-notes]'), secretField = el('[data-secret-notes]');
+    const formatCount = new Intl.NumberFormat('it-IT').format;
+    function countNotes(field) {
+        const counter = el('#' + field.getAttribute('aria-describedby'));
+        counter.textContent = formatCount(field.value.length) + ' / ' + formatCount(field.maxLength) + ' caratteri';
+    }
+    for (const field of [notesField, secretField]) {
+        field.addEventListener('input', () => {
+            countNotes(field);
+            if (!active && !el('[data-write]').disabled) status('');
+        });
+        field.addEventListener('paste', event => {
+            if (!event.clipboardData) return;
+            // Native maxlength would silently discard the end of the pasted story.
+            const pasted = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
+            const size = field.value.length - (field.selectionEnd - field.selectionStart) + pasted.length;
+            if (size <= field.maxLength) return;
+            event.preventDefault();
+            status('Testo non incollato. Con questa aggiunta il campo avrebbe ' + formatCount(size) +
+                ' caratteri su ' + formatCount(field.maxLength) + ' disponibili.');
+        });
+    }
     const rows = [];
     let proposedBlocks = null;
     let proposedImage = null;
@@ -113,7 +135,7 @@ export function openDossierWriter({profile, pendingImages, pendingDecoration, ha
         const id = target.value === illustrateChapter ? artChapter.value : target.value;
         return profile.blocks.find(block => block.id === id);
     }
-    const decorationPrompt = window.CriptaImagePrompt?.attach(el('[data-notes]'), {
+    const decorationPrompt = window.CriptaImagePrompt?.attach(notesField, {
         actor:profile, token, campaign, title:() => decorationActions.get(target.value)?.subject,
         kind:() => decorationActions.get(target.value)?.slot,
         useAvatar:() => hasAvatar && decorationActions.get(target.value)?.slot === 'engraving',
@@ -141,11 +163,10 @@ export function openDossierWriter({profile, pendingImages, pendingDecoration, ha
         el('[data-write]').textContent = decoration ? 'Genera anteprima' : 'Prepara proposta';
         audience.disabled = Boolean(block) || !isEditor;
         if (resetAudience) audience.value = block?.visibility || (isEditor ? 'public' : profile.visibility?.state || 'dm');
-        const notes = el('[data-notes]'), secret = el('[data-secret-notes]');
-        notes.closest('label').hidden = illustrating;
-        if (noteKey) noteDrafts.set(noteKey,[notes.value,secret.value]);
+        notesField.closest('label').hidden = illustrating;
+        if (noteKey) noteDrafts.set(noteKey,[notesField.value,secretField.value]);
         noteKey = JSON.stringify([target.value,audience.value]);
-        [notes.value,secret.value] = noteDrafts.get(noteKey) || ['',''];
+        [notesField.value,secretField.value] = noteDrafts.get(noteKey) || ['',''];
         el('[data-original]').hidden = !block;
         el('[data-original] div').innerHTML = block ? renderChapter(block) : '';
         const hasPrivateChapters = profile.blocks.some(b => b.visibility === 'dm');
@@ -156,7 +177,9 @@ export function openDossierWriter({profile, pendingImages, pendingDecoration, ha
         el('[data-secret]').hidden = !isEditor || organizing || illustrating || (revising ? !mixed : audience.value !== 'public');
         const applyButton = el('[data-apply]');
         applyButton.textContent = 'Applica alla bozza';
-        notes.maxLength = decoration ? 1000 : 8000;
+        notesField.maxLength = decoration ? 1000 : DOSSIER_NOTES_LIMIT;
+        countNotes(notesField);
+        countNotes(secretField);
         if (decoration) {
             el('[data-secret]').hidden = true;
             el('[data-notes-label]').textContent = decoration.slot === 'engraving' ? 'Indicazioni per l’incisione dall’avatar (facoltative)' : 'Motivo o atmosfera della carta (facoltativo)';
@@ -420,8 +443,8 @@ export function openDossierWriter({profile, pendingImages, pendingDecoration, ha
 
     el('[data-write]').onclick = () => {
         const original = source();
-        const notes = el('[data-notes]').value.trim();
-        const secretNotes = el('[data-secret]').hidden ? '' : el('[data-secret-notes]').value.trim();
+        const notes = notesField.value.trim();
+        const secretNotes = el('[data-secret]').hidden ? '' : secretField.value.trim();
         const decoration = decorationActions.get(target.value);
         if (decoration) {
             const engraving = decoration.slot === 'engraving';
@@ -453,7 +476,7 @@ export function openDossierWriter({profile, pendingImages, pendingDecoration, ha
             else generate({mode, dossier, notes}, null, plan => showOrganization(dossier, plan));
             return;
         }
-        if (!original?.text && !notes && !secretNotes) { status('Inserisci gli appunti da rielaborare.'); el('[data-notes]').focus(); return; }
+        if (!original?.text && !notes && !secretNotes) { status('Inserisci gli appunti da rielaborare.'); notesField.focus(); return; }
         const examples = dossierExamples(profile.blocks,original,audience.value,notes);
         generate({mode:'chapter',audience:audience.value,source:original ? {title:original.title,text:original.text} : null,
             notes, secretNotes, examples, ideas:el('[data-ideas]').checked},null,chapters=>{
@@ -479,6 +502,11 @@ export function openDossierWriter({profile, pendingImages, pendingDecoration, ha
             const selected = rows.filter(row=>row.keep.checked).map(row=>({id:row.id,title:row.chapter.title,
                 text:row.text,audience:row.chapter.audience,image:row.card.querySelector('[data-include] input').checked ? row.file : null}));
             if (!selected.length) return;
+            const oversized = selected.find(row => row.text.length > DOSSIER_CHAPTER_TEXT_LIMIT);
+            if (oversized) {
+                status('«' + oversized.title + '» supera i ' + formatCount(DOSSIER_CHAPTER_TEXT_LIMIT) + ' caratteri. Deseleziona una delle idee facoltative.');
+                return;
+            }
             apply(selected); dialog.close();
         } catch (error) { status(error.message); }
     };

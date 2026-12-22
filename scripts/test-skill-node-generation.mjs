@@ -808,6 +808,8 @@ try {
     assert.doesNotMatch(calls[beforeMixed].input,/impostore/);
     assert.equal(mixedDraft.chapters[0].visual,'Il porto');
     assert.equal(mixedDraft.chapters[1].visual,'');
+    assert.equal(calls[beforeMixed].max_output_tokens, 12_000);
+    await verifyLongDossierNotes(dossier);
     await verifyDossierOrganization(dossier);
     await verifyDossierRevision(dossier);
     console.log('Dossier: editorial revision, complete context, chapter merges and splits, visibility, protected text, organization, retries and illustrations passed.');
@@ -815,6 +817,58 @@ try {
     console.log('Catalog items: DM-only text, illustration, reference uploads, scoped preview and retries passed.');
     console.log('Skill node and whole-tree generation: access, scoped drafts, complete context, grade variables, private previews, stop and idempotent retries passed.');
 } finally { globalThis.fetch = originalFetch; }
+
+async function verifyLongDossierNotes(dossier) {
+    const notes = 'Il viaggio\n'.padEnd(49_995, 'è') + ' Fine';
+    const secretNotes = 'Il patto\n'.padEnd(49_995, 'à') + ' Solo';
+    const base = {mode:'chapter', audience:'public', notes, secretNotes, examples:[]};
+    const requests = [];
+    let incomplete = false;
+    globalThis.fetch = async (_, init) => {
+        const request = JSON.parse(init.body);
+        requests.push(request);
+        const input = JSON.parse(request.input);
+        const chapters = input.notes.split('\n').map((text, i) => ({title:'Parte ' + i, text, visual:'', ideas:[]}));
+        const cut = incomplete && input.audience === 'dm';
+        return Response.json({status:cut ? 'incomplete' : 'completed',
+            ...(cut && {incomplete_details:{reason:'max_output_tokens'}}),
+            output:[{content:[{type:'output_text',text:JSON.stringify({chapters})}]}]});
+    };
+    async function run(body) {
+        const requestId = randomUUID();
+        const created = await dossier({body:{...body,requestId}});
+        assert.equal(created.status, 202, await created.text());
+        await coordinator.alarm();
+        return (await (await dossier({path:'/' + requestId})).json()).job;
+    }
+    for (const key of ['notes','secretNotes']) {
+        const response = await dossier({body:{...base, [key]:base[key] + '!', requestId:randomUUID()}});
+        assert.equal(response.status, 400);
+        assert.match((await response.json()).error, /50000/);
+    }
+    const job = await run(base);
+    assert.equal(job.status, 'ready', job.error);
+    assert.deepEqual(requests.map(r => r.max_output_tokens), [32_000, 32_000]);
+    assert.deepEqual(requests.map(r => JSON.parse(r.input).notes), [notes, secretNotes]);
+    assert.doesNotMatch(requests[0].input, /Il patto/);
+    const textFor = (job, audience) => job.draft.chapters.filter(c => c.audience === audience).map(c => c.text).join('\n');
+    assert.equal(textFor(job,'public'), notes);
+    assert.equal(textFor(job,'dm'), secretNotes);
+
+    const hidden = notes.slice(4);
+    const combined = await run({...base, notes:'%%' + hidden + '%%'});
+    assert.equal(combined.status, 'ready', combined.error);
+    assert.equal(requests.at(-1).max_output_tokens, 64_000);
+    assert.equal(textFor(combined,'dm'), hidden + '\n' + secretNotes);
+    assert.equal(textFor(combined,'public'), '');
+
+    // Even valid-looking JSON from an incomplete second response must not expose a partial dossier.
+    incomplete = true;
+    const failed = await run(base);
+    assert.equal(failed.errorDetail.code, 'output_limit');
+    assert.equal(failed.draft, null);
+    assert.equal(requests.length, 5);
+}
 
 async function verifyDossierOrganization(dossier) {
     const blocks = [

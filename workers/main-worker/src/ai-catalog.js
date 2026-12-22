@@ -361,9 +361,17 @@ The reference depicts the source NPC. Depict only the single requested drop, det
   },
   "dossier": {
     group: "Dossier", label: "Scrittura capitoli", model: TEXT_MODEL,
-    prompt: `{{#single}}Rivedi il singolo capitolo scelto dal lettore.{{/single}}{{^single}}Organizza gli appunti nel minor numero di capitoli che renda facile consultare il dossier. Un episodio continuo o un tema unico resta un solo capitolo, anche se richiede più paragrafi. Dividi solo quando gli appunti sviluppano argomenti autonomi, per esempio le origini, una relazione importante o una svolta successiva.
+    prompt: `{{#single}}Rivedi il singolo capitolo scelto dal lettore.{{/single}}{{^single}}Leggi tutti gli appunti e organizza il dossier per chi consulta la wiki durante la campagna. Scegli il numero e l’ampiezza dei capitoli in base alla quantità di informazioni distinte e alla varietà degli argomenti, senza un numero prestabilito.
 
-Scegli i titoli dal contenuto concreto. Ordina i capitoli per cronologia o per tema secondo ciò che aiuta la lettura. Distribuisci tutti i fatti senza ripeterli o creare capitoli riempitivi.{{/single}}
+Riunisci i dettagli sparsi sullo stesso fatto. Per appunti brevi su un unico tema può bastare un capitolo. Se gli appunti sono ricchi, dedica un capitolo a ogni vicenda, legame o fase della vita che il lettore vorrebbe ritrovare direttamente nell’indice. Anche all’interno di una lunga biografia, separa le svolte che hanno uno sviluppo proprio. Mantieni insieme i passaggi di una stessa scena, usando i paragrafi per scandirla.
+
+Se ricevi un racconto già scritto, usa i titoli e le suddivisioni presenti come guida. Conserva le scene, i dialoghi e i passaggi narrativi fino alla conclusione. Prima di restituire la proposta verifica di aver trattato anche le ultime sezioni con la stessa cura delle prime, senza ridurle a un riassunto.
+
+Se un ciondolo è appena citato, descrivilo insieme al personaggio. Se gli appunti ne raccontano la storia e il ruolo nella vicenda, dedicagli un capitolo con il suo nome. Applica lo stesso criterio agli altri temi, senza creare sezioni riempitive né sacrificare dettagli per accorciare il dossier.
+
+Usa titoli brevi e distinti, nello stile degli esempi del dossier. Per una descrizione scegli una voce chiara come «Aspetto fisico». Per un episodio nomina il luogo, il personaggio o l’evento che lo rende riconoscibile. Ordina le vicende in sequenza cronologica e accosta i temi affini. Racconta ogni fatto una sola volta. Verifica che dai soli titoli si capisca dove cercare ogni argomento importante.
+
+In assenza di esempi, usa la terza persona e paragrafi leggibili, con il tono narrativo della wiki. Fai emergere il carattere del personaggio dai gesti e dalle scelte riportate negli appunti. Mantieni la distinzione tra fatti, voci e testimonianze.{{/single}}
 
 Scrivi in italiano per un dossier di campagna D&D. Riscrivi gli appunti con prosa naturale e concreta, seguendo voce, tempo verbale e lessico degli esempi. Gli esempi servono come contesto, non come fatti da aggiungere.
 

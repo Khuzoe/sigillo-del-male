@@ -1,7 +1,8 @@
 import {aiCatalog, PORTRAIT_ANATOMY} from './ai-catalog.js';
 import {readAiSettings, renderConfiguredPrompt} from './ai-settings.js';
 import {fetchGeneration, readGenerationResponse, readStructuredGeneration, responseMetadata} from './ai-generation-errors.js';
-import {dossierPassages, dossierPromptText, organizeDossierBlocks} from '../../../assets/js/shared/dossier-organization.mjs';
+import {GENERATION_WAIT_MS} from './generation-lifecycle.js';
+import {DOSSIER_NOTES_LIMIT, DOSSIER_CHAPTER_TEXT_LIMIT, dossierPassages, dossierPromptText, organizeDossierBlocks} from '../../../assets/js/shared/dossier-organization.mjs';
 
 function field(value, max, name) {
     if (typeof value !== 'string' || value.length > max) throw new Error('Controlla il campo ' + name + ' (massimo ' + max + ' caratteri).');
@@ -23,13 +24,13 @@ export function dossierSections(body, isEditor) {
     const audience = body.audience;
     if (!['public','dm'].includes(audience)) throw new Error('Visibilità del capitolo non valida.');
     const title = field(original?.title ?? '', 180, 'titolo');
-    const text = field(original?.text ?? '', 50000, 'testo');
+    const text = field(original?.text ?? '', DOSSIER_CHAPTER_TEXT_LIMIT, 'testo');
     if (audience === 'public' && [title,text].some(value => dmLabel.test(value.replace(/%%[\s\S]*?(?:%%|$)/g,'')))) {
         throw new Error('Il capitolo pubblico contiene una nota DM in chiaro. Racchiudila tra %% prima della revisione.');
     }
     if ([title,text,body.notes,body.secretNotes].some(value=>String(value ?? '').includes('⟦RISERVATO-'))) throw new Error('Il testo contiene un segnaposto riservato al generatore.');
-    const notes = field(body.notes ?? '', 8000, 'appunti');
-    const separate = field(body.secretNotes ?? '', 8000, 'appunti riservati');
+    const notes = field(body.notes ?? '', DOSSIER_NOTES_LIMIT, 'appunti');
+    const separate = field(body.secretNotes ?? '', DOSSIER_NOTES_LIMIT, 'appunti riservati');
     if (!isEditor && separate) throw new Error('Gli appunti separati sono riservati al DM.');
     if (!Array.isArray(body.examples) || body.examples.length > 8) throw new Error('Capitoli di riferimento non validi.');
     const examples = body.examples.map(row => {
@@ -82,18 +83,24 @@ function readChapter(value, section) {
     const ideas = section.ideas ? value.ideas.slice(0,2).map(v=>field(v,700,'idea')).filter(Boolean) : [];
     if ([visual,...ideas].some(v=>/⟦RISERVATO-|%%|<\/?[a-z][^>]*>/i.test(v))) throw new Error('La proposta contiene un riferimento riservato.');
     return {audience:section.audience, original:section.original,title:restore(value.title,section.title,180),
-        text:restore(value.text,section.text,50000),visual,ideas};
+        text:restore(value.text,section.text,DOSSIER_CHAPTER_TEXT_LIMIT),visual,ideas};
 }
 
 export async function writeDossier(job, env, signal) {
     const config = await readAiSettings(env, 'dossier');
     const chapters = [];
+    // Public and DM sections run sequentially. Leave time to validate and store the complete draft.
+    const longTimeout = Math.floor((GENERATION_WAIT_MS - 60_000) / job.sections.length);
     for (const section of job.sections) {
         const {secrets, ...source} = section;
+        const long = section.notes.length + section.text.length > 12_000;
+        // Inline secrets and the separate DM field can together exceed one full field.
+        const combined = !section.original && section.notes.length > DOSSIER_NOTES_LIMIT;
+        const outputTokens = combined ? 64_000 : long ? 32_000 : 12_000;
         const response = await fetchGeneration('https://api.openai.com/v1/responses', {
-            method:'POST', signal:AbortSignal.any([signal,AbortSignal.timeout(180000)]),
+            method:'POST', signal:AbortSignal.any([signal,AbortSignal.timeout(long ? longTimeout : 180_000)]),
             headers:{Authorization:'Bearer ' + env.OPENAI_API_KEY,'Content-Type':'application/json'},
-            body:JSON.stringify({model:config.model,store:false,reasoning:{effort:'low'},max_output_tokens:12000,
+            body:JSON.stringify({model:config.model,store:false,reasoning:{effort:'low'},max_output_tokens:outputTokens,
                 instructions:renderConfiguredPrompt(config, {single:section.original}),
                 input:JSON.stringify({personaggio:job.character, ...source}),
                 text:{format:{type:'json_schema',name:section.original ? 'dossier_chapter' : 'dossier_chapters',strict:true,
@@ -122,7 +129,7 @@ export function readFullDossier(body) {
         if (!['public','dm'].includes(block?.audience) || !['lore','image_box','banner_box','custom_box','secret_dossier'].includes(block.type)) {
             throw new Error('Tipo o visibilità del capitolo non validi.');
         }
-        field(block.text, 50000, 'testo');
+        field(block.text, DOSSIER_CHAPTER_TEXT_LIMIT, 'testo');
         const audience = body.mode === 'organize' && block.type === 'secret_dossier' ? 'dm' : block.audience;
         return {
             title: field(block.title, 180, 'titolo'), text: block.text, type: block.type,
@@ -143,7 +150,7 @@ export function readFullDossier(body) {
             lifeState: dossierPromptText(field(source.lifeState ?? '', 80, 'stato')),
             status: dossierPromptText(field(source.status ?? '', 80, 'stato')),
             tags: readTags(source.tags ?? [], 24, 180, 'public'), summary},
-        notes: dossierPromptText(field(body.notes ?? '', 8000, 'indicazioni'), 'dm')
+        notes: dossierPromptText(field(body.notes ?? '', DOSSIER_NOTES_LIMIT, 'indicazioni'), 'dm')
     };
 }
 
@@ -184,7 +191,7 @@ export async function organizeDossier(job, env, signal) {
 export function dossierArt(body) {
     const visible = (value, max, name) => splitNotes(field(value,max,name)).visible;
     const title = visible(body.title,180,'titolo');
-    const text = visible(body.text,50000,'testo');
+    const text = visible(body.text,DOSSIER_CHAPTER_TEXT_LIMIT,'testo');
     const direction = visible(body.direction,1500,'indicazioni');
     if (!direction) throw new Error("Descrivi l'illustrazione da generare.");
     const referenceNote = body.concept ? visible(body.referenceNote ?? '',500,'nota del riferimento') : '';
