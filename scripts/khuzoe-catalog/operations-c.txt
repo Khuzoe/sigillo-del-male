@@ -1,0 +1,134 @@
+roll.add|write|boolean|Correggi il tiro|Somma un bonus o una penalità al tiro. Quando il flusso attende conferma, restituisce falso se il tiro è stato interrotto o non è stato aggiornato.|amount:integer value:integer
+roll.advantage|write|void|Applica vantaggio|Imposta il vantaggio sul tiro e, quando disponibili, registra la fonte e il nome della capacità.|label:string source:string value:boolean
+roll.bonus|write|void|Aggiungi un bonus|Aggiunge al tiro un valore numerico o una formula da valutare insieme ai dadi.|value:number,string
+roll.cast|roll|void|Risolvi il lancio|Risolve l’attacco o il tiro salvezza dell’incantesimo, applica le regole sui danni e conserva i bersagli per gli effetti successivi.|alwaysDamage:boolean attack:string damage:array half:boolean save:string
+roll.compare|notify|void|Confronta i risultati|Comunica il risultato originale, il dado sostitutivo e la differenza da applicare al totale.|delta:number old:integer value:integer
+roll.confirm|choice|boolean|Conferma la spesa del dado|Chiede se spendere il dado indicato. Chiudendo la richiesta si rinuncia alla spesa.|label:string
+roll.convert|write|void|Converti il tipo di danno|Sostituisce il tipo di danno del tiro con il tipo indicato, anche nell’elenco dei tipi disponibili.|type:string
+roll.critical|write|void|Imposta la soglia del critico|Modifica il risultato minimo necessario sul dado per ottenere un colpo critico.|threshold:number
+roll.dice|write|void|Aggiungi dadi al tiro|Aggiunge dadi con quantità e facce indicate oppure ricava il numero di facce da una parte del tiro esistente.|copyPart:integer faces:integer number:integer
+roll.disadvantage|write|void|Applica svantaggio|Registra lo svantaggio e la sua fonte. Può annullare il vantaggio o forzare lo svantaggio secondo la regola.|cancelAdvantage:boolean forced:boolean label:string source:string
+roll.execute|roll|boolean|Esegui il tiro configurato|Esegue il tiro con le modifiche già raccolte. Restituisce falso se manca il risultato atteso, per esempio il dado di danno aggiuntivo.|
+roll.health|roll|void|Tira i punti ferita|Calcola i punti ferita da assegnare ai destinatari usando una formula oppure dadi e bonus. Il minimo per dado può essere assente.|bonus:number faces:integer formula:string minimum:integer,null number:integer recipients:object type:string
+roll.maximize|write|void|Massimizza i dadi|Attiva o disattiva l’uso del valore massimo dei dadi per il tiro corrente.|value:boolean
+roll.minimum|write|void|Imponi un minimo al tiro|Alza il minimo del tiro al valore richiesto, conservando un eventuale minimo già più alto.|value:integer
+roll.mode|write|void|Imposta la modalità del tiro|Configura insieme vantaggio e svantaggio prima di eseguire il tiro.|advantage:boolean disadvantage:boolean
+roll.override|notify|void|Segnala il d20 da usare|Indica quale valore sostituire al risultato del d20 prima di applicare i modificatori.|value:integer
+roll.property|write|void|Aggiungi proprietà al tiro|Associa al tiro la proprietà identificata dalla chiave per la successiva risoluzione dei danni.|key:string
+roll.remove|write|void|Rimuovi modificatori per origine|Elimina solo i modificatori del tipo indicato che provengono dalle fonti elencate.|sources:array type:string
+roll.replace|notify|void|Comunica la correzione del dado|Mostra il nuovo risultato del dado e la variazione con segno da applicare al totale.|delta:number value:integer
+roll.report|notify|void|Segnala un bonus retroattivo|Indica la statistica interessata e il bonus da aggiungere a un tiro già effettuato.|bonus:integer stat:string
+roll.resolve|roll|boolean,object,null|Risolvi il tiro sui bersagli|Risolve attacchi, salvezze e danni sul gruppo scelto. Può riusare una salvezza già risolta, aggiungere danni o filtrare i bersagli in base all’esito.|cast:object damage:array,object,null exclude:string filter:boolean group:string half:boolean roll:object save:string,null skipSave:boolean,null supplement:boolean type:string,null
+roll.saveDamage|roll|void|Tira danni con salvezza|Tira i dadi di danno per i destinatari e confronta i tiri salvezza con la CD. Può dimezzare il danno in caso di successo.|bonus:integer dc:integer faces:integer half:boolean number:integer recipients:object save:string type:string
+roll.threshold|notify|void|Comunica le soglie del d20|Mostra i valori di successo e fallimento sul d20 e ricorda di verificare l’affaticamento.|failure:number success:integer
+save.advantage|write|void|Concedi vantaggio alla salvezza|Applica vantaggio al tiro salvezza sulla caratteristica indicata.|ability:string
+save.check|roll|boolean,null|Verifica il tiro salvezza|Effettua una salvezza contro la CD indicata, tenendo conto dell’origine magica. Restituisce l’esito oppure null se il tiro resta irrisolto.|ability:string dc:integer magic:boolean
+save.filter|roll|void|Conserva chi fallisce la salvezza|Esegue le salvezze con la CD indicata o ricavata dalla caratteristica scelta. Conserva solo i bersagli che falliscono ed esclude i tiri irrisolti.|ability:string by:string,null dc:number,null
+save.report|notify|integer,null|Comunica l’esito della salvezza|Mostra il bonus oppure il totale e l’esito rispetto alla CD. Se il flusso richiede il margine, lo restituisce solo per un tiro completato.|ability:string bonus:integer dc:integer success:boolean,null
+save.reportCount|notify|void|Riepiloga le salvezze automatiche|Indica quanti destinatari selezionati supereranno automaticamente la salvezza al prossimo lancio.|amount:number
+save.roll|roll|object,boolean,null|Effettua un tiro salvezza|Risolve la salvezza richiesta con eventuale svantaggio e origine magica. Restituisce il risultato completo o il solo esito, oppure null se manca il tiro.|ability:array,string consume:boolean dc:number,null disadvantage:boolean key:string level:integer magic:boolean
+save.setDC|write|void|Imposta la CD di salvezza|Memorizza la classe di difficoltà da usare per la salvezza nel flusso corrente.|dc:integer
+save.substitute|write|void|Sostituisci la caratteristica di salvezza|Cambia la caratteristica usata per la salvezza prima che il tiro venga eseguito.|ability:string
+save.unresolved|notify|void|Avvisa della salvezza irrisolta|Identifica il bersaglio per cui il tiro salvezza non è stato completato.|
+score.increase|write|void|Aumenta le caratteristiche|Applica l’incremento indicato a ciascuna caratteristica elencata.|amount:integer keys:array
+sense.change|write|void|Modifica la portata di un senso|Aggiunge una distanza in piedi alla portata del senso indicato oppure ne stabilisce la portata minima.|feet:integer key:string mode:string
+sense.minimum|write|void|Garantisci una portata sensoriale|Porta il senso alla distanza minima richiesta conservando eventuali portate superiori.|type:string value:integer
+sheet.abilityChoice|write|void|Configura la scelta di caratteristica|Definisce quali caratteristiche si possono scegliere, il limite del punteggio e se la scelta comprende la competenza nella salvezza.|from:array limit:integer save:boolean
+sheet.bonus|write|void|Aggiungi un bonus alla scheda|Associa un valore o una formula alla statistica della scheda e, se presente, allo specifico soggetto del bonus.|amount:integer,string stat:string subject:string,null
+sheet.open|control|void|Apri la scheda dell’oggetto|Apre la scheda dell’elemento identificato per consentire di consultarne o completarne la configurazione.|id:string
+skill.bonus|write|void|Aggiungi bonus a un’abilità|Applica il valore indicato alle prove dell’abilità identificata dalla chiave.|key:string value:integer
+skill.check|roll|integer,null|Effettua una prova di abilità|Tira per il soggetto o il bersaglio e restituisce il totale. Se previsto, accetta un risultato manuale quando il tiro è indisponibile.|manual:boolean self:boolean skill:string
+skill.choose|choice|string,null|Scegli l’abilità della prova|Propone all’attore le abilità ammesse per la prova contrapposta. Restituisce la chiave scelta o null se si rinuncia.|actor:string skills:array
+skill.contest|roll|integer,null|Risolvi una prova contrapposta|Confronta le prove dei due partecipanti. Restituisce il margine del primo sul secondo, zero in caso di parità o null se manca un risultato.|source:string target:string
+skill.roll|roll|void|Tira una prova di abilità|Esegue la prova indicata con eventuale vantaggio e può mostrare un suggerimento ai partecipanti.|advantage:boolean hint:string,null skill:string
+slot.available|read|boolean|Verifica gli slot disponibili|Controlla se l’attore dispone di uno slot incantesimo di livello almeno pari al minimo richiesto.|minimum:integer
+slot.choose|choice|boolean,integer,null|Scegli il livello dello slot|Propone i livelli ammessi per la spesa o il recupero. Può limitarsi agli slot mancanti. Restituisce il livello o la conferma della scelta, oppure null se non è stato scelto un livello.|maximum:number minimum:integer missing:boolean optional:boolean
+slot.drain|write|boolean|Sottrai slot al bersaglio|Richiede la perdita del numero indicato di slot e conserva il dettaglio per il riepilogo. Un errore di aggiornamento interrompe l’operazione.|count:integer
+slot.exchange|write|boolean|Scambia slot e cariche|Applica la variazione allo slot selezionato e il costo alle eventuali cariche dell’oggetto, dopo aver ricontrollato le risorse.|cost:integer delta:integer slot:boolean
+slot.recover|write|void|Recupera slot secondo la formula|Recupera lo slot mancante di livello più basso oppure usa il risultato della formula come limite complessivo dei livelli recuperabili.|formula:string
+slot.report|notify|void|Riepiloga le variazioni degli slot|Comunica l’esito del recupero o dettaglia gli slot persi per livello, distinguendo gli slot del Patto.|restored:boolean
+slot.restore|write|boolean,null|Ripristina slot|Recupera la quantità indicata di slot al livello scelto e segnala se il recupero è andato a buon fine.|amount:integer level:integer rank:integer
+slot.select|choice|object,boolean,null|Seleziona uno slot da spendere|Conserva lo slot scelto per lo scambio. A seconda del flusso restituisce una conferma o il livello in un oggetto, distinguendo lista vuota e annullamento.|
+slot.suppress|write|void|Disattiva la spesa dello slot|Disabilita il consumo automatico dello slot e l’aumento di livello per questo utilizzo.|
+source.resolve|read|boolean|Rintraccia l’origine dell’effetto|Risale all’oggetto e all’attività che hanno prodotto l’effetto e verifica che sia disponibile il bersaglio principale.|
+source.valid|read|boolean|Ricontrolla la fonte|Verifica che la fonte dell’evocazione sia ancora attiva prima di procedere al posizionamento.|
+speed.add|write|void|Aumenta la velocità|Aggiunge una distanza in piedi al tipo di movimento specificato.|feet:integer type:string
+speed.change|write|void|Modifica una velocità|Somma una distanza in piedi o fissa un minimo per il movimento indicato. Con distanza nulla usa la velocità di camminata.|feet:integer,null key:string mode:string
+speed.minimum|write|void|Garantisci una velocità minima|Porta la velocità del movimento indicato almeno al valore richiesto, conservando eventuali velocità superiori.|type:string value:integer
+spell.catalogue|read|integer|Elenca le magie idonee|Raccoglie le magie della scheda e dei compendi accessibili secondo il programma di selezione e restituisce il numero di voci.|expanded:boolean program:string
+spell.choose|choice|boolean|Scegli una magia da lanciare|Propone le magie entro il livello massimo, eventualmente solo quelle preparate. Restituisce falso in caso di rinuncia o lista vuota.|maximum:integer prepared:boolean
+spell.filter|control|void|Filtra la prossima lista di magie|Usa la chiave scelta per ricavare dalle opzioni la magia da cercare nel catalogo successivo.|key:string options:object
+spell.import|write|void|Importa le magie selezionate|Aggiunge o aggiorna sulla scheda le magie scelte, applicando le regole di preparazione, origine e caratteristica da incantatore.|ability:string,null expanded:boolean key:string prepare:boolean program:string selection:array
+spell.modify|write|void|Applica metamagia|Registra la variante di metamagia, la durata in secondi, l’eventuale tipo di danno e i destinatari selezionati.|damageType:string,null kind:string seconds:integer selected:array
+spell.prepare|write|boolean,null|Prepara una magia|Prepara una magia sulla scheda, anche in sostituzione di un’altra, oppure predispone un’attività di lancio e ne conferma la disponibilità.|add:string cls:string,null id:string kind:string prepared:integer program:string remove:string,null row:integer stock:object,null unprepared:integer
+spell.prepareAll|write|void|Prepara tutte le magie ammesse|Aggiorna insieme lo stato di preparazione delle magie incluse nelle opzioni della capacità.|prepared:integer
+spell.remember|write|void|Memorizza la magia associata|Salva l’identificativo della magia scelta e l’eventuale oggetto a cui è stata associata.|id:string item:string,null
+spell.select|choice|array,null|Seleziona magie dal catalogo|Propone le magie raccolte e restituisce gli identificativi selezionati. Restituisce null se la scelta viene annullata o la lista non è disponibile.|count:integer expanded:boolean key:string prepare:boolean
+spell.use|control|void|Lancia la magia scelta|Avvia l’uso della magia già selezionata e segnala se il lancio prende il posto di un attacco.|replace:boolean
+stat.read|read|number,null|Leggi una statistica|Recupera dal contesto il valore richiesto, per esempio la CD, il numero della riga o una statistica dell’attore.|key:string
+state.arm|write|void|Attiva o disattiva la duplicazione|Memorizza se il prossimo incantesimo che conferisce un effetto all’incantatore potrà duplicarlo.|enabled:boolean
+state.current|read|boolean|Riconferma le condizioni di gioco|Controlla dopo una scelta che restino validi i requisiti della capacità, per esempio turno, punti ferita, oggetto o distanza in piedi.|feet:integer hp:integer id:string range:integer
+state.read|read|object|Leggi lo stato della metamagia|Verifica la presenza di un turno, l’eventuale uso gratuito già consumato e lo stato della magia innata.|
+status.apply|write|string,null|Applica una condizione|Applica al bersaglio corrente la condizione configurata. Il segnale di annullamento ferma le operazioni in sequenza.|cost:null params:object
+status.confirm|choice|string,null|Conferma una condizione|Chiede conferma prima di applicare la condizione al bersaglio e trasmette l’eventuale annullamento al flusso.|cost:null params:object
+summon.cleanup|write|void|Rimuovi l’evocazione incompleta|Annulla l’evocazione rimasta incompleta. Quando richiesto, elimina solo i token di cui è verificata l’appartenenza a questa evocazione.|ownedOnly:boolean
+summon.create|write|void|Crea l’evocazione|Prepara la creatura legata alla fonte con nome, iniziativa, eventuale durata in secondi, danno già conteggiato e regola di congedo a zero punti ferita.|dismissAtZero:boolean initiative:string label:string seconds:integer spent:integer
+summon.dismissPrevious|write|void|Congeda le evocazioni precedenti|Rimuove le evocazioni della stessa fonte individuate prima di posizionare la nuova creatura.|scope:string
+summon.place|choice|integer,boolean,null|Posiziona le creature evocate|Avvia il posizionamento per il profilo o l’indice richiesto. Restituisce il numero di token collocati o l’esito dell’operazione.|edition:integer index:integer profile:string seconds:number,string
+summon.snapshot|read|void|Individua le evocazioni precedenti|Conserva nel contesto le evocazioni già associate alla fonte, così da poterle congedare soltanto dopo il nuovo posizionamento.|scope:string
+summon.spawn|write|boolean|Colloca il token evocato|Crea il token nella posizione scelta alla quota dell’evocatore e conferma se è stato collocato in scena.|position:object
+target.adjacent|read|boolean|Verifica chi è adiacente|Controlla se accanto al bersaglio si trova una creatura con la relazione richiesta, eventualmente escludendo chi effettua l’attacco.|excludeSource:boolean relation:string
+target.advise|notify|string,null|Consiglia il numero di bersagli|Confronta la selezione con il numero consigliato dalla capacità e avvisa chi sta scegliendo i bersagli.|cost:null params:object
+target.allocate|choice|boolean,array|Distribuisci gli effetti tra i bersagli|Consente di ripartire le applicazioni entro il limite complessivo. Restituisce le assegnazioni per indice e quantità o la conferma della distribuzione.|key:string label:string limit:integer
+target.choose|choice|boolean,null,string,array,integer|Scegli i bersagli|Propone i candidati idonei in base al gruppo, alla distanza in piedi, alle esclusioni e ai limiti della capacità. Può consentire una selezione vuota.|allowEmpty:boolean among:string count:integer excludePrimary:boolean excluded:array feet:integer group:string key:string limit:number max:integer maximum:number multiple:boolean prompt:string skipDeadAndUnconscious:boolean
+target.clear|control|void|Svuota la selezione corrente|Rimuove tutti i destinatari dall’elenco di lavoro della capacità.|
+target.commit|write|void|Conferma i bersagli del flusso|Aggiorna i bersagli dell’azione in corso con la selezione già preparata.|
+target.confirm|choice|boolean|Conferma il singolo bersaglio|Pone la domanda indicata per il bersaglio corrente. Restituisce vero solo alla conferma.|prompt:string
+target.consent|choice|boolean,string,null|Chiedi il consenso al bersaglio|Richiede il consenso allo scambio o permette di scegliere una salvezza. Restituisce la risposta ricevuta o null alla chiusura.|ability:string kind:string label:string
+target.distance|read|number|Misura la distanza dal bersaglio|Calcola in piedi la distanza tra la fonte e il bersaglio, considerando i muri se richiesto.|walls:boolean wallsBlock:boolean
+target.each|control|null,array,integer,string|Esegui un programma per bersaglio|Applica il programma a ciascun destinatario entro il limite indicato. Può isolare gli errori tra bersagli indipendenti o fermare la sequenza all’annullamento.|allocations:array allowInternal:boolean amount:integer damageType:string group:string includeInactiveSource:boolean input:object isolate:boolean limit:integer,null program:string selection:string serial:boolean suggested:integer,null targets:array type:string
+target.exclude|write|void|Escludi un bersaglio|Rimuove dalla selezione del flusso il solo token identificato dal suo UUID.|uuid:string
+target.filter|control|void|Filtra i destinatari|Mantiene i bersagli che soddisfano l’esito richiesto o che hanno punti ferita attuali entro la soglia inclusa.|maxHP:integer outcome:string
+target.find|read|boolean|Cerca bersagli idonei|Verifica se esiste almeno un candidato entro la distanza in piedi, applicando le regole su coscienza, relazione ed esclusioni.|conscious:boolean exclude:array feet:integer relation:string
+target.identifiers|read|array|Elenca gli identificativi dei bersagli|Restituisce gli UUID degli attori bersagliati senza duplicati, anche se sono rappresentati da più token.|
+target.locate|notify|void|Mostra le posizioni dei bersagli|Comunica nomi e coordinate dei token visibili all’utente. Il GM può consultare anche i token nascosti.|
+target.nearby|control|void|Raccogli i bersagli vicini|Forma un gruppo entro il raggio in piedi dal bersaglio principale e include il centro solo quando richiesto.|feet:integer includeCenter:boolean
+target.pool|control|void|Distribuisci una riserva di punti ferita|Seleziona in ordine crescente di punti ferita attuali fino a esaurire la riserva, tenendo conto delle immunità e delle regole del sonno.|budget:integer sleep:boolean
+target.random|roll|void|Sorteggia il bersaglio|Se ci sono più candidati tira un dado con una faccia per candidato e conserva il bersaglio estratto.|count:integer
+target.read|read|integer|Leggi un valore del bersaglio|Restituisce il massimo effettivo dei punti ferita, il livello di affaticamento o il numero massimo di dadi vita.|key:string
+target.redirect|write|boolean|Devia l’azione su un altro bersaglio|Sostituisce il bersaglio con il destinatario indicato, conserva gli altri e verifica che la nuova selezione sia stata applicata.|recipient:string
+target.resolve|control|integer,array,boolean|Determina il gruppo di bersagli|Ricava i destinatari dal gruppo o dalla selezione iniziale e applica la scelta di riserva se necessaria. Può restituire l’elenco, il conteggio o l’esito.|fallback:string,null group:string initial:array,null minimum:integer option:integer,null type:string,null
+target.scan|notify|void|Segnala le presenze rilevate|Invia un riepilogo privato delle creature visibili dei tipi ricercati nell’area e segnala quando non rileva presenze.|types:array
+target.select|choice|boolean|Scegli chi riceve il danno trasferito|Propone i destinatari idonei considerando danno in arrivo, quota trattenuta e quota trasferita. Restituisce falso in assenza di una scelta.|amount:integer incoming:integer retained:integer
+target.sense|read|boolean|Verifica la percezione del bersaglio|Controlla se l’attaccante riesce a percepire il bersaglio mediante una delle modalità sensoriali ammesse.|modes:array
+target.valid|read|boolean|Rivalida il bersaglio|Verifica che il destinatario soddisfi ancora i requisiti della capacità prima di impegnare risorse o applicare l’effetto.|conscious:boolean exclude:array excludeSelf:boolean feet:integer group:string program:string relation:string
+target.visible|read|boolean|Verifica la visibilità del bersaglio|Controlla se la creatura che agisce può vedere il bersaglio corrente.|
+targets.advise|notify|void|Avvisa sulla quantità di destinatari|Confronta il numero degli attori selezionati con quello suggerito e mostra un avviso senza cambiare la selezione.|recipients:object suggested:integer
+terrain.ignore|write|void|Ignora il terreno difficile|Aggiunge il tipo di terreno indicato a quelli che non rallentano il movimento dell’attore.|type:string
+time.now|read|number|Leggi il tempo di gioco|Restituisce il tempo corrente del mondo in secondi, utile per calcolare la durata degli effetti.|
+token.push|write|void|Spingi il bersaglio|Richiede un movimento forzato che allontani il token dalla fonte per la distanza indicata in piedi.|feet:integer
+token.relocate|write|void|Sposta i token|Avvia lo spostamento dell’incantatore o dei bersagli in base alla capacità e alla distanza di spinta prevista.|self:boolean selfMove:boolean
+token.rotate|write|void|Permuta le posizioni dei token|Fa avanzare ogni token del numero di posti indicato nell’elenco delle posizioni. Superata l’ultima posizione, riparte dalla prima.|offset:integer
+token.snapshot|read|object|Memorizza le posizioni iniziali|Conserva le coordinate dei token sulla stessa scena e restituisce nomi, numero, appartenenza alla scena e permessi di controllo.|
+token.swap|write|boolean|Scambia due posizioni|Sposta ciascun token nella posizione dell’altro secondo la modalità scelta e conferma l’esito dello scambio.|mode:string
+token.unchanged|read|boolean|Ricontrolla le posizioni|Verifica che il flusso sia attivo, che i token siano ancora nella scena e nelle posizioni memorizzate e che l’utente possa spostarli.|
+token.within|read|boolean|Verifica la distanza tra token|Controlla se i due token distano al massimo il numero di piedi indicato e, quando richiesto, se i muri impediscono il contatto.|feet:integer wallsBlock:boolean
+trait.add|write|void|Aggiungi tratti|Aggiunge uno o più valori al tratto indicato mantenendo quelli già presenti, per esempio quando si concedono resistenze.|key:string trait:string types:array value:string values:array
+trait.immune|read|boolean|Verifica l’immunità a una condizione|Controlla se il bersaglio è immune alla condizione indicata prima di applicarla.|condition:string
+trait.toggle|write|void|Attiva o disattiva un tratto|Inserisce o rimuove il contrassegno del tratto in base allo stato richiesto.|enabled:boolean tag:string
+turn.add|write|boolean|Aggiungi turni alle creature|Concede turni extra alle creature selezionate e conferma se sono stati inseriti nel combattimento.|count:integer
+turn.available|read|boolean|Verifica la disponibilità dell’azione|Controlla se l’attore può ancora spendere il tipo di azione richiesto nel turno corrente.|action:string
+turn.claim|write|boolean|Registra un uso per turno|Registra il primo utilizzo della capacità o del gruppo di effetti nel turno corrente per evitare che lo stesso evento lo attivi due volte.|bucket:string,null key:string
+turn.clear|write|void|Azzera l’uso della capacità|Rimuove dall’oggetto indicato il contrassegno di utilizzo quando scatta il recupero.|item:string
+turn.commit|write|void|Conferma l’uso prenotato|Rende definitivo l’uso già prenotato per il turno dopo il buon esito dell’effetto.|
+turn.consume|write|boolean|Consuma un’azione o un uso gratuito|Registra l’azione spesa o l’uso gratuito della capacità nel turno corrente. Quando serve conferma, restituisce falso se il flusso è stato annullato.|action:string
+turn.grant|write|boolean|Concedi un turno extra|Inserisce per il destinatario i turni aggiuntivi richiesti dopo il turno di riferimento e conferma l’operazione.|after:string count:integer target:string
+turn.mark|write|void|Segna la capacità come usata|Registra l’utilizzo della capacità fino al momento di recupero previsto dalla regola.|recovery:string
+turn.record|write|void|Memorizza il passaggio nell’area|Registra il turno in cui il token ha attivato l’effetto dell’area per riconoscere ulteriori passaggi nello stesso turno.|
+turn.reserve|write|boolean,null|Prenota un uso limitato|Riserva l’uso della capacità per il turno prima di applicarne gli effetti. Una richiesta concorrente può impedire la prenotazione.|duration:string once:boolean reward:string
+turn.restore|write|void|Restituisci l’azione|Rimuove dai destinatari il contrassegno dell’azione già spesa, consentendo di agire di nuovo nel turno.|recipients:object resource:string
+turn.rollback|write|void|Annulla la prenotazione del turno|Ripristina i precedenti dati di utilizzo se l’effetto non è andato a buon fine.|
+turn.skip|write|void|Ricorda la rinuncia|Memorizza che l’attore ha saltato la proposta per evitare di ripresentarla nello stesso turno.|
+turn.valid|read|boolean|Verifica il turno corrente|Controlla che l’azione sia ancora in corso e che i requisiti del turno restino validi dopo l’attesa.|
+visibility.check|read|boolean|Verifica la visibilità della fonte|Controlla se la creatura che può reagire vede la fonte dell’azione da interrompere.|
+workflow.stop|control|void|Interrompi il lancio|Ferma il lancio dopo una reazione riuscita. Con rimborso disabilitato restano spesi sia lo slot del lancio sia quello della reazione.|refund:boolean

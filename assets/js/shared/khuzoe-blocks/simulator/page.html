@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src blob:; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Khuzoe · Simulatore di automazioni</title>
+<style>[[STYLE]]</style>
+</head>
+<body>
+<header class="top">
+  <button id="openLib" aria-label="Apri libreria" data-icon="menu"></button>
+  <div class="brand"><span data-icon="gem"></span>Khuzoe</div>
+  <h1>Simulatore di automazioni</h1>
+  <div class="tools">
+    <span class="offline"><i></i>Prova locale</span>
+    <a id="localCatalog" class="bare" href="./catalogo.html" data-icon="book" aria-label="Catalogo" target="_blank" rel="noopener"><span>Catalogo</span></a>
+    <button id="openEditor" class="outline" data-icon="edit" aria-label="Apri nell’editor" hidden><span>Apri nell’editor</span></button>
+    <button class="bare" id="import" data-icon="upload" aria-label="Importa scenario"><span>Importa</span></button>
+    <button class="outline" id="export" data-icon="download" aria-label="Esporta scenario"><span>Esporta</span></button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+  </div>
+</header>
+<div id="layout">
+  <div id="shade" hidden></div>
+  <aside id="library">
+    <div class="flex"><h2>Libreria</h2><button class="bare" id="custom" data-icon="code" title="Apri una bozza in JSON">Avanzate</button>
+    <button id="closeLib" aria-label="Chiudi libreria" data-icon="close"></button></div>
+    <label class="search"><span data-icon="search"></span><input id="query" type="search" placeholder="Cerca un’automazione…" aria-label="Cerca per capacità, evento o programma" autocomplete="off"></label>
+    <div class="tabs"><button class="chosen" id="featured">Esempi <small id="exampleCount"></small></button><button id="all">Tutti <small id="total"></small></button></div>
+    <div class="flex filter" id="filter" hidden>
+      <label for="edition">Edizione</label>
+      <select id="edition"><option value="">Tutte</option><option>2014</option><option>2024</option></select>
+    </div>
+    <div id="results"></div>
+  </aside>
+  <main>
+    <div id="notice" role="alert" hidden></div>
+    <div id="work">
+      <div class="intro">
+        <div class="eyebrow"><span id="phase"></span><b id="partial" hidden>Profilo parziale</b></div>
+        <h2 id="title"></h2>
+        <p id="description"></p>
+      </div>
+      <div class="view-picker">
+        <button id="mapView" data-icon="map" aria-pressed="false">Mappa</button>
+        <button id="classicView" data-icon="people" aria-pressed="true">Ritratti</button>
+        <span id="mapScale" hidden>1 casella · 5 piedi</span>
+      </div>
+      <section id="tactics" hidden aria-label="Mappa della prova">
+        <div class="board-tools">
+          <label><span>Chi agisce</span><select id="mapActor"></select></label>
+          <label><span>Bersagli</span><select id="mapShape">
+            <option value="manual">A mano</option><option value="circle">Cerchio</option>
+            <option value="cone">Cono</option><option value="line">Linea</option><option value="square">Quadrato</option>
+          </select></label>
+          <label id="sizeField"><span id="sizeLabel">Raggio</span><select id="mapSize"></select></label>
+          <div class="board-icons">
+            <button type="button" id="mapAdd" data-icon="add" title="Aggiungi un token" aria-label="Aggiungi un token"></button>
+            <button type="button" id="mapRemove" data-icon="minus" title="Rimuovi un token" aria-label="Rimuovi un token"></button>
+            <button type="button" id="mapReset" data-icon="reset" title="Ripristina mappa" aria-label="Ripristina mappa"></button>
+          </div>
+        </div>
+        <div id="grid" tabindex="0" role="group" aria-label="Campo di prova. Usa le frecce su una pedina per spostarla, Invio per sceglierla.">
+          <svg id="mapLayer" viewBox="0 0 16 10" aria-hidden="true"></svg>
+          <div id="pieces"></div>
+        </div>
+        <div id="mapFoot">
+          <div id="mapSummary"></div>
+          <div id="mapTargets"></div>
+          <p id="mapHint" aria-live="polite"></p>
+        </div>
+      </section>
+      <section id="scene" aria-label="Scena della prova" aria-live="polite"></section>
+      <section id="config">
+        <div class="flex sectionhead"><h3>Prepara la prova</h3><span class="line"></span>
+          <button id="json" class="bare" data-icon="code" title="Modifica tutti i dati in JSON">Avanzate</button>
+          <button id="reset" class="bare" data-icon="reset">Ripristina</button>
+        </div>
+        <div id="controls"></div>
+        <div id="actions"><select id="mode" aria-label="Modalità di esecuzione">
+          <option value="guided">Guidata</option><option value="step">Passo a passo</option><option value="auto">Automatica</option>
+        </select>
+        <button id="run" class="gold" data-icon="play" disabled>Caricamento…</button>
+        <button id="stop" class="stop" data-icon="stop" hidden>Interrompi</button></div>
+        <p id="modeHint"></p>
+      </section>
+      <section class="trace">
+        <div class="flex sectionhead"><h3 id="flowTitle">Passaggi previsti</h3><span class="line"></span>
+          <label><input id="logic" type="checkbox"> Dettagli tecnici</label></div>
+        <div id="flow"></div>
+        <details id="program"><summary id="programId"></summary><div id="programBody"></div></details>
+      </section>
+    </div>
+    <div id="side">
+      <div id="mapRun"></div>
+      <aside id="inspector" aria-live="polite"></aside>
+    </div>
+  </main>
+</div>
+<dialog id="modal"><div class="flex"><h2 id="dlgTitle"></h2><button id="close" class="bare" data-icon="close" aria-label="Chiudi"></button></div>
+<p id="explain"></p><label id="entryLabel" hidden>Programma iniziale<input id="entry" autocomplete="off"></label>
+<textarea spellcheck="false" id="source" aria-label="Dati JSON"></textarea>
+<p class="warn" id="dlgError" role="alert"></p><div class="flex"><button id="format" class="outline">Formatta</button>
+<button id="save" class="gold">Applica</button></div></dialog>
+<script type="application/json" id="payload">[[DATA]]</script>
+<script type="application/x-worker" id="runner">[[WORKER]]</script>
+<script>[[APP]]</script>
+</body></html>

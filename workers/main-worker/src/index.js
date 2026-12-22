@@ -1,6 +1,9 @@
 import {npcPlanAccess,checkNpcPlan} from "../../../assets/js/shared/npc-native-model.mjs";
 import {validatePlan as validateKhuzoePlan} from "../../../assets/js/shared/khuzoe-rules.mjs";
+import {validateBinding} from "../../../assets/js/shared/khuzoe-blocks/binding.mjs";
+import {checkManifest} from "../../../assets/js/shared/khuzoe-blocks/preflight.mjs";
 import {handleImagePrompt} from './image-prompt.js';
+import {handleAutomationProposal} from './automation-proposal.js';
 import {handleAiModels, handleAiSettings} from './ai-settings.js';
 import { DirectoryError, directoryEnabled, directoryCampaign, directoryCatalog, directoryPlayers, directorySessionDefaults,
   directoryDeviceLogin, directoryDiscordLogin, verifyDirectorySession, prepareRosterReader, assignedOwner,
@@ -99,6 +102,13 @@ const application = {
         if (user instanceof Response) return user;
         if (!isAuthenticatedGlobalAdmin(user, env)) return json({error: 'Accesso riservato all’admin globale.'}, 403, corsHeaders);
         return url.pathname === '/api/admin/ai-models' ? handleAiModels(request, env, corsHeaders) : handleAiSettings(request, env, corsHeaders);
+      }
+
+      if (url.pathname === '/api/ai/automations') {
+        return handleAutomationProposal(request,env,corsHeaders,{
+          requireUser: req => requireUser(req,env,corsHeaders),
+          isEditor: user => isAuthenticatedCampaignContentEditor(user,env,queryCampaignId)
+        });
       }
 
       if (url.pathname === '/api/ai/image-prompt') {
@@ -6275,6 +6285,7 @@ function normalizeManagedCreateDocument(input, kind) {
     const effects = normalizeManagedCommandObject(Array.isArray(input.effects) ? input.effects : [], 64 * 1024);
     if (!img.valid || !system.valid || !effects.valid) return null;
     // Creation accepts only the declarative NPC presets, never arbitrary module flags/macros.
+    if (input.flags?.["khuzoe-automations"]?.program !== undefined) return null;
     const rules = input.flags?.["khuzoe-automations"]?.npcRules;
     const composition = input.flags?.["khuzoe-automations"]?.composition;
     if (composition !== undefined) {
@@ -6789,13 +6800,66 @@ async function handleManagedActorCommandEnqueue(request, route, fallbackCampaign
     document.clientId ||= `effect-${crypto.randomUUID()}`;
     target = { transferId: "", itemId: "", effectId: "", clientId: document.clientId };
   }
-  let patches = isUpdate
+  const binding = Array.isArray(body?.patches) && body.patches.find(p => isNpcLink(p?.path));
+  const npcPlan = body?.npcLink===1 && body.patches?.[0]?.path==="flags.khuzoe-automations.composition";
+  if (body?.npcLink!==undefined && (body.npcLink!==1 || !(binding || npcPlan)))
+    return json({ok:false,code:"INVALID_PATCH",error:"Collegamento NPC non valido."},400,corsHeaders);
+  let patches;
+  if (binding || npcPlan) {
+    if (!authorization.isEditor || aiRequestId || actor.actorType !== "npc" || !matchManagedActorCommandRoute(new URL(request.url).pathname))
+      return json({ok:false,error:"Solo il DM può collegare un programma a un NPC."},403,corsHeaders);
+    if (body.kind !== "item.update" || !Array.isArray(body.patches) || body.patches.length !== 1 ||
+        (npcPlan ? !nativeEqual(body.patches[0].baseValue,{version:1,rules:[]}) : binding.baseValue !== null) ||
+        !target?.itemId || target.itemId !== body.target.itemId || target.transferId !== (body.target.transferId ?? "") ||
+        target.clientId || target.effectId || !Number.isInteger(body.expectedRevision))
+      return json({ok:false,code:"INVALID_PATCH",error:"Seleziona un solo elemento dell’NPC senza automazioni."},400,corsHeaders);
+    const meta = actor.definition?.editor?.automation;
+    if (!npcPlan && (meta?.program !== 1 || !meta.sdk || meta.sdk !== binding.value?.sdk || body.npcLink===1 && meta.programRevision!==2))
+      return json({ok:false,code:"NPC_PROGRAM_VERSION",error:"Aggiorna i moduli Khuzoe e sincronizza di nuovo la scheda."},409,corsHeaders);
+    const items = Array.isArray(actor.definition.items) ? actor.definition.items : [];
+    const rows = items.filter(row=>row?.itemId === target.itemId || (target.transferId && row?.transferId === target.transferId));
+    const row = rows[0];
+    if (rows.length !== 1 || row.itemId !== target.itemId || (row.transferId ?? "") !== target.transferId || !row.definition)
+      return json({ok:false,code:"NPC_PROGRAM_TARGET",error:"La capacità non è più identificabile sulla scheda. Aggiornala prima di riprovare."},409,corsHeaders);
+    const flags = row.definition.flags?.["khuzoe-automations"];
+    if (flags?.program != null || flags?.profileSetup!=null || flags?.composition?.rules?.length || Object.keys(flags?.npcRules?.activities ?? {}).length ||
+        row.definition.programManaged || (binding?.path!==NPC_PROFILE_PATH && row.definition.khuzoeProfile))
+      return json({ok:false,code:"NPC_PROGRAM_EXISTS",error:"Questa capacità ha già automazioni. Controlla la scheda prima di procedere."},409,corsHeaders);
+    if(npcPlan){
+      const patch=normalizeManagedActorCommandPatch(body.patches[0],kind);
+      if(!patch?.value?.rules?.length || !nativeEqual(patch.value,body.patches[0].value))
+        return json({ok:false,code:"INVALID_PATCH",error:"Composizione non valida."},400,corsHeaders);
+      patches=[patch];
+    } else if (binding.path===NPC_PROFILE_PATH) {
+      const info=row.definition.khuzoeProfile;
+      const offer=info?.offer??(Array.isArray(info?.choices)?info.choices.find(c=>nativeEqual(c?.offer,binding.value))?.offer:null);
+      if (meta.programRevision!==2 || info?.state!=="setup" || !offer || flags?.profileSetup!=null ||
+          offer.version!==1 || !nativeEqual(offer,binding.value))
+        return json({ok:false,code:"NPC_PROFILE_CHANGED",error:"Profilo cambiato. Sincronizza di nuovo la scheda."},409,corsHeaders);
+    } else try {
+      validateBinding(binding.value,row.definition.activities ?? {},{item:row,revision:meta.programRevision??1});
+      checkManifest(binding.value.manifest);
+    } catch (error) {
+      return json({ok:false,code:"INVALID_PATCH",error:error.message},400,corsHeaders);
+    }
+    if(binding)patches = [{path:binding.path,baseValue:null,value:binding.value}];
+  } else patches = isUpdate
     ? (Array.isArray(body?.patches) ? body.patches : []).slice(0, 64).map((patch) => normalizeManagedActorCommandPatch(patch, kind)).filter(Boolean)
     : [];
   if (isUpdate && (!Array.isArray(body?.patches) || patches.length !== body.patches.length)) {
     return json({ ok: false, error: "La richiesta contiene campi non modificabili o valori non validi. Nessuna modifica è stata accodata.", code: "INVALID_PATCH" }, 400, corsHeaders);
   }
   const plans = patches.filter(p => p.path === "flags.khuzoe-automations.composition");
+  if (kind === "item.update" && target && !binding) {
+    const activities = patches.find(p=>p.path==="system.activities");
+    const preset = plans.length || patches.some(p=>p.path==="flags.khuzoe-automations.npcRules");
+    if (activities || preset) for (const row of actor.definition?.items ?? []) {
+      if (!(target.itemId && target.itemId === row.itemId) && !(target.transferId && target.transferId === row.transferId)) continue;
+      const current = row.definition?.flags?.["khuzoe-automations"]?.program;
+      if (current && (preset || (current.activity && row.definition.activities?.[current.activity]?.type !== activities.value?.[current.activity]?.type)))
+        return json({ok:false,code:"NPC_PROGRAM_EXISTS",error:"L’attività è già usata da un programma Khuzoe."},409,corsHeaders);
+    }
+  }
   const hasPlan = document?.flags?.["khuzoe-automations"]?.composition !== undefined;
   if (hasPlan || plans.length) {
     if (actor.definition?.editor?.automation?.composition !== 1)
@@ -6835,6 +6899,29 @@ async function handleManagedActorCommandEnqueue(request, route, fallbackCampaign
   const queueKey = managedActorCommandQueueKey(campaignId, route.worldId);
   const queue = readManagedActorCommandQueue(await env.SIGILLO_KV.get(queueKey), campaignId, route.worldId);
   if(queue.commands.some(command=>command.actorId===route.actorId&&command.status==='pending'&&command.nativeSheetVersion))return json({ok:false,error:'Attendi il completamento della modifica completa di questo NPC.'},409,corsHeaders);
+  // Never merge a binding with a pending edit or erase a failed approval.
+  if (isItemKind) {
+    for (const previous of queue.commands) {
+      if (previous.actorId !== route.actorId) continue;
+      const prior = previous.patches?.find(p=>isNpcLink(p.path));
+      const priorPlan=previous.patches?.find(p=>p.path==="flags.khuzoe-automations.composition");
+      if (!binding && !prior && !plans.length && !priorPlan) continue;
+      const other = previous.target ?? {};
+      const sameItem = (target.itemId && (other.itemId === target.itemId || (other.type === "Item" && other.id === target.itemId))) ||
+        (target.transferId && other.transferId === target.transferId);
+      if (!sameItem && !((binding||npcPlan) && previous.kind.startsWith("actor-link.") && previous.status === "pending")) continue;
+      if (npcPlan && priorPlan && previous.patches?.length===1 && nativeEqual(priorPlan.baseValue,plans[0].baseValue) &&
+          previous.status==="pending" && previous.baseRevision===expectedRevision &&
+          other.itemId===target.itemId && other.transferId===target.transferId && nativeEqual(priorPlan.value,plans[0].value))
+        return json({ok:true,queued:true,campaignId,worldId:route.worldId,actorId:route.actorId,queueVersion:queue.version,
+          command:managedActorCommandForReader(previous,false)},202,corsHeaders);
+      if (binding && prior && prior.path===binding.path && previous.status === "pending" && previous.baseRevision === expectedRevision &&
+          other.itemId === target.itemId && other.transferId === target.transferId && nativeEqual(prior.value,binding.value))
+        return json({ok:true,queued:true,campaignId,worldId:route.worldId,actorId:route.actorId,queueVersion:queue.version,
+          command:managedActorCommandForReader(previous,false)},202,corsHeaders);
+      return json({ok:false,code:"NPC_PROGRAM_PENDING",error:"Ci sono modifiche da risolvere per questa capacità. Controlla la sincronizzazione con Foundry."},409,corsHeaders);
+    }
+  }
   const now = new Date().toISOString();
   if (kind === "actor-link.cancel") {
     const previousLength = queue.commands.length;
@@ -6921,6 +7008,7 @@ async function handleManagedActorCommandEnqueue(request, route, fallbackCampaign
       kind,
       ...(aiRequestId ? {clientRequestId:aiRequestId} : {}),
       ...(body.nativeAbilityVersion===1?{nativeAbilityVersion:1}:{}),
+      ...(body.npcLink===1?{npcLink:1}:{}),
       campaignId,
       worldId: route.worldId,
       actorId: route.actorId,
@@ -7642,6 +7730,7 @@ async function handleNpcNativeSheet(request,route,campaignId,env,corsHeaders,ctx
         if(operation.patches.some(patch=>nativePatchConflict(nativeEditorSource(current,target.type),patch)))return json({ok:false,error:'Alcuni campi sono cambiati. La proposta è conservata e nessuna modifica è stata inviata.'},409,headers);
       }else if(operation.operation==='create'){
         const doc=operation.document;
+        if(doc?.flags?.["khuzoe-automations"]?.program!==undefined)throw new Error('Collega il programma dalla revisione delle automazioni.');
         if(target.type==='Item'&&doc?.flags?.["khuzoe-automations"]?.composition!==undefined)checkNpcPlan(doc,permissions);
         if(target.type==='Actor'||current||doc?._id!==target.id||typeof doc.name!=='string'||!doc.name.trim()||Object.hasOwn(doc,'ownership')||Object.hasOwn(doc,'_stats'))throw new Error('Nuovo elemento non valido.');
       }else if(operation.operation==='delete'){
@@ -8288,6 +8377,10 @@ function normalizeManagedActorCommandComparable(value) {
   return value;
 }
 
+// A binding is an explicit, create-only DM approval, never a generic Item field.
+const NPC_PROGRAM_PATH = "flags.khuzoe-automations.program";
+const NPC_PROFILE_PATH = "flags.khuzoe-automations.profileSetup";
+function isNpcLink(path){return path===NPC_PROGRAM_PATH || path===NPC_PROFILE_PATH;}
 function managedActorCommandValuesEqual(left, right) {
   return JSON.stringify(normalizeManagedActorCommandComparable(left)) === JSON.stringify(normalizeManagedActorCommandComparable(right));
 }
@@ -8313,6 +8406,8 @@ function managedActorCommandItem(document, target = {}) {
 }
 
 function managedActorCommandItemValue(item, path) {
+  if(path===NPC_PROGRAM_PATH) return item?.definition?.flags?.["khuzoe-automations"]?.program ?? null;
+  if(path===NPC_PROFILE_PATH) return item?.definition?.flags?.["khuzoe-automations"]?.profileSetup ?? null;
   if(path==="flags.khuzoe-automations.composition") return item?.definition?.flags?.["khuzoe-automations"]?.composition ?? {version:1,rules:[]};
   const definition = item?.definition && typeof item.definition === "object" ? item.definition : {};
   const state = item?.state && typeof item.state === "object" ? item.state : {};
@@ -8368,6 +8463,8 @@ function managedActorCommandRelativeValue(value, path) {
 }
 
 function managedActorCommandPatchIsSatisfied(currentValue, patch) {
+  // SDK operands are typed. Never coerce numeric strings when comparing programs.
+  if (isNpcLink(patch?.path) || patch?.path==="flags.khuzoe-automations.composition") return nativeEqual(currentValue,patch.value);
   if (managedActorCommandPatchValuesEqual(patch?.path, currentValue, patch.value)) return true;
   const changedPaths = managedActorCommandChangedPaths(patch.baseValue, patch.value);
   return changedPaths.length === 0 || changedPaths.every((path) => managedActorCommandPatchValuesEqual(patch?.path,
@@ -8387,6 +8484,9 @@ function managedActorCommandIsSatisfied(document, command) {
   }
   if (command?.kind !== "item.update") return false;
   const item = managedActorCommandItem(document, command.target || {});
+  if (patches.some(p=>isNpcLink(p.path)||p.path==="flags.khuzoe-automations.composition") &&
+      ((command.target?.itemId && item?.itemId !== command.target.itemId) ||
+       (command.target?.transferId && item?.transferId !== command.target.transferId))) return false;
 
   return Boolean(item && patches.length && patches.every((patch) => managedActorCommandPatchIsSatisfied(
     managedActorCommandItemValue(item, patch.path),

@@ -1,0 +1,58 @@
+# Automazioni nella wiki locale
+
+Apri [Automazioni → Editor](http://localhost:5501/pages/automazioni.html#editor) dal menu. La sezione è disponibile solo su localhost, 127.0.0.1 e [::1]. Il catalogo e il simulatore si caricano al primo utilizzo. Servi la wiki dalla radice con i file di output locali presenti.
+
+## Prima prova
+
+1. In **Gioco**, scegli **Apri → Esempi → Pugno**. Leggi dall’alto in basso quando si attiva la capacità e cosa succede se un attacco va a segno.
+2. Scegli il passaggio dei dadi e cambia il numero di dadi per un critico. Premi **Prova** e scegli **Critico**. Confronta il tiro con quello di un colpo normale.
+3. Usa **Nuova** per partire da zero. Scegli il nome e quando si attiva la capacità. L’editor prepara automaticamente il codice identificativo.
+4. Aggiungi i passaggi con **+** o trascinali nel punto desiderato. Prova a inserire **Tira i dadi** e poi **Infliggi danni**. Il secondo può usare il totale del primo. Le condizioni permettono di scegliere quando eseguire un passaggio.
+5. Se ci sono problemi, premi l’avviso sopra la sequenza per trovare il punto da correggere. In **Avanzate** puoi intervenire sui riferimenti e sulle formule della stessa bozza.
+
+Il [catalogo](http://localhost:5501/pages/automazioni.html#catalogo) permette di cercare un’azione, leggerne la descrizione e aggiungerla all’editor. Le firme e gli identificativi sono in **Dettagli tecnici**.
+
+## Creare e modificare con Astra
+
+Accedi con un account che può modificare la campagna. Premi **Astra** nella barra dell’editor.
+
+1. In **Crea da zero** descrivi evento, destinatario, condizioni ed effetto. Puoi partire da «All’uso tira 2d8 + 3 e cura il bersaglio di altrettanti PF. Se il tiro è annullato, fermati».
+2. Per modificare una capacità esistente, seleziona il passaggio che vuoi cambiare. In **Modifica questa automazione** verifica la selezione, poi scrivi ad esempio «Cambia il dado di cura da d6 a d10 lasciando invariato il bonus».
+3. Premi **Genera proposta** oppure Ctrl+Invio. Se Astra chiede un dettaglio, rispondi nella stessa finestra. Controlla il riepilogo, le differenze e gli eventuali dati di prova. Usa **Rivedi** per una precisazione o **Scarta** per ricominciare.
+4. **Prova** manda la proposta al simulatore senza salvarla. Torna all’editor e riapri **Astra** per riprenderla. **Crea bozza** conserva la nuova automazione. **Applica modifiche** aggiorna il programma selezionato con un solo passaggio annullabile e preserva i dati di prova esistenti. Le nuove regole collegate compaiono nell’anteprima. Una proposta in attesa rimane in memoria finché la pagina e il documento restano aperti.
+
+La wiki locale usa il Worker configurato dal sito. La generazione richiede la rotta `POST /api/ai/automations`, la chiave OpenAI del Worker e i permessi di modifica della campagna. Il modello predefinito è `gpt-6.2-astra`. Il generatore **Automazioni → Crea e modifica con Astra** è configurabile nelle impostazioni AI. La generazione invia al servizio AI la richiesta, le precisazioni, l’eventuale proposta precedente, esempi selezionati dal catalogo e, in modifica, il solo programma attivo con l’indice del blocco. Evita dati riservati nelle istruzioni o nei programmi.
+
+La prima richiesta include le firme più pertinenti e un indice delle altre operazioni. Se Astra risponde `unsupported`, il Worker ripete la valutazione con tutte le 436 operazioni, le 902 firme, le istruzioni e gli operatori. Solo questa seconda valutazione può mostrare un limite nell’editor. Richiede più tempo e token. Se fallisce, l’editor segnala un errore tecnico e conserva la richiesta.
+
+Il Worker verifica le firme e può chiedere una sola correzione automatica se la proposta completa risulta incompatibile. In totale sono possibili al massimo tre chiamate per invio, con un limite di tempo condiviso. Aggiorna insieme editor e Worker per il protocollo `khuzoe.astra/2`. L’editor verifica anche i collegamenti con la bozza effettiva. I controlli tecnici non garantiscono la correttezza delle regole di gioco. Prova anche rinunce, tiri falliti, assenza di risorse e destinatari non validi. Il test locale `node scripts/test-astra-automations.mjs` usa il Worker in Miniflare con un servizio AI simulato.
+
+L’esempio **Pugno · Benedizione al secondo colpo** usa `counter.streak` e dati di prova modificabili. Considera i danni contundenti e applica Bless al solo attaccante con concentrazione fino a un minuto.
+
+## Automatizzare un NPC
+
+1. Apri **NPC** e scegli la scheda collegata a Foundry. In lettura, con i permessi di modifica del DM, premi **Automatizza NPC con Astra**. In alternativa vai in **Automazioni → Automatizza NPC → Importa JSON** e scegli il file di un singolo NPC esportato da Foundry.
+2. Controlla l’elenco. Il confronto con il catalogo è locale. Le regole già configurate sulla scheda e le corrispondenze complete sono escluse dalla generazione di gruppo. Le alternative del 2014, le singole fasi e gli abbinamenti incerti restano da confrontare. Verifica le varianti personalizzate anche quando il nome coincide. Per i nomi senza descrizione aggiungi la meccanica mancante.
+3. Rivedi le caselle selezionate, anche quelle nascoste dai filtri. **Genera selezionate** mostra l’anteprima. Solo **Invia ad Astra** contatta il Worker configurato dalla wiki. Serve l’accesso e ogni capacità usa il budget API. Astra riceve i dati meccanici indicati, il contesto delle altre capacità che rientra nello spazio disponibile, esempi del catalogo e l’eventuale proposta precedente. Controlla i testi prima dell’invio. **Interrompi** ferma la coda e conserva le proposte già ricevute. La richiesta già partita potrebbe essere addebitata.
+4. Verifica le interazioni segnalate tra capacità, ad esempio due reazioni che usano la stessa risorsa. Sono controlli statici. La prova automatica simula una capacità alla volta con dati di esempio. Per cambiare esiti e posizioni usa **Prova** e poi **Usa questa prova**. Per una capacità incompleta rispondi ad Astra oppure scegli **Gestisci al tavolo**.
+5. **Approva e collega a Foundry** salva una bozza distinta nella campagna del browser e invia il programma alla capacità scelta. **Salva solo bozza** tiene la proposta sul computer. Per inviarla in seguito riapri la stessa scheda, verifica la versione e usa **Collega a Foundry**. **Apri nell’editor** permette di rivedere ed esportare la bozza. Una modifica nell’editor resta locale. Le proposte non approvate si perdono ricaricando la pagina o sostituendo la scheda.
+
+## Collegamento a Foundry
+
+Servono una scheda NPC gestita, accesso DM con modifica delle statistiche, il Worker aggiornato e un mondo con Khuzoe Automations 0.56.3 e Khuzoe Wiki Sync 0.11.51 o versioni compatibili, in modalità nativa senza Midi-QOL. Ricarica il client GM dopo l’aggiornamento dei moduli e sincronizza nuovamente la scheda. Nella wiki locale il comando usa il Worker configurato per la campagna. Se è quello di produzione, il comando confermato arriva al mondo reale.
+
+- Il pannello mostra il mondo e l’attività di destinazione. Se più attività sono compatibili, scegline una. A inizio o fine turno il programma si lega direttamente alla capacità. Un file JSON importato consente solo la revisione e le prove locali.
+- **In coda** significa che il Worker ha ricevuto la richiesta. Il client GM la preleva, verifica gli identificativi e salva il programma sulla capacità. **Collegata a Foundry** appare quando la scheda risincronizzata contiene lo stesso programma. Se un invio fallisce, la bozza resta nel browser. Controlla il messaggio della sincronizzazione prima di riprovare.
+- Vengono inviati solo l’ingresso e le regole del programma con i rispettivi identificativi e versioni. Il mondo fornisce i bersagli, i valori della scheda e i tiri. Le risposte di prova, i prompt e le posizioni della mappa restano esclusi dal comando.
+- Sono disponibili usi di attività, esiti di attacchi, salvezze, danni inflitti, cure, inizi e fini turno. I programmi possono includere formule, condizioni, serie di colpi, distanze, danni, PF, effetti, scelte e gruppi di bersagli. Il tiro per colpire è quello dell’attività originale. Il contatore dei colpi consecutivi vive sul client che risolve gli attacchi nel turno e si azzera se lo ricarichi.
+- Il pannello conserva le automazioni preesistenti e blocca le sovrapposizioni riconosciute, ad esempio un secondo tiro dei danni sulla stessa attività. I programmi parziali, le reazioni prima del tiro e gli eventi o le varianti privi di adattatore rimangono bozze. Un programma collegato non viene sovrascritto da un’approvazione successiva.
+
+Il contratto del programma è SDK 0.56.2, formato 1. Mantieni allineati `assets/js/shared/khuzoe-blocks/binding.mjs` e `khuzoe-automations/scripts/blocks/binding.mjs` cambiando solo il percorso di importazione del motore. I controlli mirati sono `node --test scripts/khuzoe-editor/npc-connection.test.mjs scripts/test-npc-link-worker.mjs` nella wiki, `node tools/test-wiki-program.mjs` nel modulo di automazione e `node --test tools/test-npc-program-link.mjs` in Wiki Sync.
+
+## Conservazione e limiti
+
+Le bozze rimangono nel browser, divise per origine, versione del catalogo e campagna. Le modifiche vengono salvate automaticamente. Il pulsante **Salva** permette anche di conservare una copia appena aperta. La cronologia annulla/ripristina dura fino al cambio di documento o al ricaricamento. Il menu **…** permette di duplicare, importare ed esportare. Conserva una copia JSON prima di cancellare i dati del browser o cambiare versione.
+
+L’importazione verifica la versione e la struttura dei dati. Un manifesto autonomo del formato SDK 1 usa la prima regola come ingresso. In una bozza sono ammessi fino a 192 programmi, incluse le dipendenze. I programmi della libreria, le schede e i mondi di Foundry restano invariati. Il simulatore esegue il motore con risposte locali, senza riprodurre le interazioni reali dei client.
+
+Per rigenerare gli strumenti segui le istruzioni del [simulatore](khuzoe-simulatore.md). Esegui i test dell’editor con `node --test scripts/khuzoe-editor/*.test.mjs`.

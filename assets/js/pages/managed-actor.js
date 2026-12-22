@@ -589,6 +589,42 @@
             decorateDossierCover(root.querySelector(".managed-actor-hero .managed-actor-title"), currentProfile, true);
         }
         mountNpcForms(root, actor);
+        root.querySelector("[data-npc-automations]")?.addEventListener("click", async event => {
+            const button = event.currentTarget;
+            button.disabled = true;
+            try {
+                const { openNpcPanel } = await import("../shared/khuzoe-blocks/editor/npc-panel.mjs");
+                const active = () => button.isConnected && actor.worldId === currentDocument?.worldId &&
+                    actor.actorId === currentDocument?.actorId && currentDocument.permissions?.isEditor === true && !managedEditMode;
+                if (active()) {
+                    const campaign = () => document.documentElement.dataset.campaign || "default";
+                    const initialCampaign=campaign();
+                    const bridge = {
+                        active,campaign,current:()=>currentDocument,token:getToken,
+                        accept(doc,command) {
+                            if (!active() || initialCampaign!==campaign()) return;
+                            if (doc.revision>=currentDocument.revision) currentDocument=doc;
+                            if (command) rememberManagedCommand(command,c=>c.id===command.id);
+                            else scheduleManagedCommandRefresh(root);
+                        },
+                        watch(refresh) {
+                            root._npcReviewRefresh=refresh;
+                            return () => {
+                                if (root._npcReviewRefresh!==refresh) return;
+                                delete root._npcReviewRefresh;
+                                if (root._npcReviewChanged && active() && !hasManagedUnsavedChanges(root)) {
+                                    delete root._npcReviewChanged;
+                                    renderManagedActor(root,currentDocument,currentCanEdit,managedEditMode,currentCanManageActor);
+                                }
+                            };
+                        }
+                    };
+                    await openNpcPanel({app:window.CriptaApp,anchor:button,actor:currentDocument,bridge});
+                }
+            } catch (error) {
+                window.alert("Impossibile aprire le automazioni locali. " + error.message);
+            } finally { button.disabled = false; }
+        });
         root.querySelector("[data-khuzoe-rules]")?.addEventListener("click", event => openManagedAutomations(actor,event.currentTarget));
         root.querySelector("[data-managed-save]")?.addEventListener("click", () => saveManagedActorPage(root));
         root.querySelector("[data-managed-profile-lifecycle-action]")?.addEventListener("click", (event) => setManagedProfileLifecycle(root, event.currentTarget.dataset.managedProfileLifecycleAction));
@@ -2165,7 +2201,10 @@
             : '<button type="button" class="managed-command-primary" data-managed-edit-toggle="edit"><i class="fas fa-pen-to-square"></i><span>Modifica</span></button>';
         const aiToolsAction = window.CriptaNpcAiTools?.toolsFor(actor, {canWriteDossier:currentProfilePermissions.canEdit}).length ? '<button type="button" class="managed-command-secondary" data-managed-ai-tools aria-label="Strumenti AI" aria-haspopup="dialog"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Strumenti AI</span></button>' : '';
         const cardAction = actor.media?.card?.path ? `<button type="button" class="managed-command-secondary" data-managed-image-open="${escapeAttr(resolveMedia(actor.media.card.path))}" data-managed-image-title="Card di ${escapeAttr(actor.name)}"><i class="fas fa-id-card" aria-hidden="true"></i><span>Apri card</span></button>` : "";
-        const actions = cardAction + (canEdit ? aiToolsAction + lifecycleAction + editActions : "");
+        const npcAction = !editMode && actor.actorType === "npc" && actor.permissions?.isEditor === true &&
+            ["localhost","127.0.0.1","[::1]"].includes(location.hostname)
+            ? '<button type="button" class="managed-command-secondary" data-npc-automations aria-haspopup="dialog" title="Automatizza NPC con Astra"><i class="fas fa-wand-sparkles" aria-hidden="true"></i><span>Automatizza NPC con Astra</span></button>' : "";
+        const actions = cardAction + (canEdit ? npcAction + aiToolsAction + lifecycleAction + editActions : "");
         return `<div class="managed-command-bar"><nav class="managed-section-nav" aria-label="Sezioni della scheda"><div>${links.map(([id, icon, label]) => `<a href="#${id}"><i class="fas ${icon}" aria-hidden="true"></i><span>${escapeHtml(label)}</span></a>`).join("")}</div></nav><div class="managed-command-actions">${syncIndicator}${actions}</div></div>`;
     }
     function setupManagedStickyLayout(root) {
@@ -6445,10 +6484,17 @@
                 scheduleManagedCommandRefresh(root);
                 return;
             }
+            if (root._npcReviewRefresh && (currentDocument.sync?.commands!==previousCommands || payload.data.revision<currentDocument.revision)) {
+                scheduleManagedCommandRefresh(root);
+                return;
+            }
             currentDocument = payload.data;
             const completed = previousCommands.some((command) => command.status === "pending"
                 && !(currentDocument.sync?.commands || []).some((entry) => entry.id === command.id && entry.status === "pending"));
-            if (completed && !hasManagedUnsavedChanges(root)) {
+            if (root._npcReviewRefresh) {
+                if (completed) root._npcReviewChanged=true;
+                root._npcReviewRefresh();
+            } else if (completed && !hasManagedUnsavedChanges(root)) {
                 const scroll = window.scrollY;
                 renderManagedActor(root, currentDocument, currentCanEdit, managedEditMode, currentCanManageActor);
                 const status = root.querySelector("[data-managed-status]");

@@ -1,5 +1,5 @@
-const SIDEBAR_CACHE_KEY = "wiki_sidebar_html_v3";
-const SIDEBAR_ASSET_VERSION = "20260715-sidebar-shell1";
+const SIDEBAR_CACHE_KEY = "wiki_sidebar_html_v4";
+const SIDEBAR_ASSET_VERSION = "20261222-automazioni";
 const SIDEBAR_COLLAPSED_KEY = "wiki_sidebar_collapsed_v1";
 const SIDEBAR_MOBILE_QUERY = "(max-width: 900px)";
 const DISCORD_WORKER_URL = "https://sigillo-api.khuzoe.workers.dev";
@@ -743,6 +743,9 @@ function initSidebar(html, basePath) {
 
     container.setAttribute("aria-label", "Navigazione principale");
     container.innerHTML = html;
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+        container.querySelector("[data-local-automations]")?.remove();
+    }
     fixPaths(container, basePath);
     applyCampaignSidebarConfig(container, basePath);
     initCampaignSwitcher(container);
@@ -1004,6 +1007,10 @@ function isUnresolvedRelativePath(value) {
 
 function getSidebarSectionForLocation(url = window.location.href) {
     const target = new URL(url, window.location.href);
+    if (target.pathname.endsWith("/automazioni.html")) {
+        const view = target.hash.slice(1);
+        return "automazioni-" + (["catalogo", "simulatore"].includes(view) ? view : "editor");
+    }
     const locationKey = target.pathname + target.search;
     if (activeSidebarSectionOverride.url === locationKey) {
         return activeSidebarSectionOverride.section;

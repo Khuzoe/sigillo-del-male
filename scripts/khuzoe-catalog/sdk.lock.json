@@ -1,0 +1,16 @@
+{
+  "moduleVersion": "0.56.2",
+  "formatVersion": 1,
+  "programs": 7228,
+  "ports": 435,
+  "variants": 901,
+  "sha256": {
+    "khuzoe-blocks.json": "8b5ef7b4bf529c3b497ed7e9d8bc9d3839f6e6ed886e59b1141a6888b4e8f0dc",
+    "contracts.json": "39d71c93ec5034a4c3a8157060c04a3644eace92f18642861722441ce3846f65",
+    "manifest.json": "0687d5e9b04427e0ebc5ac807cf02eeb96d9255d77ac86a1d0e9f4e63ced801d",
+    "directory.json": "b78683f7b06f552cefbbe14e3bbf3771d5c3035b361256fcf0e33a6ada769515",
+    "core.mjs": "8cc467551ce7ce497b8d066d02e43b6fdba89a9c926b03aabf6886c5b16009c1",
+    "compose.mjs": "185e2b25e824be7dc7c902ce3a8d86d76f98a991fd4939defe3dc840726add81",
+    "client.mjs": "cd06629061edeafd2f4774b3c1bf47e09fc38ff3845867b493bf5f5a4c6e92f8"
+  }
+}

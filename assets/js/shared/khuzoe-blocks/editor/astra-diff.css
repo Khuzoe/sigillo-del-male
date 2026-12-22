@@ -1,0 +1,37 @@
+.ka-root .ka-astra-diff {
+  width: min(100%,620px);
+  color: var(--ka-dim);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ka-root .ka-astra-diff strong { color: var(--ka-ink); font-size: 14px; }
+.ka-root .ka-astra-diff > :is(details,.kad-row) { margin-top: 8px; }
+.ka-root .ka-astra-diff .kad-row {
+  --kad-accent: var(--ka-line);
+  padding: 8px 12px;
+  background: var(--ka-bg);
+  border-left: 2px solid var(--kad-accent);
+  border-radius: 0 6px 6px 0;
+}
+.ka-root .ka-astra-diff .kad-add { --kad-accent: var(--ka-green); }
+.ka-root .ka-astra-diff .kad-remove { --kad-accent: var(--ka-red); }
+.ka-root .ka-astra-diff .kad-edit { --kad-accent: var(--ka-gold); }
+.ka-root .ka-astra-diff .kad-edit > details { margin-top: 3px; }
+.ka-root .ka-astra-diff .kad-edit details .kad-edit { margin-top: 6px; border-left-width: 1px; }
+.ka-root .ka-astra-diff .kad-edit > div { margin-top: 3px; }
+.ka-root .ka-astra-diff > strong { color: var(--ka-gold); }
+.ka-root .ka-astra-diff > strong + div { margin-top: 3px; text-wrap: pretty; }
+.ka-root .ka-astra-diff .kad-same { margin-top: 5px; }
+.ka-root .ka-astra-diff small { margin-left: 8px; color: var(--kad-accent); font-weight: 500; }
+.ka-root .ka-astra-diff del { color: var(--ka-red); }
+.ka-root .ka-astra-diff ins { color: var(--ka-green); text-decoration: none; }
+.ka-root .ka-astra-diff summary { cursor: pointer; color: var(--ka-dim); padding: 3px 0; font-size: 12px; }
+.ka-root .ka-astra-diff summary:is(:hover,:focus-visible) { color: var(--ka-gold); }
+.ka-root .ka-astra-diff pre {
+  margin: 4px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ka-ink);
+  font: 12px/1.45 Consolas, monospace;
+}

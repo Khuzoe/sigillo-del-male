@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Automazioni | Cripta di Sangue</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="../assets/css/abyssal.css?v=20261219-chronicle">
+  <link rel="stylesheet" href="../assets/css/pages/automazioni.css?v=2" data-page-style>
+  <link rel="stylesheet" href="../assets/js/shared/khuzoe-blocks/editor/flow.css?v=2" data-page-style>
+  <link rel="stylesheet" href="../assets/js/shared/khuzoe-blocks/editor/values.css?v=2" data-page-style>
+  <link rel="stylesheet" href="../assets/js/shared/khuzoe-blocks/editor/astra.css?v=2" data-page-style>
+  <link rel="stylesheet" href="../assets/js/shared/khuzoe-blocks/editor/astra-diff.css?v=2" data-page-style>
+</head>
+<body class="site-layout page-automazioni">
+  <nav class="sidebar" id="sidebar-container"></nav>
+  <main class="main-content">
+    <div id="ka" class="ka-root">
+      <header class="ka-head">
+        <h1>Automazioni</h1>
+        <nav aria-label="Strumenti per le automazioni">
+          <button data-view="editor"><i class="fas fa-pen-nib" aria-hidden="true"></i>Editor</button>
+          <button data-view="catalogo"><i class="fas fa-cubes" aria-hidden="true"></i>Catalogo</button>
+          <button data-view="simulatore"><i class="fas fa-flask" aria-hidden="true"></i>Simulatore</button>
+        </nav>
+        <button id="ka-npc" class="ka-link" aria-haspopup="dialog" title="Automatizza un NPC da un file JSON" hidden><i class="fas fa-dragon" aria-hidden="true"></i>Automatizza NPC</button>
+        <small class="ka-local">Solo locale</small>
+      </header>
+      <p class="ka-notice" id="ka-notice" role="status">Apertura degli strumenti…</p>
+      <div id="ka-editor" class="ka-editor" hidden>
+        <div class="ka-tools">
+          <button id="ka-title" title="Cambia nome o momento di attivazione"><span></span><i class="fas fa-pen" aria-hidden="true"></i></button>
+          <span id="ka-save-state"></span>
+          <div class="ka-mode" role="group" aria-label="Vista dell’editor">
+            <button id="ka-simple" aria-pressed="true" title="Leggi e modifica i passaggi in parole di gioco">Gioco</button>
+            <button id="ka-advanced" aria-pressed="false" title="Mostra codici, collegamenti e impostazioni avanzate">Avanzate</button>
+          </div>
+          <div class="ka-actions">
+            <button id="ka-astra" aria-haspopup="dialog" aria-label="Astra" title="Crea o modifica con Astra" disabled><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Astra</button>
+            <button id="ka-new"><i class="fas fa-plus" aria-hidden="true"></i>Nuova</button>
+            <button id="ka-open"><i class="fas fa-folder-open" aria-hidden="true"></i>Apri</button>
+            <button id="ka-more" aria-label="Altre azioni" title="Duplica, importa, esporta e gestisci la bozza"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
+            <span class="ka-divider"></span>
+            <button id="ka-undo" title="Annulla modifica" aria-label="Annulla modifica"><i class="fas fa-rotate-left" aria-hidden="true"></i></button>
+            <button id="ka-redo" title="Ripristina modifica" aria-label="Ripristina modifica"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
+            <button id="ka-save" class="ka-secondary">Salva</button>
+            <button id="ka-test" class="ka-primary"><i class="fas fa-play" aria-hidden="true"></i>Prova</button>
+          </div>
+        </div>
+        <div class="ka-space">
+          <aside class="ka-palette" id="ka-palette">
+            <div class="ka-section"><h2>Aggiungi passaggi</h2><small id="ka-count"></small><button class="ka-narrow" id="ka-palette-close" aria-label="Chiudi elenco dei passaggi">×</button></div>
+            <label class="ka-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input id="ka-query" type="search" aria-label="Cerca un passaggio" placeholder="Cura, attacco, dado…"></label>
+            <select id="ka-kind" aria-label="Tipo di passaggio"></select>
+            <div id="ka-choices"></div>
+            <p class="ka-foot" id="ka-insert"></p>
+          </aside>
+          <section class="ka-center" aria-label="Composizione">
+            <div class="ka-bar">
+              <button id="ka-add" title="Scegli un passaggio da aggiungere"><i class="fas fa-plus" aria-hidden="true"></i>Aggiungi</button>
+              <select id="ka-rule" aria-label="Parte dell’automazione da modificare"></select>
+              <button id="ka-valid"></button>
+            </div>
+            <div class="ka-canvas" id="ka-flow"></div>
+          </section>
+          <aside class="ka-inspector" id="ka-inspector" aria-label="Impostazioni del passaggio">
+            <div class="ka-section"><h2 id="ka-properties">Proprietà</h2><button class="ka-mobile" id="ka-inspector-close" aria-label="Chiudi proprietà">×</button></div>
+            <div id="ka-props"></div>
+          </aside>
+        </div>
+      </div>
+      <div id="ka-catalogo" class="ka-frame" hidden></div>
+      <div id="ka-simulatore" class="ka-frame" hidden></div>
+      <dialog id="ka-dialog" aria-labelledby="ka-dialog-heading">
+        <div class="ka-section"><h2 id="ka-dialog-heading"></h2><button id="ka-close" aria-label="Chiudi finestra">×</button></div>
+        <div id="ka-dialog-body"></div>
+        <p id="ka-error" role="alert"></p>
+      </dialog>
+      <input id="ka-file" type="file" accept=".json,application/json" hidden>
+      <dialog id="ka-assistant" aria-labelledby="ka-astra-heading">
+        <div class="ka-section">
+          <h2 id="ka-astra-heading"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Astra</h2>
+          <button id="ka-astra-close" aria-label="Chiudi Astra">×</button>
+        </div>
+        <div class="ka-ask-body">
+          <div class="ka-ask-modes" role="group" aria-label="Tipo di richiesta">
+            <button id="ka-astra-create" aria-pressed="true">Crea da zero</button>
+            <button id="ka-astra-edit" aria-pressed="false">Modifica questa automazione</button>
+          </div>
+          <p id="ka-astra-target"></p>
+          <div id="ka-astra-result" hidden></div>
+          <label for="ka-astra-text" id="ka-astra-label">Cosa vuoi ottenere?</label>
+          <textarea id="ka-astra-text" rows="4" maxlength="4000" aria-describedby="ka-astra-hint"></textarea>
+          <div id="ka-astra-examples"></div>
+          <p id="ka-astra-hint"></p>
+          <div id="ka-astra-status" role="status" aria-live="polite"></div>
+        </div>
+        <div class="ka-ask-footer">
+          <button id="ka-astra-clear" hidden>Scarta</button>
+          <button id="ka-astra-stop" hidden>Interrompi</button>
+          <button id="ka-astra-send" class="ka-primary">Genera proposta</button>
+          <button id="ka-astra-try" class="ka-secondary" hidden><i class="fas fa-play" aria-hidden="true"></i>Prova</button>
+          <button id="ka-astra-apply" class="ka-primary" hidden>Applica</button>
+        </div>
+      </dialog>
+    </div>
+  </main>
+  <script src="../assets/js/layout.js?v=20261222-automazioni"></script>
+  <script src="../assets/js/pages/automazioni.js?v=1"></script>
+</body>
+</html>

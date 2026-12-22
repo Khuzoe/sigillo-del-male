@@ -1,0 +1,394 @@
+/* Flusso del programma. Il contenitore esterno controlla scorrimento e sfondo. */
+.ka-root .kf-flow {
+  --kf-stroke: color-mix(in srgb, var(--ka-gold) 43%, var(--ka-line));
+  --kf-dim: var(--ka-dim);
+  container: kf-stage / inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 590px);
+  margin: 0 auto;
+  padding: 8px 0 30px;
+  color: var(--ka-ink);
+  text-align: left;
+}
+.ka-root .kf-flow > * { flex: none; }
+.ka-root .kf-flow svg {
+  display: block; width: 16px; height: 16px; flex: none; pointer-events: none;
+}
+.ka-root .kf-flow button {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  text-transform: none;
+  letter-spacing: normal;
+  font: inherit;
+  color: inherit;
+  height: auto;
+  cursor: pointer;
+}
+.ka-root .kf-flow button:focus-visible {
+  outline: 2px solid var(--ka-gold);
+  outline-offset: 2px;
+}
+.ka-root .kf-flow button:disabled { opacity: .3; cursor: default; }
+.ka-root .kf-flow .kf-event {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  gap: 8px;
+  padding: 9px 16px;
+  border: 1px solid var(--kf-stroke);
+  border-radius: 24px;
+  background: var(--ka-panel);
+  font-size: 13px;
+  color: var(--ka-gold);
+  scroll-margin-block: 35px;
+}
+.ka-root .kf-flow .kf-event:is([aria-pressed=true],:hover) {
+  border-color: var(--ka-gold);
+  background: color-mix(in srgb,var(--ka-panel),var(--ka-gold) 8%);
+  box-shadow: 0 0 16px #db9a3914;
+}
+.ka-root .kf-trigger-label {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.ka-root .kf-trigger-name {
+  font: 12px/1.35 Consolas, monospace;
+  color: var(--ka-ink);
+  overflow-wrap: anywhere;
+  border-left: 1px solid var(--kf-stroke);
+  padding-left: 10px;
+}
+
+/* I connettori sono anche punti di inserimento, lungo tutta la larghezza. */
+.ka-root .kf-gap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 29px;
+}
+.ka-root .kf-gap::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--kf-stroke);
+  pointer-events: none;
+}
+.ka-root .kf-gap:not([data-end])::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: calc(50% - 5px);
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border: solid var(--ka-gold);
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+.ka-root .kf-flow .kf-gap .kf-insert {
+  position: relative;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  color: var(--ka-gold);
+  background: var(--ka-bg);
+  border: 1px solid var(--kf-stroke);
+  width: 24px;
+  height: 24px;
+  z-index: 1;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  transition: opacity .12s, border-color .12s, background-color .12s;
+}
+.ka-root .kf-flow .kf-gap:not([data-end],:hover,:focus-within,[data-active]) .kf-insert {
+  opacity: 0;
+}
+.ka-root .kf-flow .kf-gap .kf-insert:hover:not(:disabled),
+.ka-root .kf-flow .kf-gap[data-active] .kf-insert {
+  background: var(--ka-gold); border-color: var(--ka-gold); color: var(--ka-bg);
+}
+.ka-root .kf-gap[data-active] {
+  background: linear-gradient(90deg, transparent, var(--ka-gold), transparent) no-repeat center / 100% 2px;
+}
+.ka-root .kf-flow .kf-gap[data-end] {
+  height: auto;
+  padding-top: 21px;
+}
+.ka-root .kf-gap[data-end]::before { bottom: auto; height: 21px; }
+.ka-root .kf-flow .kf-gap[data-end] .kf-insert {
+  width: auto;
+  height: auto;
+  padding: 8px 18px;
+  border-radius: 8px;
+  border-style: dashed;
+}
+.ka-root .kf-flow .kf-gap[data-end=empty] .kf-insert {
+  flex-direction: column;
+  width: 100%;
+  padding: 30px 12px;
+  gap: 9px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ka-panel) 80%, transparent);
+  font-size: 15px;
+}
+.ka-root .kf-flow .kf-gap[data-end=empty] svg {
+  width: 30px; height: 30px; padding: 5px; border: 1px solid; border-radius: 50%;
+}
+.ka-root .kf-help { font-size: 12px; font-weight: 400; color: var(--kf-dim); }
+.ka-root .kf-flow .kf-gap[data-end=empty]:is(:hover,[data-active]) .kf-insert {
+  color: var(--ka-gold);
+  border-color: var(--ka-gold);
+  background: color-mix(in srgb, var(--ka-panel),var(--ka-gold) 6%);
+}
+
+/* Una scheda corrisponde a un passaggio. */
+.ka-root .kf-card {
+  --kf-tone: #c3b4df;
+  width: 100%;
+  border: 1px solid var(--ka-line);
+  border-radius: 11px;
+  background: linear-gradient(112deg, color-mix(in srgb, var(--kf-tone) 5%, var(--ka-panel)), var(--ka-panel) 65%);
+  box-shadow: 0 4px 11px #05030722;
+  scroll-margin-block: 45px;
+  cursor: grab;
+  transition: border-color .14s, box-shadow .14s;
+}
+.ka-root .kf-card[data-kind=guard] { --kf-tone: #d3a6e8; }
+.ka-root .kf-card[data-kind=choice] { --kf-tone: #e4b578; }
+.ka-root .kf-card[data-kind=read] { --kf-tone: #95bbdf; }
+.ka-root .kf-card[data-kind=write] { --kf-tone: #93cbb6; }
+.ka-root .kf-card[data-kind=roll] { --kf-tone: #ec9789; }
+.ka-root .kf-card[data-kind=return] { --kf-tone: #dba3b1; }
+.ka-root .kf-card[data-kind=set] { --kf-tone: #a4c7ca; }
+.ka-root .kf-card:hover { border-color: var(--kf-stroke); }
+.ka-root .kf-card[data-selected=true] {
+  border-color: var(--ka-gold);
+  box-shadow: 0 0 0 3px #d8a95c18, 0 4px 24px #d8a95c0d;
+}
+.ka-root .kf-card[data-error] { border-color: var(--ka-red); }
+.ka-root .kf-card[data-dragging] { opacity: .42; cursor: grabbing; }
+.ka-root .kf-header {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 7px;
+  min-height: 65px;
+}
+.ka-root .kf-flow .kf-select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  align-self: stretch;
+  text-align: left;
+  border-radius: 9px;
+  padding: 11px 3px 11px 7px;
+  user-select: none;
+}
+.ka-root .kf-flow .kf-grip {
+  color: var(--kf-dim);
+  cursor: grab;
+  opacity: .45;
+  margin-right: -6px;
+}
+.ka-root .kf-card:hover .kf-grip { opacity: 1; }
+.ka-root .kf-emblem {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex: none;
+  background: color-mix(in srgb,var(--kf-tone) 10%, transparent);
+  color: var(--kf-tone);
+  border: 1px solid color-mix(in srgb,var(--kf-tone) 22%, transparent);
+}
+.ka-root .kf-emblem svg { width: 18px; height: 18px; }
+.ka-root .kf-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.ka-root .kf-heading { display: flex; align-items: baseline; gap: 7px; }
+.ka-root .kf-num { color: var(--kf-tone); font: 11px/1 Consolas, monospace; }
+.ka-root .kf-label { font-weight: 600; font-size: 14px; color: var(--ka-ink); overflow-wrap: anywhere; }
+.ka-root .kf-binding {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px/1.25 Consolas, monospace;
+  color: var(--kf-tone);
+}
+.ka-root .kf-summary {
+  order: 2;
+  flex-basis: 100%;
+  min-width: 0;
+  color: var(--kf-dim);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.ka-root .kf-when {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  line-height: 1.4;
+  color: var(--ka-gold);
+  overflow-wrap: anywhere;
+}
+.ka-root .kf-skip { font-size: 11px; color: var(--kf-dim); }
+.ka-root .kf-skip::before { content: "↳ "; }
+.ka-root .kf-tools {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(2, 27px);
+  opacity: .5;
+  transition: opacity .15s;
+}
+.ka-root .kf-card:is(:hover,:focus-within,[data-selected=true]) .kf-tools { opacity: 1; }
+.ka-root .kf-flow .kf-tools .kf-tool {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  color: var(--kf-dim);
+  border-radius: 5px;
+}
+.ka-root .kf-tool svg { width: 15px; height: 15px; }
+.ka-root .kf-flow .kf-tools .kf-tool:hover:not(:disabled) {
+  color: var(--ka-gold); background: #d9b67017;
+}
+.ka-root .kf-flow .kf-tools .kf-tool[data-command=remove]:hover {
+  color: var(--ka-red); background: #d96f7017;
+}
+
+/* Biforcazione della guardia e termine anticipato. */
+.ka-root .kf-branch {
+  display: flex;
+  align-items: baseline;
+  padding: 7px 12px;
+  gap: 10px;
+  border-top: 1px solid var(--ka-line);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.ka-root .kf-yes {
+  text-align: right;
+  width: calc(50% - 10px);
+  flex: none;
+  color: #97cbb3;
+}
+.ka-root .kf-yes::after { content: ' ↓'; }
+.ka-root .kf-no {
+  color: #dba3a1;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ka-root .kf-no::before {
+  content: "";
+  display: inline-block;
+  vertical-align: 3px;
+  width: 12px;
+  height: 6px;
+  margin-right: 6px;
+  border-bottom: 1px solid #aa7c7c;
+  border-left: 1px solid #aa7c7c;
+  border-bottom-left-radius: 4px;
+}
+.ka-root .kf-problem {
+  font-size: 12px;
+  line-height: 1.45;
+  border-radius: 6px;
+  background: #d0565612;
+  color: var(--ka-red);
+  padding: 8px 10px;
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.ka-root .kf-flow > .kf-problem { margin-top: 8px; }
+.ka-root .kf-flow[data-mode=game] .kf-trigger-name {
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+.ka-root .kf-flow[data-mode=game] .kf-label {
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.ka-root .kf-flow[data-mode=game] .kf-when { font-size: 12px; }
+.ka-root .kf-flow[data-mode=game] .kf-skip { font-size: 11px; }
+.ka-root .kf-flow[data-mode=game] .kf-help { max-width: 35ch; line-height: 1.55; }
+.ka-root .kf-sources {
+  display: flex;
+  gap: 4px 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  border-top: 1px solid var(--ka-line);
+  color: var(--ka-dim);
+  font-size: 11px;
+}
+.ka-root .kf-flow .kf-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 24px;
+  padding: 2px 6px;
+  color: var(--ka-gold);
+  border-radius: 5px;
+  background: #d9b6700c;
+}
+.ka-root .kf-source:hover { background: #d9b6701f; }
+.ka-root .kf-flow .kf-source svg { width: 13px; height: 13px; }
+
+@container kf-stage (max-width: 360px) {
+  .ka-root .kf-flow .kf-select { padding-left: 8px; gap: 7px; }
+  .ka-root .kf-grip { display: none; }
+  .ka-root .kf-emblem { width: 27px; height: 27px; }
+  .ka-root .kf-label, .ka-root .kf-flow[data-mode=game] .kf-label { font-size: 13px; }
+  .ka-root .kf-heading { gap: 4px; }
+  .ka-root .kf-branch { padding-inline: 5px; font-size: 10px; }
+}
+@media (hover: none) {
+  .ka-root .kf-tools,
+  .ka-root .kf-flow .kf-gap:not([data-end],:hover,:focus-within,[data-active]) .kf-insert:not(:disabled) { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ka-root .kf-flow .kf-card, .ka-root .kf-flow .kf-tools, .ka-root .kf-flow .kf-insert { transition: none; }
+}
