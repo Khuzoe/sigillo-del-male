@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <title>Cronache | Khuzoe Chronicle</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="../assets/css/abyssal.css?v=20261219-chronicle">
+  <link rel="stylesheet" href="../assets/css/components/page-layout.css?v=20261212-gallery" data-page-style>
+  <link rel="stylesheet" href="../assets/css/components/archive-hero.css?v=20260719-archive-hero2" data-page-style>
+  <link rel="stylesheet" href="../assets/css/components/wiki-interface.css?v=20261212-wiki" data-page-style>
+</head>
+<body class="site-layout">
+  <nav class="sidebar" id="sidebar-container"></nav>
+  <main class="main-content">
+    <div class="page-frame kc-page">
+      <header class="archive-hero archive-hero--sessions">
+        <div class="archive-hero__copy">
+          <div class="archive-hero__eyebrow"><span></span>Khuzoe Chronicle</div>
+          <h1>Cronache</h1>
+          <div class="archive-hero__meta" id="kc-summary" role="status">Apro il diario della compagnia…</div>
+        </div>
+        <div class="archive-hero__sigil" aria-hidden="true">
+          <span class="archive-hero__orbit"></span>
+          <span class="archive-hero__emblem"><i class="fa-solid fa-feather-pointed"></i></span>
+        </div>
+      </header>
+      <section id="kc-tools" aria-label="Consulta le cronache" hidden>
+        <div class="kc-tabs" role="group" aria-label="Vista">
+          <button type="button" data-view="time" aria-pressed="true">Cronologia</button>
+          <button type="button" data-view="topics" aria-pressed="false">Indagini</button>
+          <button type="button" data-view="ties" aria-pressed="false">Legami</button>
+          <button type="button" data-view="plans" aria-pressed="false">Impegni</button>
+        </div>
+        <input type="search" aria-label="Cerca nelle cronache" placeholder="Cerca un nome, un luogo o un indizio…">
+        <select id="kc-entity" aria-label="Scegli un legame" hidden></select>
+        <select id="kc-status" aria-label="Stato dell’indagine" hidden>
+          <option value="">Tutte le indagini</option>
+          <option value="open">Aperte</option><option value="partial">In parte risolte</option>
+          <option value="resolved">Risolte</option>
+        </select>
+      </section>
+      <section id="kc-results" aria-live="polite"></section>
+    </div>
+  </main>
+  <script src="../assets/js/layout.js?v=20261219-chronicle"></script>
+  <script src="../assets/js/pages/cronache.js?v=20261219-chronicle"></script>
+</body>
+</html>

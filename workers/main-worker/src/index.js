@@ -12,6 +12,7 @@ import { discordBotPreferencesKey, handleDiscordBotDmNotifications, normalizeDis
 import { handleCampaignItemFoundrySync, normalizeCampaignItemsForSiteSave } from "./campaign-items.js";
 import { handleCalendarGet, handleLegacyCalendarGet, handleCalendarEventUpsert, handleCalendarEventArchive, handleCalendarClockPost, handleCalendarConfigPost } from "./calendar-v2.js";
 import { CalendarStoreBase } from "./calendar-store.js";
+import { handleChronicle, chapterPolicy } from "./chronicle.js";
 import { handleAvatarGeneration, normalizeGeneratedAvatarPath, normalizeGeneratedAvatarDocument } from "./avatar-generation.js";
 export { AvatarGenerationStore } from "./avatar-generation.js";
 import { handleNpcGeneration } from "./npc-generation.js";
@@ -248,6 +249,9 @@ const application = {
       }
       if (url.pathname === "/api/missions/progress" && request.method === "POST") {
         return handleMissionProgress(request, queryCampaignId, env, corsHeaders);
+      }
+      if (url.pathname === "/api/chronicle" || url.pathname.startsWith("/api/chronicle/")) {
+        return handleChronicle(request, queryCampaignId, env, corsHeaders, calendarServices({ requireRoster: true }));
       }
       if (url.pathname === "/api/session-journal" && request.method === "GET") {
         return handleSessionJournalGet(request, queryCampaignId, env, corsHeaders);
@@ -3219,7 +3223,7 @@ function normalizeSessionJournalDate(value, legacyValue = "") {
   const direct = missionText(value, 32);
   if (/^\d{4}-\d{2}-\d{2}$/.test(direct)) return direct;
   const legacy = missionText(legacyValue || value, 32);
-  const match = legacy.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const match = legacy.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+-\s+.+)?$/);
   if (!match) return "";
   return match[3] + "-" + match[2].padStart(2, "0") + "-" + match[1].padStart(2, "0");
 }
@@ -3996,7 +4000,7 @@ async function getOptionalAuthenticatedUser(request, env, campaignId = getCampai
   return prepareRosterReader(await verifyWikiToken(auth.slice(7).trim(), env), env, campaignId);
 }
 
-function calendarServices() {
+function calendarServices({ requireRoster = false } = {}) {
   return {
     getOptionalAuthenticatedUser,
     requireUser,
@@ -4004,11 +4008,19 @@ function calendarServices() {
     getAuthenticatedAccountId,
     isManagedActorOwner,
     async directoryMembership(user, env, campaignId) {
-      if (!directoryEnabled(env)) return null;
+      // The campaign selected at login is only a navigation preference.
+      // Chronicle needs a server-side assignment, even for static campaigns.
+      if (!directoryEnabled(env)) return requireRoster ? false : null;
       const account = getAuthenticatedAccountId(user, env);
       const rows = await directoryPlayerRows(env, campaignId, user);
       if (rows.some(row => row.active && row.account_id === account)) return true;
-      return (await directoryCampaign(env, campaignId))?.custom ? false : null;
+      if ((await directoryCampaign(env, campaignId))?.custom) return false;
+      if (!requireRoster) return null;
+      // Managed actor ownership is checked separately by isParticipant.
+      const roster = await directoryPlayers(env, campaignId, { actors: async () => [] });
+      const discord = getAuthenticatedDiscordId(user);
+      return roster.some(player => player.isActive !== false && player.pollParticipant !== false &&
+        (player.accountId === account || (discord && String(player.discordId || "") === discord)));
     },
   };
 }
@@ -5097,6 +5109,7 @@ function normalizeManagedActorProfileBlock(block, index = 0) {
   const image = normalizeManagedActorProfileMediaPath(input.image);
   const banner = normalizeManagedActorProfileMediaPath(input.banner);
   const bannerHeight = type === "banner_box" ? normalizeManagedActorBannerHeight(input.bannerHeight) : null;
+  const chronicle = type !== "secret_dossier" && chapterPolicy(input.chronicle);
   const text = normalizeManagedActorProfileText(input.markdownText ?? input.text ?? input.content ?? "");
   const tags = Array.isArray(input.tags)
     ? input.tags.map((tag) => String(tag || "").trim().slice(0, 40)).filter(Boolean).slice(0, 12)
@@ -5111,6 +5124,7 @@ function normalizeManagedActorProfileBlock(block, index = 0) {
     ...(image ? { image } : {}),
     ...(banner ? { banner } : {}),
     ...(bannerHeight ? { bannerHeight } : {}),
+    ...(chronicle ? { chronicle } : {}),
     ...(input.imageCaption || input.image_caption ? { imageCaption: String(input.imageCaption || input.image_caption).trim().slice(0, 500) } : {}),
     ...(input.borderColor ? { borderColor: String(input.borderColor).trim().slice(0, 32) } : {}),
     ...(tags.length ? { tags } : {}),
@@ -5265,7 +5279,12 @@ function canReadManagedActorProfile(profile, user, isEditor, actor = null, env =
 function filterManagedActorProfileForReader(profile, user, isEditor, actor = null, env = null) {
   if (isEditor || isManagedActorOwner(actor, user, env)) return profile;
   const blocks = (Array.isArray(profile?.blocks) ? profile.blocks : [])
-    .filter((block) => managedActorProfileBlockVisibility(block?.visibility) === "public");
+    .filter((block) => managedActorProfileBlockVisibility(block?.visibility) === "public")
+    .map(block => {
+      if (user || !block.chronicle) return block;
+      const { chronicle, ...publicBlock } = block;
+      return publicBlock;
+    });
   return { ...profile, blocks };
 }
 function preserveManagedProfileVisibilityForOwner(next, existing = null) {

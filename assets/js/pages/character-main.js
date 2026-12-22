@@ -3469,6 +3469,7 @@ window.CriptaApp.onPageReady("character", async function () {
             }
         }
 
+        if (!inlineEditing) window.CriptaApp?.chronicle?.history(leftCol, charType === 'player' ? 'player' : 'npc', character);
         if (charType === 'player') {
             const playerLoadoutCard = document.createElement('div');
             playerLoadoutCard.className = 'content-card player-loadout-card';

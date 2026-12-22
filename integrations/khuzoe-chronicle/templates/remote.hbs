@@ -1,0 +1,31 @@
+<section data-chronicle>
+  {{#if player}}
+  <p>Avvia Chronicle su questo PC. Il registratore si apre in una finestra locale del browser.</p>
+  <button type="button" data-open-player>Apri registratore su questo PC</button>
+  {{else}}
+  <header>
+    <span>{{#if campaign}}{{campaign}}{{else}}Scegli una campagna{{/if}}</span>
+    <strong data-state aria-live="polite">{{#if paired}}Controllo del registratore…{{else}}Abbina il PC{{/if}}</strong>
+    <span data-date>{{#if date}}{{date}}{{else}}Data non disponibile{{/if}}</span>
+  </header>
+  <div class="chronicle-controls">
+    <button type="button" data-chronicle-command="start" disabled><i class="fa-solid fa-record-vinyl" aria-hidden="true"></i> Avvia</button>
+    <button type="button" data-chronicle-command="pause" disabled><i class="fa-solid fa-pause" aria-hidden="true"></i> Pausa</button>
+    <button type="button" data-chronicle-command="resume" disabled><i class="fa-solid fa-play" aria-hidden="true"></i> Riprendi</button>
+    <button type="button" data-chronicle-command="stop" disabled><i class="fa-solid fa-stop" aria-hidden="true"></i> Termina ed elabora</button>
+    <button type="button" data-chronicle-command="status"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Aggiorna</button>
+    <button type="button" data-chronicle-command="context"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Invia nomi e data</button>
+  </div>
+  <p data-message role="status"></p>
+  <p>Avvio e termine inviano anche i nomi di personaggi e oggetti, la scena attiva e la data di gioco disponibile.</p>
+  <details {{#unless paired}}open{{/unless}}>
+    <summary>Abbinamento locale</summary>
+    <p>Consenti questa origine nell’app Windows sullo stesso PC.</p>
+    <code>{{origin}}</code>
+    <label>Codice di abbinamento<input name="chronicle-code" type="password" autocomplete="off" placeholder="{{#if paired}}Codice salvato sul dispositivo{{else}}Codice di Chronicle{{/if}}" /></label>
+    <label>ID campagna in assenza di Wiki Sync<input name="chronicle-campaign" type="text" value="{{manual}}" placeholder="oltre-il-velo" /></label>
+    <button type="button" data-chronicle-command="pair">Salva e verifica</button>
+    {{#if paired}}<button type="button" data-chronicle-command="forget">Dimentica codice</button>{{/if}}
+  </details>
+  {{/if}}
+</section>

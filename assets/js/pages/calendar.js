@@ -55,8 +55,15 @@
             discard: () => { S.modalDirty = false; }
         }) : null);
         try {
+            S.chronicleEvents = [];
             consume(await API.load(), true);
             render();
+            const current = root;
+            window.CriptaApp.chronicle?.calendar(S.definition).then(events => {
+                if (!current.isConnected || current !== root || !events.length) return;
+                S.chronicleEvents = events;
+                render();
+            });
             refreshTimer = setInterval(refreshFromFoundry, REFRESH_MS);
         } catch (error) {
             console.error("Calendario non disponibile", error);
@@ -255,6 +262,7 @@
                     </div>
                     <h3>${esc(event.title)}</h3>
                     ${event.description ? `<p>${block(event.description)}</p>` : ""}
+                    ${event.chronicleId ? `<a class="kc-link" href="${esc(window.CriptaApp.urls.site("pages/sessioni.html#" + event.chronicleId))}">Dalla cronaca della sessione</a>` : ""}
                     ${event.end ? `<small class="calendar-event-card__range"><i class="fa-solid fa-arrow-right"></i> fino a ${esc(E.formatDate(S.definition, event.end.date))}${event.allDay ? "" : `, ${esc(E.formatTime(S.definition, event.end.time))}`}</small>` : ""}
                 </div>
                 ${event.canEdit ? `<button class="calendar-event-card__edit" data-edit-event="${esc(event.id)}" aria-label="Modifica ${esc(event.title)}"><i class="fa-solid fa-pen"></i></button>` : ""}
@@ -263,7 +271,7 @@
     }
 
     function filteredEvents() {
-        return S.events.filter((event) => event.status !== "archived").filter((event) => S.filter === "all" || event.kind === S.filter);
+        return [...S.events, ...(S.chronicleEvents || [])].filter((event) => event.status !== "archived").filter((event) => S.filter === "all" || event.kind === S.filter);
     }
 
     function eventsForDate(date) {

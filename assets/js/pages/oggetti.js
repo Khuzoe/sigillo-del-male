@@ -454,6 +454,7 @@ function updateItemsView(items, state, grid, count) {
     bindItemArchiveActions(grid, state, count);
     bindItemCategoryDrag(grid, state, count);
     initItemAdjustedImages(grid);
+    window.CriptaApp?.chronicle?.items(grid);
     if (existingCreation) grid.prepend(existingCreation);
 }
 
@@ -621,6 +622,7 @@ function renderItemCard(item, { canEdit = false, isEditing = false, draft = null
             </section>
         ` : ""}
         ${item.notes ? `<div class="item-notes"><i class="fas fa-bookmark" aria-hidden="true"></i><div class="item-formatted-text">${renderCatalogItemText(item.notes)}</div></div>` : ""}
+        <section data-chronicle-item="${escapeHtml(itemId)}" data-chronicle-name="${escapeHtml(item.name || "")}" hidden></section>
     `;
 
     return `

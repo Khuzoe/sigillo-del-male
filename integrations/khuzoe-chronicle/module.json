@@ -1,0 +1,11 @@
+{
+  "id": "khuzoe-chronicle",
+  "title": "Khuzoe Chronicle",
+  "description": "Telecomando locale per il registratore Discord di Khuzoe Chronicle e invio del contesto narrativo dal mondo Foundry.",
+  "version": "0.2.0",
+  "compatibility": { "minimum": "14", "verified": "14.367" },
+  "authors": [{ "name": "Khuzoe" }],
+  "esmodules": ["scripts/main.mjs"],
+  "styles": ["styles/remote.css"],
+  "readme": "README.md"
+}

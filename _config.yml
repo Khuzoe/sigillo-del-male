@@ -1,4 +1,7 @@
 exclude:
+  - chronicle/
+  - integrations/khuzoe-chronicle/
+  - output/
   - .agents/
   - .codex/
   - .codex-tmp/

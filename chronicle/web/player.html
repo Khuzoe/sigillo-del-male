@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Khuzoe Chronicle · Giocatore</title>
+  <link rel="icon" type="image/x-icon" href="/zoe.ico">
+  <link rel="stylesheet" href="/ui.css">
+  <link rel="stylesheet" href="/player.css">
+  <script defer src="/icons.js"></script>
+  <script defer src="/player.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="tag"><i data-lucide="audio-lines"></i> Khuzoe Chronicle</div>
+      <span class="badge">Giocatore</span>
+    </header>
+    <h1 id="title">Collegamento…</h1>
+    <p id="identity">Attendo il mondo di Foundry.</p>
+    <section id="pairing" hidden>
+      <h2>Abbina questo browser</h2>
+      <p>In Chronicle apri <b>Impostazioni → Foundry · Giocatore</b>. Seleziona la campagna e il tuo nome, poi genera il codice.</p>
+      <form id="pair">
+        <label>Codice monouso
+          <input id="code" type="password" placeholder="Incolla il codice qui" maxlength="32" autocomplete="off" required>
+        </label>
+        <button class="primary" type="submit"><i data-lucide="link"></i>Abbina</button>
+      </form>
+      <small>L’abbinamento rimane su questo PC anche se cambia l’indirizzo del DM.</small>
+    </section>
+    <section id="controls" hidden>
+      <div class="spread">
+        <span id="state" class="badge" role="status"></span>
+        <span id="operator"></span>
+      </div>
+      <div id="clock">00:00:00</div>
+      <div class="commands">
+        <button data-action="start" class="primary" disabled><i data-lucide="circle-dot"></i>Avvia</button>
+        <button data-action="pause" disabled><i data-lucide="pause"></i>Pausa</button>
+        <button data-action="resume" disabled><i data-lucide="play"></i>Riprendi</button>
+        <button data-action="stop" class="danger" disabled><i data-lucide="square"></i>Termina ed elabora</button>
+      </div>
+      <div class="spread tools">
+        <button data-action="status" class="ghost"><i data-lucide="refresh-cw"></i>Aggiorna</button>
+        <button data-action="context" class="ghost"><i data-lucide="book-open"></i>Invia nomi e data</button>
+      </div>
+    </section>
+    <p role="alert" id="message" hidden></p>
+    <p id="hint" hidden>Entra nel vocale Discord della campagna. All’avvio e al termine, Chronicle riceve i nomi accessibili al tuo personaggio e la data di gioco disponibile.</p>
+  </main>
+</body>
+</html>

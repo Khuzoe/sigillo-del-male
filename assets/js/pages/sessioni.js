@@ -47,7 +47,7 @@
 
   function compareSessions(a, b) {
     const byDate = String(b?.date || "").localeCompare(String(a?.date || ""));
-    return byDate || Number(b?.number || 0) - Number(a?.number || 0);
+    return byDate || Number(!!b.chronicle) - Number(!!a.chronicle) || Number(b?.number || 0) - Number(a?.number || 0);
   }
 
   function formatNumber(value) {
@@ -115,15 +115,17 @@
     const shown = expanded ? events : events.slice(0, 2);
     const title = session.title || "Sessione " + session.number;
     const teaser = session.teaser || events[0]?.text || "";
-    return '<article class="session-card ' + (spotlight ? "session-card--spotlight " : "") + (expanded ? "session-card--expanded" : "") + '" id="session-' + esc(session.number) + '" data-session="' + esc(session.id) + '">' +
-      '<div class="session-card__rail"><span>' + esc(session.number) + "</span></div>" +
+    const anchor = window.CriptaSessions.anchor(session);
+    const heading = session.chronicle ? ["Khuzoe Chronicle", session.chronicle.gameDate].filter(Boolean).join(" · ") : "Sessione " + session.number;
+    return '<article class="session-card ' + (spotlight ? "session-card--spotlight " : "") + (expanded ? "session-card--expanded" : "") + '" id="' + esc(anchor) + '" data-session="' + esc(session.id) + '">' +
+      '<div class="session-card__rail"><span>' + (session.chronicle ? '<i class="fa-solid fa-feather-pointed"></i>' : esc(session.number)) + "</span></div>" +
       '<header class="session-card__header"><div class="session-card__identity">' +
-      '<span class="session-card__chapter">Sessione ' + esc(session.number) + "</span>" +
+      '<span class="session-card__chapter">' + esc(heading) + "</span>" +
       "<h3>" + esc(title) + "</h3>" +
       '<div class="session-card__meta"><time datetime="' + esc(session.date) + '"><i class="fa-regular fa-calendar"></i>' + esc(session.dateLabel || window.CriptaSessions.dateLabel(session.date)) + "</time>" +
       statusBadge(session) + visibilityBadge(session) + relationSummary(session) + "</div></div>" +
       '<div class="session-card__actions">' +
-      (S.data?.canEdit ? '<button type="button" data-action="edit" data-session="' + esc(session.id) + '" aria-label="Modifica sessione"><i class="fa-solid fa-pen"></i></button>' : "") +
+      (S.data?.canEdit && !session.chronicle ? '<button type="button" data-action="edit" data-session="' + esc(session.id) + '" aria-label="Modifica sessione"><i class="fa-solid fa-pen"></i></button>' : "") +
       (!spotlight ? '<button type="button" data-action="toggle" data-session="' + esc(session.id) + '" aria-expanded="' + (expanded ? "true" : "false") + '"><i class="fa-solid fa-chevron-' + (expanded ? "up" : "down") + '"></i></button>' : "") +
       "</div></header>" +
       (!expanded && teaser ? '<p class="session-card__teaser">' + esc(teaser) + "</p>" : "") +
@@ -132,17 +134,21 @@
       (!expanded && events.length > shown.length ? '<button class="session-more" type="button" data-action="toggle" data-session="' + esc(session.id) + '">Altri ' + (events.length - shown.length) + ' momenti <i class="fa-solid fa-arrow-right"></i></button>' : "") +
       (expanded ? '<div class="session-details">' +
         detailList("fa-gem", "Bottino e ricompense", session.loot, "loot") +
-        detailList("fa-bolt", "Conseguenze", session.consequences, "consequences") +
+        detailList("fa-bolt", session.chronicle ? "Da dove ripartiamo" : "Conseguenze", session.consequences, "consequences") +
         "</div>" : "") +
-      '<footer class="session-card__footer">' + xpHtml(session) +
+      '<footer class="session-card__footer">' + (session.chronicle ?
+        '<a class="kc-link" href="' + esc(window.CriptaApp.urls.site("pages/cronache.html#" + anchor)) + '">Vedi indizi e legami <i class="fa-solid fa-arrow-right"></i></a>' : xpHtml(session)) +
       (session.levelUp ? '<span class="session-milestone"><i class="fa-solid fa-arrow-trend-up"></i>Livello ' + esc(session.levelUp) + "</span>" : "") +
       (session.skillPoint ? '<span class="session-milestone"><i class="fa-solid fa-wand-sparkles"></i>+1 punto abilità</span>' : "") +
+      (session.status === "published" && session.visibility !== "dm" ?
+        '<a class="kc-link" href="' + esc(window.CriptaApp.urls.site("pages/legami.html#" + anchor)) + '"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i> Mappa dei legami</a>' : "") +
       "</footer></article>";
   }
 
   function corpus(session) {
     return [
       session.title, session.teaser, session.dateLabel,
+      ...(session.chronicle?.threads || []).flatMap(t => [t.text, t.topic, t.by, ...t.about]),
       ...(session.events || []).flatMap((event) => [event.title, event.text]),
       ...(session.loot || []), ...(session.consequences || []),
       ...(session.participants || []).map((ref) => ref.name),
@@ -165,8 +171,8 @@
     const latest = sessions.slice().sort(compareSessions)[0];
     const rows = [
       ["fa-book-open", sessions.length, "sessioni"],
-      ["fa-star", formatNumber(totalXp), "XP narrati"],
-      ["fa-feather-pointed", latest ? "#" + latest.number : "-", "ultimo capitolo"]
+      ...(sessions.some(entry => !entry.chronicle) ? [["fa-star", formatNumber(totalXp), "XP narrati"]] : []),
+      ["fa-feather-pointed", latest?.chronicle ? latest.dateLabel : latest ? "#" + latest.number : "-", "ultimo capitolo"]
     ];
     R["sessions-summary"].innerHTML = rows.map((item) => '<div class="sessions-summary__item"><i class="fa-solid ' + item[0] + '"></i><span><strong>' + esc(item[1]) + "</strong><small>" + esc(item[2]) + "</small></span></div>").join("");
   }
@@ -585,12 +591,18 @@
     state.innerHTML = '<span class="sessions-state__spinner" aria-hidden="true"></span><span>Sto aprendo le cronache...</span>';
     R["sessions-content"].hidden = true;
     try {
-      S.data = await window.CriptaSessions.load({ force: Boolean(force) });
+      const journal = await window.CriptaSessions.load({ force: Boolean(force) });
+      if (state !== R["sessions-state"] || !state.isConnected) return;
+      S.data = journal;
       S.expanded.clear();
+      const linked = journal.sessions.find(session => "#" + window.CriptaSessions.anchor(session) === location.hash);
+      if (linked) S.expanded.add(linked.id);
       render();
       if (S.data.needsBootstrap && S.data.canEdit && S.data.bootstrapAvailable) {
         try {
-          S.data = await window.CriptaSessions.bootstrap(S.data);
+          const current = await window.CriptaSessions.bootstrap(S.data);
+          if (state !== R["sessions-state"] || !state.isConnected) return;
+          S.data = current;
           render();
           toast("Il nuovo diario è stato creato come copia. I dati precedenti sono rimasti intatti.", "success", 6000);
         } catch (error) {
@@ -598,6 +610,7 @@
         }
       }
     } catch (error) {
+      if (state !== R["sessions-state"] || !state.isConnected) return;
       console.error(error);
       showError(error);
     }
@@ -606,11 +619,16 @@
   window.CriptaApp.onPageReady("sessioni", () => {
     const scope = window.CriptaApp.createPageScope("sessioni");
     cache();
+    // On SPA re-entry the new filter controls must agree with the journal,
+    // otherwise a previous search can hide the chapter linked from the map.
+    S.search = R["sessions-search"].value;
+    S.year = R["sessions-year-filter"].value;
+    S.status = R["sessions-status-filter"].value;
     bind(scope);
     // Both blocks above the linked chapter arrive asynchronously.
     const hash = window.location.hash;
     Promise.all([loadPlanning(), init(false)]).then(() => {
-      if (scope.signal.aborted || hash !== window.location.hash || !/^#session-\d+$/.test(hash)) return;
+      if (scope.signal.aborted || hash !== window.location.hash || !/^#(?:session-\d+|chronicle-[a-f0-9]{24})$/.test(hash)) return;
       document.getElementById(hash.slice(1))?.scrollIntoView({
         block: "start",
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"

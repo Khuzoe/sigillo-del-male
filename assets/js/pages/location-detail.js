@@ -69,6 +69,7 @@ window.CriptaApp.onPageReady("location", async function () {
                 ${interactive ? renderInteractiveMapSection(interactive) : ""}
             </article>
         `;
+        window.CriptaApp?.chronicle?.history(root.querySelector(".location-detail-info-panel"), "location", location);
     }
 
     function renderChildrenSection(children) {

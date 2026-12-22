@@ -583,6 +583,7 @@
         `;
 
         setupManagedNpcWorkspace(root, actor, editMode);
+        if (!editMode) bindChronicleDossier(root, currentProfile, actor, false);
         if (!editMode) setupReadingEntryIcons(root);
         if (root.classList.contains("is-player-folio")) {
             decorateDossierCover(root.querySelector(".managed-actor-hero .managed-actor-title"), currentProfile, true);
@@ -814,6 +815,7 @@
             image: String(block.image || ""),
             banner: String(block.banner || ""),
             bannerHeight: type === "banner_box" ? normalizeManagedBannerHeight(block.bannerHeight) : null,
+            ...(block.chronicle ? { chronicle: block.chronicle } : {}),
             imageCaption: String(block.imageCaption || block.image_caption || ""),
             borderColor: String(block.borderColor || ""),
             tags: Array.isArray(block.tags) ? block.tags.slice() : []
@@ -866,6 +868,7 @@
             <div class="managed-actor-panels">${renderManagedProfileSection(profile, false, false)}${profile.merchant?.enabled ? renderManagedMerchantShop(profile.merchant) : ""}${hasPlayerSkillTrees ? '<div id="managed-player-skill-trees" class="managed-player-extensions managed-player-extensions--skill-trees" data-managed-player-skill-trees></div>' : ""}</div>${renderManagedImageLightbox()}`;
         root.classList.add("is-npc-dossier");
         const portrait = mountStandaloneManagedDossier(root);
+        bindChronicleDossier(root, profile, skillTreeActor, false);
         if (viewedForm?.media?.token?.path && portrait) {
             portrait.querySelector(".managed-actor-art")?.insertAdjacentHTML("beforeend", renderManagedTokenArtwork(media.token.path, profile.name));
         }
@@ -884,6 +887,13 @@
         }
     }
 
+    function bindChronicleDossier(root, profile, actor, editing) {
+        if (!profile) return;
+        const type = isPrimaryManagedPlayer(actor) ? "player" : "npc";
+        const panel = root.querySelector(".managed-profile-panel");
+        window.CriptaApp?.chronicle?.dossier(panel, type, { ...profile, ownerCharacterId: actor?.ownerCharacterId }, editing);
+    }
+
     function renderManagedProfileSummaryInput(key, label, value) {
         return `<label><span>${escapeHtml(label)}</span><input type="text" data-managed-profile-summary="${escapeAttr(key)}" value="${escapeAttr(value || "")}"></label>`;
     }
@@ -895,7 +905,7 @@
         const html = window.CriptaMarkdown?.render?.(block.text || "", { context: type, preserveLineBreaks: true, preserveBlankLines: true, showInlineSecrets: currentProfilePermissions.isEditor === true }) || `<p>${escapeHtml(block.text || "").replace(/\n/g, "<br>")}</p>`;
         const hiddenBadge = block.visibility === "dm" && currentProfilePermissions.isEditor ? `<span class="managed-profile-hidden"><i class="fas fa-eye-slash"></i> Solo DM</span>` : "";
         const bannerHeight = type === "banner_box" ? normalizeManagedBannerHeight(block.bannerHeight) : null;
-        return `<article class="managed-profile-block managed-profile-block--${escapeAttr(type)}"${block.visibility === "dm" ? " data-dossier-private" : ""}${bannerHeight ? ` style="--managed-banner-height:${bannerHeight}px"` : ""}>${type === "banner_box" ? image : ""}<div class="managed-profile-block-body">${hiddenBadge}<h3><i class="fas ${escapeAttr(block.icon || "fa-scroll")}"></i>${escapeHtml(block.title)}</h3>${type !== "banner_box" ? image : ""}<div class="managed-profile-markdown">${html}</div></div></article>`;
+        return `<article class="managed-profile-block managed-profile-block--${escapeAttr(type)}" data-kc-chapter="${escapeAttr(block.id)}"${block.visibility === "dm" ? " data-dossier-private" : ""}${bannerHeight ? ` style="--managed-banner-height:${bannerHeight}px"` : ""}>${type === "banner_box" ? image : ""}<div class="managed-profile-block-body">${hiddenBadge}<h3><i class="fas ${escapeAttr(block.icon || "fa-scroll")}"></i>${escapeHtml(block.title)}</h3>${type !== "banner_box" ? image : ""}<div class="managed-profile-markdown">${html}</div></div></article>`;
     }
 
     function renderManagedNpcCategoryField(profile) {
@@ -1197,6 +1207,7 @@
         const section = root.querySelector("[data-managed-profile]");
         if (!section || !editMode || !currentProfilePermissions.canEdit) return;
         setupManagedNpcProfileEditorLayout(root, section);
+        bindChronicleDossier(root, currentProfile, currentDocument, true);
         const toolbar = root.querySelector('[data-managed-profile-toolbar]');
         if (toolbar && !toolbar.querySelector('[data-dossier-ai]')) {
             const button = document.createElement('button');
@@ -1210,6 +1221,9 @@
         section.querySelectorAll('[data-dossier-illustrate]').forEach(button => button.addEventListener('click', () =>
             openManagedDossierAi(root, button.dataset.dossierIllustrate).catch(error => window.alert(error.message))));
         const markDirty = () => { managedProfileDirty = true; root.dataset.managedDirty = "true"; };
+        section.addEventListener("change", event => {
+            if (event.target.matches("[data-kc-mode], [data-kc-approve]")) markDirty();
+        });
         setupManagedBannerEditors(section, markDirty);
         const actorNameControl = root.querySelector('[data-managed-actor-path="name"]');
         if (actorNameControl && actorNameControl.dataset.managedProfileNameBound !== "true") {
@@ -1451,7 +1465,11 @@
             const type = value("type") || "lore";
             const imageValue = value("image");
             const heightField = node.querySelector('[data-managed-profile-block-field="bannerHeight"]');
-            const previous = previousBlocks.get(value("id")) || {};
+            const previous = { ...(previousBlocks.get(value("id")) || {}) };
+            const mode = node.querySelector("[data-kc-mode]")?.value;
+            if (mode) previous.chronicle = mode === "protected" ? undefined : {
+                mode, approved: [...node.querySelectorAll("[data-kc-approve]:checked")].map(input => input.value)
+            };
             return normalizeManagedProfileBlockClient({ ...previous, id: value("id") || `blocco-${index + 1}`, type, title: value("title") || "Informazioni", icon: value("icon") || "fa-scroll", visibility: value("visibility") || "public", text: value("text"), ...(type === "banner_box" ? { banner: imageValue, bannerHeight: heightField ? heightField.value : previous.bannerHeight } : { image: imageValue }) }, index);
         });
         const media = getManagedDossierOwnerMedia(next);

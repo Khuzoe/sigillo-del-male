@@ -137,6 +137,10 @@
     R.empty.hidden = !!(main.length + active.length + available.length + old.length);
     R.state.hidden = true;
     R.content.hidden = false;
+    R.content.querySelectorAll(".mission-card.is-expanded").forEach(card => {
+      const mission = all.find(m => m.id === card.dataset.missionId);
+      if (mission) window.CriptaApp.chronicle?.history(card.querySelector(".mission-card__details"), "mission", mission);
+    });
   }
   const findMission = (id) => S.data?.missions?.find((m) => m.id === id);
   function findObjective(list, id) {
@@ -456,6 +460,33 @@
       return { active: true, message: "Hai modifiche non salvate nella missione. La bozza locale verr\xE0 conservata: continuare?", discard: saveDraft };
     });
   }
+  async function openChronicleLink() {
+    const params = new URLSearchParams(location.search);
+    const proposal = params.get("proposal");
+    const [recordId, revision, threadId] = (proposal || "").split(":");
+    const id = proposal ? (recordId + "-" + threadId).toLowerCase() : params.get("mission");
+    const existing = S.data.missions.find(m => m.id === id);
+    if (existing) {
+      S.expanded.add(existing.id);
+      render();
+      R.archive.open = true;
+      R.content.querySelector(`[data-mission-id="${CSS.escape(existing.id)}"]`)?.scrollIntoView({ block: "center" });
+      return;
+    }
+    if (!proposal || !S.data.canEdit || S.editor) return;
+    const host = R.content;
+    const records = await window.CriptaApp.chronicle?.read();
+    if (!host.isConnected || S.editor) return;
+    const record = records?.find(r => r.id === recordId && String(r.revision) === revision);
+    const thread = record?.threads.find(t => t.id === threadId && ["promise", "open", "decision"].includes(t.kind));
+    if (!thread) return toast("Proposta non disponibile. Riapri la cronaca aggiornata.", "error");
+    const draft = M.createMission();
+    draft.id = id;
+    draft.title = (thread.topic || thread.text).slice(0, 120);
+    draft.summary = thread.text.slice(0, 500);
+    draft.description = thread.text + "\n\nDalla cronaca «" + record.title + "» del " + record.playedOn + ".";
+    openEditor(draft);
+  }
   async function init(force = false) {
     cache();
     if (!R.content) return;
@@ -474,6 +505,7 @@
           console.info("Bootstrap missioni rimandato; resta attivo il fallback legacy.", e);
         }
       }
+      if (!force) await openChronicleLink();
     } catch (e) {
       console.error(e);
       showError(e);

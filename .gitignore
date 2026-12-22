@@ -3,6 +3,9 @@ assets/data/foundry.json
 *.zip
 # Anteprime, esportazioni e cache locali: restano sul disco.
 /output/
+/tmp/imagegen/
+/chronicle/discord/assets/zoe-chronicle.png
+/chronicle/discord/assets/zoe-chronicle-v2.png
 /.wrangler/
 module/
 foundry-modules/
@@ -14,6 +17,18 @@ workers/main-worker/*
 !workers/main-worker/src/
 workers/main-worker/src/*
 !workers/main-worker/src/index.js
+!workers/main-worker/src/chronicle.js
+/chronicle/**/node_modules/
+/chronicle/**/.env*
+/chronicle/media/bin/
+/chronicle/media/models/
+/chronicle/*.exe
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 !workers/main-worker/src/account-directory.js
 !workers/main-worker/src/avatar-generation.js
 !workers/main-worker/src/image-prompt.js

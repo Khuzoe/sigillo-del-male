@@ -1,0 +1,20 @@
+main{max-width:520px;margin:auto;padding:26px 24px}
+header{margin-bottom:20px;border-bottom:1px solid var(--stroke);padding-bottom:18px}
+header .tag{display:flex;align-items:center;gap:10px;margin:0}
+header .tag svg{width:24px;height:24px}
+h1{font-size:clamp(28px,7vw,37px)}
+#identity{font-size:14px;margin:5px 0 0}
+section{padding:20px}
+#pairing h2{margin-bottom:6px}
+form button{margin:14px 0;width:100%}
+#operator{color:var(--quiet);font-size:14px;overflow-wrap:anywhere}
+#clock{text-align:center;font-size:clamp(36px,11vw,57px);font-weight:300;font-variant-numeric:tabular-nums;letter-spacing:1px;padding:12px 0 20px}
+#state[data-state="recording"]{color:#ffb5a3;background:#492b29}
+#state[data-state="paused"]{color:var(--gold);background:#453c29}
+.commands{display:grid;grid-template-columns:1fr 1.3fr;gap:9px}
+.commands button{padding:11px 6px}
+.tools{gap:4px;margin-top:15px;padding-top:12px;border-top:1px solid var(--stroke)}
+.tools button{padding:6px 3px;font-size:13px}
+#hint,#message{margin:16px 3px 0;font-size:14px}
+#message{color:var(--gold)}
+@media(max-width:390px){main{padding:20px 14px}section{padding:14px}.commands{grid-template-columns:1fr 1.4fr}.commands button{font-size:13px}}

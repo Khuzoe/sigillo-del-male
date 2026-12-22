@@ -1,0 +1,13 @@
+.khz-chronicle-remote [data-chronicle] { display: grid; gap: .75rem; }
+.khz-chronicle-remote [data-chronicle] header { display: grid; gap: .35rem; padding: 1rem; border-inline-start: 3px solid #ad8b59; background: rgba(136, 108, 91, .12); }
+.khz-chronicle-remote [data-chronicle] header span:first-child { font-size: .75rem; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; }
+.khz-chronicle-remote [data-chronicle] header strong { font-family: var(--font-h2); font-size: 1.25rem; }
+.khz-chronicle-remote .chronicle-controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+.khz-chronicle-remote [data-chronicle] button { width: 100%; height: auto; min-height: 2rem; white-space: normal; }
+.khz-chronicle-remote [data-chronicle-command="start"]:enabled i { color: #d65b5b; }
+.khz-chronicle-remote [data-chronicle] p { margin: 0; line-height: 1.45; }
+.khz-chronicle-remote [data-message]:empty { display: none; }
+.khz-chronicle-remote [data-chronicle] details { border-top: 1px solid rgba(135,135,135,.4); padding-block-start: .65rem; }
+.khz-chronicle-remote [data-chronicle] summary { cursor: pointer; font-weight: 600; }
+.khz-chronicle-remote [data-chronicle] details > :not(summary) { display: block; margin-top: .55rem; overflow-wrap: anywhere; }
+.khz-chronicle-remote [data-chronicle] input { margin-top: .25rem; }

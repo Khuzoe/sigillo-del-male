@@ -204,9 +204,20 @@ window.CriptaApp.onPageReady("index", () => {
     window.CriptaSessions.load().then(journal => {
         if (!isCurrent()) return;
         const published = journal.sessions.filter(s => s.status === 'published')
-            .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
+            .sort((a, b) => b.date.localeCompare(a.date) || Number(!!b.chronicle) - Number(!!a.chronicle) || b.number - a.number);
         updateHeroMetric('home-session-count', published.length);
         setupLatestSession(published[0], document.getElementById('latest-events-section'));
+        const record = published[0]?.chronicle;
+        const resume = document.getElementById('kc-resume');
+        if (resume && record && (record.resume.where || record.resume.situation || record.deadlines.length)) {
+            resume.innerHTML = `<div><span>Da dove ripartiamo</span>
+                <h2 id="kc-resume-heading">${escapeHtml(record.resume.where || record.title)}</h2>
+                <p>${escapeHtml(record.resume.situation)}</p>
+                <a class="kc-link" href="${escapeHtml(buildSiteUrl('pages/cronache.html'))}">Segui le indagini <i class="fa-solid fa-arrow-right"></i></a></div>
+                ${record.deadlines.length ? `<aside><span>Da ricordare</span>${record.deadlines.slice(0, 3).map(d =>
+                    `<p>${escapeHtml([d.when, d.time, d.title].filter(Boolean).join(" · "))}</p>`).join("")}</aside>` : ""}`;
+            resume.hidden = false;
+        }
     }).catch(() => {
         if (isCurrent()) document.getElementById('latest-events-section').hidden = true;
     });
@@ -238,7 +249,8 @@ window.CriptaApp.onPageReady("index", () => {
                 summaryText = summaryText.substring(0, 250) + '...';
             }
 
-            const number = `Sessione ${session.number}`;
+            const number = session.chronicle ? "Ultima cronaca" : `Sessione ${session.number}`;
+            const anchor = session.chronicle ? session.id : 'session-' + session.number;
             const title = session.title?.trim() || number;
             container.innerHTML = `
             <div class="cover-chapter">
@@ -247,7 +259,7 @@ window.CriptaApp.onPageReady("index", () => {
             </div>
             <h2 id="home-events-title">${escapeHtml(title)}</h2>
             ${summaryText && summaryText !== title ? `<p>${escapeHtml(summaryText)}</p>` : ''}
-            <a href="${escapeHtml(buildSiteUrl('pages/sessioni.html#session-' + session.number))}" class="read-more">Leggi il riassunto completo <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+            <a href="${escapeHtml(buildSiteUrl('pages/sessioni.html#' + anchor))}" class="read-more">Leggi il riassunto completo <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
         `;
         }
     }

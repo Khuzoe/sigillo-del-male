@@ -364,7 +364,7 @@ function scopedMembers(value, campaignId) {
   return out;
 }
 
-async function isParticipant(user, campaignId, env, services, isEditor) {
+export async function isParticipant(user, campaignId, env, services, isEditor) {
   if (!user) return false;
   if (isEditor) return true;
   const currentAccountId = services.getAuthenticatedAccountId(user, env);

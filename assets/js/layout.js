@@ -11,6 +11,8 @@ const EMBED_SCRIPT_WARMUP_PATHS = [
     "assets/js/pages/giocatori.js",
     "assets/js/pages/missioni.js",
     "assets/js/pages/sessioni.js",
+    "assets/js/pages/cronache.js",
+    "assets/js/pages/legami.js",
     "assets/js/pages/oggetti.js",
     "assets/js/pages/appunti.js",
     "assets/js/pages/calendar.js",
@@ -1013,6 +1015,8 @@ function getSidebarSectionForLocation(url = window.location.href) {
         "giocatori.html": "giocatori",
         "missioni.html": "missioni",
         "sessioni.html": "sessioni",
+        "cronache.html": "cronache",
+        "legami.html": "legami",
         "oggetti.html": "oggetti",
         "economia.html": "economia",
         "crafting.html": "crafting",
@@ -1383,6 +1387,8 @@ function renderCommandQuickLinks() {
     const links = [
         { title: "Home", subtitle: "Dashboard campagna", type: "Pagina", url: "index.html", icon: "fa-house" },
         { title: "Sessioni", subtitle: "Diario delle sessioni", type: "Pagina", url: "pages/sessioni.html", icon: "fa-scroll" },
+        { title: "Cronache", subtitle: "Indagini, legami e scadenze", type: "Pagina", url: "pages/cronache.html", icon: "fa-feather-pointed" },
+        { title: "Mappa dei legami", subtitle: "Personaggi e indizi dalle sessioni", type: "Pagina", url: "pages/legami.html", icon: "fa-diagram-project" },
         { title: "Missioni", subtitle: "Registro delle imprese", type: "Pagina", url: "pages/missioni.html", icon: "fa-flag" },
         { title: "Appunti", subtitle: "Note personali e condivise", type: "Pagina", url: "pages/appunti.html", icon: "fa-note-sticky" }
     ];
@@ -1421,7 +1427,8 @@ async function loadWikiSearchItems() {
     if (wikiSearchCache?.token === token && wikiSearchCache.campaign === campaign && wikiSearchCache.expires > Date.now()) {
         return wikiSearchCache.items;
     }
-    const items = buildWikiSearchItems(token);
+    const items = buildWikiSearchItems(token).then(rows =>
+        token === readStoredToken() && campaign === getCampaignId() ? rows : []);
     wikiSearchCache = { token, campaign, expires: Date.now() + API_GET_CACHE_TTL_MS, items };
     try { return await items; }
     catch (error) {
@@ -1431,8 +1438,9 @@ async function loadWikiSearchItems() {
 }
 
 async function buildWikiSearchItems(token) {
-    const [data, directory] = await Promise.all([
-        fetchCampaignJson("search-index.json"),
+    const [data, chronicles, directory] = await Promise.all([
+        fetchCampaignJson("search-index.json").catch(() => ({ items: [] })),
+        token ? chronicleView((module, records) => module.asSearchItems(records)) : [],
         requestApi("api/managed-actors", { token, cache: false, query: { view: "search" } }).catch(() => null)
     ]);
     const managedIds = new Set(directory?.managedLegacyCharacterIds || []);
@@ -1450,7 +1458,7 @@ async function buildWikiSearchItems(token) {
             tags: [...(actor.formLabels || []), ...(actor.profile?.tags || []), ...(story?.tags || [])],
             url: `pages/characters/managed-actor.html?${params}` });
     }
-    return items;
+    return items.concat(chronicles);
 }
 
 async function loadSearchIndex() {
@@ -2665,7 +2673,44 @@ window.CriptaDiscordAuth = {
     isCurrentUserDm
 };
 
+// Optional read-only projections fail independently of the underlying wiki.
+async function chronicleView(project) {
+    const token = readStoredToken();
+    const campaign = getCampaignId();
+    if (!token) return [];
+    try {
+        const module = await import("./shared/chronicle.js");
+        if (token !== readStoredToken() || campaign !== getCampaignId()) return [];
+        return project(module, await module.read());
+    } catch (error) {
+        console.info("Cronache non disponibili.", error.message);
+        return [];
+    }
+}
+
 window.CriptaApp = {
+    chronicle: {
+        read: () => chronicleView((module, records) => records),
+        calendar: definition => chronicleView((module, records) => module.calendarEvents(records, definition, window.CriptaCalendarEngine)),
+        dossier(panel, type, entity, editing) {
+            if (!panel || !readStoredToken()) return;
+            return chronicleView((module, records) => module.dossier(panel, records, type, entity, editing));
+        },
+        history(parent, type, entity) {
+            if (!parent || !readStoredToken()) return;
+            const target = document.createElement("section");
+            target.hidden = true;
+            parent.append(target);
+            return chronicleView((module, records) => module.mount(target, records, type, entity));
+        },
+        items(parent) {
+            if (!parent || !readStoredToken()) return;
+            const targets = parent.querySelectorAll("[data-chronicle-item]");
+            return chronicleView((module, records) => targets.forEach(target => module.mount(target, records, "item", {
+                id: target.dataset.chronicleItem, name: target.dataset.chronicleName
+            })));
+        }
+    },
     auth: window.CriptaDiscordAuth,
     api: {
         request: requestApi,

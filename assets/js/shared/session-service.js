@@ -85,7 +85,7 @@
     const direct = cleanText(value);
     if (/^\d{4}-\d{2}-\d{2}$/.test(direct)) return direct;
     const legacy = cleanText(fallback || value);
-    const match = legacy.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const match = legacy.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+-\s+.+)?$/);
     if (!match) return "";
     return match[3] + "-" + match[2].padStart(2, "0") + "-" + match[1].padStart(2, "0");
   }
@@ -130,10 +130,11 @@
 
   function normalizeLegacy(raw, index) {
     const number = Math.max(0, Number(raw?.number ?? raw?.id ?? index + 1) || index + 1);
-    const id = cleanText(raw?.journalId || raw?.recordId) || "session-" + number;
-    const paragraphs = htmlParagraphs(raw?.summary);
-    const suppliedEvents = Array.isArray(raw?.events) ? raw.events : [];
-    const events = (suppliedEvents.length ? suppliedEvents : paragraphs.map((text, eventIndex) => ({
+    const storedId = typeof raw?.id === "string" && !Number.isFinite(Number(raw.id)) ? raw.id : "";
+    const id = cleanText(raw?.journalId || raw?.recordId || storedId) || "session-" + number;
+    // An empty event list can also mean every event was private. Only
+    // chapters without an events field rely on the old HTML summary.
+    const events = (Array.isArray(raw?.events) ? raw.events : htmlParagraphs(raw?.summary).map((text, eventIndex) => ({
       id: "legacy-event-" + number + "-" + (eventIndex + 1),
       type: "event",
       title: eventIndex === 0 ? "In breve" : "Capitolo " + (eventIndex + 1),
@@ -144,16 +145,16 @@
     return {
       id,
       number,
-      revision: Math.max(1, Number(raw?.revision || 1) || 1),
+      revision: raw?.revision === 0 ? 0 : Math.max(1, Number(raw?.revision || 1) || 1),
       status: ["draft", "published", "archived"].includes(cleanText(raw?.status).toLowerCase()) ? cleanText(raw.status).toLowerCase() : "published",
       visibility: ["public", "players", "dm"].includes(cleanText(raw?.visibility).toLowerCase()) ? cleanText(raw.visibility).toLowerCase() : "public",
       title: cleanText(raw?.title) || "Sessione " + number,
       date: dateIso(raw?.dateIso || raw?.date, raw?.date),
-      dateLabel: dateLabel(raw?.dateIso, raw?.date),
+      dateLabel: dateLabel(raw?.dateIso || raw?.date, raw?.date),
       teaser: cleanText(raw?.teaser),
       summary: cleanText(raw?.summary),
       events,
-      participants: uniqueRefs([...(links.players || []), ...(links.npcs || []), ...(raw?.participants || [])]),
+      participants: uniqueRefs([...uniqueRefs(links.players, "player"), ...(links.npcs || []), ...(raw?.participants || [])]),
       links: {
         missions: uniqueRefs(links.missions, "mission"),
         items: uniqueRefs(links.items, "item"),
@@ -181,9 +182,9 @@
     };
   }
 
-  async function fetchCampaignJson(pathname, fallback) {
+  async function fetchCampaignJson(pathname, fallback, fetchOptions) {
     try {
-      return await window.CriptaApp.data.json(pathname, { cache: false });
+      return await window.CriptaApp.data.json(pathname, { cache: false, fetchOptions });
     } catch (error) {
       console.info("Sessioni: sorgente " + pathname + " non disponibile.", error);
       return fallback;
@@ -231,10 +232,40 @@
     return { participants, items, locations, missions };
   }
 
-  async function loadLegacy() {
-    const payload = await fetchCampaignJson("sessions.json", { sessions: [] });
+  // Editors receive the full journal. Build a reader's view before parsing
+  // legacy summaries, even when the editor opens the map with spoilers enabled.
+  function readerSessions(rows, authenticated, legacy) {
+    const visible = entry => entry && !entry.hidden && entry.status !== "hidden" &&
+      (entry.visibility == null || entry.visibility === "public" || (entry.visibility === "players" && authenticated));
+    const refs = entries => Array.isArray(entries) ? entries.filter(visible) : [];
+    return rows.flatMap((raw, index) => {
+      const status = raw?.status ?? (legacy ? "published" : "");
+      const visibility = raw?.visibility ?? (legacy ? "public" : "");
+      if (!raw || raw.hidden || status !== "published" ||
+          !(visibility === "public" || (visibility === "players" && authenticated))) return [];
+      const historical = legacy && raw.events == null;
+      return [normalizeLegacy({
+        ...raw, dmNotes: "", summary: historical ? raw.summary : "",
+        events: historical ? undefined : refs(raw.events),
+        participants: refs(raw.participants),
+        links: Object.fromEntries(["players", "npcs", "missions", "items", "locations"].map(key => [key, refs(raw.links?.[key])]))
+      }, index)];
+    });
+  }
+
+  async function loadLegacy(playerView) {
+    const payload = await fetchCampaignJson("sessions.json", { sessions: [] }, playerView ? { cache: "no-cache" } : undefined);
     const rows = arrayFromPayload(payload, ["sessions"]);
+    if (playerView) {
+      const auth = authToken() && rows.some(row => row?.visibility === "players")
+        ? await window.CriptaApp.auth?.verify?.().catch(() => null) : null;
+      return readerSessions(rows, !!auth?.user, true);
+    }
     return rows.map(normalizeLegacy);
+  }
+
+  function anchor(session) {
+    return session.chronicle ? session.id : "session-" + session.number;
   }
 
   async function resolveCanEditFallback() {
@@ -246,7 +277,34 @@
   }
 
   async function load(options) {
+    const selected = campaignId();
     const token = authToken();
+    const [journal, records] = await Promise.all([loadStored(options), token ? window.CriptaApp.chronicle?.read() || [] : []]);
+    if (selected !== campaignId() || token !== authToken()) throw new Error("Campagna o account cambiato.");
+    journal.campaignId = selected;
+    // The automatic journal exists only in this view. IDs and links are stable
+    // even when an older recording is added or an editor inserts a chapter.
+    const ids = new Set(journal.sessions.map(session => session.id));
+    for (const record of records) {
+      if (record.campaignId !== selected || ids.has(record.id)) continue;
+      ids.add(record.id);
+      const links = type => record.links.filter(link => link.type === type);
+      const players = links("player");
+      const session = normalizeLegacy({
+        id: record.id, revision: record.revision, date: record.playedOn, visibility: "players",
+        title: record.title, teaser: record.teaser, events: record.scenes,
+        participants: [...record.party.map(name => players.find(link => link.name === name) || { name, type: "player" }), ...links("npc")],
+        links: { missions: links("mission"), locations: links("location"), items: links("item") },
+        consequences: [record.resume.where, record.resume.situation]
+      }, 0);
+      journal.sessions.push({ ...session, number: null, chronicle: record });
+    }
+    return journal;
+  }
+
+  async function loadStored(options) {
+    const token = authToken();
+    const playerView = !!options?.playerView;
     let endpointAvailable = false;
     try {
       const payload = await window.CriptaApp.api.get("api/session-journal", {
@@ -256,12 +314,13 @@
       });
       endpointAvailable = true;
       if (Array.isArray(payload?.data)) {
+        if (payload.campaignId && payload.campaignId !== campaignId()) throw new Error("Diario di un’altra campagna.");
         return {
           schemaVersion: 2,
           source: "kv",
           version: Number(payload.version || 0),
-          sessions: payload.data.map(normalizeLegacy),
-          canEdit: Boolean(payload?.permissions?.canEdit),
+          sessions: playerView ? readerSessions(payload.data, !!token, false) : payload.data.map(normalizeLegacy),
+          canEdit: !playerView && Boolean(payload?.permissions?.canEdit),
           needsBootstrap: false,
           bootstrapAvailable: true,
           directory: { participants: [], missions: [], items: [], locations: [] },
@@ -271,8 +330,8 @@
     } catch (error) {
       console.info("Sessioni v2 non ancora disponibili: uso il diario statico.", error);
     }
-    const sessions = await loadLegacy();
-    const canEdit = await resolveCanEditFallback();
+    const sessions = await loadLegacy(playerView);
+    const canEdit = !playerView && await resolveCanEditFallback();
     return {
       schemaVersion: 2,
       source: "legacy",
@@ -288,22 +347,26 @@
 
   async function bootstrap(state) {
     if (!state?.needsBootstrap) return state;
+    if (state.campaignId && state.campaignId !== campaignId()) throw new Error("Campagna cambiata.");
     const token = authToken();
     if (!token) throw new Error("Accedi come DM per inizializzare il nuovo diario.");
+    const manual = state.sessions.filter(entry => !entry.chronicle);
     const result = await window.CriptaApp.api.post("api/session-journal/bootstrap", {
-      data: state.sessions,
+      data: manual,
       sourceVersion: state.version || 0
     }, { token });
     return {
       ...state,
       source: "kv",
       version: Number(result?.version || 1),
-      sessions: (Array.isArray(result?.data) ? result.data : state.sessions).map(normalizeLegacy),
+      sessions: (Array.isArray(result?.data) ? result.data : manual).map(normalizeLegacy)
+        .concat(state.sessions.filter(entry => entry.chronicle)),
       needsBootstrap: false
     };
   }
 
   async function upsert(session, expectedRevision) {
+    if (session.chronicle) throw new Error("Per correggere una cronaca usa Khuzoe Chronicle.");
     const token = authToken();
     if (!token) throw new Error("Accedi come DM per salvare la sessione.");
     return window.CriptaApp.api.post("api/session-journal/upsert", {
@@ -347,6 +410,7 @@
     EVENT_TYPES,
     clone,
     normalize: normalizeLegacy,
+    anchor,
     dateLabel,
     load,
     loadDirectory,

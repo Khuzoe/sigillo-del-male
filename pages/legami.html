@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mappa dei legami | Cripta di Sangue</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Text:ital,wght@0,400;0,600;1,400&amp;family=Montserrat:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="../assets/css/abyssal.css?v=20261219-chronicle">
+  <link rel="stylesheet" href="../assets/css/components/page-layout.css?v=20261212-gallery" data-page-style>
+  <link rel="stylesheet" href="../assets/css/components/wiki-interface.css?v=20261212-wiki" data-page-style>
+  <link rel="stylesheet" href="../assets/css/pages/legami.css?v=20261221-legami" data-page-style>
+</head>
+<body class="site-layout page-legami">
+  <nav class="sidebar" id="sidebar-container"></nav>
+  <main class="main-content">
+    <div class="page-frame lm" id="lm">
+      <header class="lm-head">
+        <a id="lm-journal" href="sessioni.html"><span data-icon="session"></span> Diario delle sessioni</a>
+        <div>
+          <h1>Mappa dei legami</h1>
+          <p id="lm-count"></p>
+        </div>
+      </header>
+
+      <div class="lm-state" id="lm-state" role="status">Leggo le sessioni pubblicate…</div>
+      <button id="lm-retry" type="button" hidden>Riprova</button>
+      <div id="lm-content" hidden>
+        <div class="lm-toolbar">
+          <div class="lm-search">
+            <label>
+              <span data-icon="search"></span>
+              <input id="lm-query" type="search" aria-label="Cerca nella mappa e nei resoconti" aria-controls="lm-results"
+                placeholder="Cerca nel diario…" autocomplete="off">
+            </label>
+            <div class="lm-index" id="lm-index" hidden>
+              <div class="lm-index-head">
+                <label>Indice <select aria-label="Categoria nell’indice" id="lm-category"></select></label>
+                <button type="button" data-do="close" aria-label="Chiudi indice" data-icon="close"></button>
+              </div>
+              <div id="lm-results" role="region" aria-label="Risultati"></div>
+            </div>
+          </div>
+          <button type="button" id="lm-browse" data-do="browse" aria-controls="lm-index" aria-expanded="false"><span data-icon="list"></span> Indice</button>
+          <button type="button" data-do="refresh" title="Aggiorna dal diario" aria-label="Aggiorna dal diario" data-icon="refresh"></button>
+        </div>
+
+        <div class="lm-workspace">
+          <section class="lm-board" aria-label="Rete dei legami">
+            <div class="lm-sky">
+              <div class="lm-nav">
+                <button type="button" data-do="back" aria-label="Nodo precedente" title="Nodo precedente" data-icon="back" disabled></button>
+                <button type="button" data-do="home" aria-label="Torna alla sessione più recente del periodo" title="Torna alla sessione più recente del periodo" data-icon="home"></button>
+              </div>
+              <div class="lm-zoom">
+                <button type="button" data-do="out" aria-label="Riduci" title="Riduci" data-icon="minus"></button>
+                <button type="button" data-do="fit" aria-label="Ricentra la vista" title="Ricentra la vista" data-icon="fit"></button>
+                <button type="button" data-do="in" aria-label="Ingrandisci" title="Ingrandisci" data-icon="plus"></button>
+              </div>
+              <div id="lm-viewport" aria-label="Seleziona un nodo per esplorarne i legami" role="group">
+                <div id="lm-stage"></div>
+              </div>
+              <div class="lm-foot">
+                <div class="lm-legend">
+                  <span title="Collegamento inserito nel diario">Dal diario</span>
+                  <span title="Citazioni nello stesso passaggio, senza implicare un rapporto fra le persone">Stesso passaggio</span>
+                </div>
+                <div class="lm-pager" id="lm-pager">
+                  <button type="button" data-do="prev" aria-label="Legami precedenti" data-icon="left"></button>
+                  <span id="lm-range" aria-live="polite"></span>
+                  <button type="button" data-do="next" aria-label="Altri legami" data-icon="right"></button>
+                </div>
+              </div>
+            </div>
+            <div class="lm-time">
+              <label>Fino a <select id="lm-until" aria-label="Mostra le conoscenze fino a questa sessione"></select></label>
+              <div>
+                <button type="button" aria-label="Sessione precedente" data-do="earlier" data-icon="left"></button>
+                <input type="range" min="1" value="1" id="lm-slider" aria-label="Scorri la storia della campagna">
+                <button type="button" aria-label="Sessione successiva" data-do="later" data-icon="right"></button>
+              </div>
+            </div>
+          </section>
+          <section class="lm-reader" aria-labelledby="lm-title">
+            <div id="lm-identity" aria-live="polite"></div>
+            <div id="lm-tabs" role="group" aria-label="Dettagli del nodo">
+              <button type="button" data-do="passages" aria-pressed="true">Passaggi</button>
+              <button type="button" data-do="links" aria-pressed="false">Legami</button>
+            </div>
+            <div id="lm-details" tabindex="0" role="region" aria-label="Dettagli e fonti"></div>
+          </section>
+        </div>
+        <p class="lm-help">Scegli un nodo per seguirne i legami. Le linee tratteggiate indicano citazioni nello stesso passaggio. I nomi riconosciuti nel testo possono essere imprecisi.</p>
+      </div>
+    </div>
+  </main>
+  <script src="../assets/js/layout.js?v=20261221-legami"></script>
+  <script src="../assets/js/shared/session-service.js?v=20261221-legami"></script>
+  <script src="../assets/js/pages/legami.js?v=20261221-legami"></script>
+</body>
+</html>

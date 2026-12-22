@@ -1,0 +1,121 @@
+/* Khuzoe Chronicle uses the active campaign's palette, including on dossiers. */
+.kc-page, .kc-resume, .kc-history, .kc-addenda, .kc-policy {
+  color: var(--campaign-ink);
+  overflow-wrap: anywhere;
+}
+.kc-page .archive-hero { min-height: 225px; }
+.kc-page .archive-hero__meta { color: var(--campaign-muted); }
+#kc-results { max-width: 77rem; margin: 1.8rem auto; }
+#kc-tools:not([hidden]), .kc-tabs, .kc-links {
+  display: flex;
+  gap: .55rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+#kc-tools { margin-top: 1.2rem; }
+#kc-tools :is(button,input,select), .kc-policy select {
+  max-width: 100%;
+  border: 1px solid var(--campaign-line);
+  border-radius: .6rem;
+  background: var(--campaign-panel);
+  color: var(--campaign-ink);
+  padding: .8rem 1rem;
+  font: inherit;
+}
+#kc-tools input { flex: 1 1 17rem; min-width: 0; }
+#kc-tools button { cursor: pointer; }
+#kc-tools button[aria-pressed=true] {
+  color: var(--campaign-base);
+  background: var(--campaign-metal);
+  font-weight: 700;
+}
+.kc-page :focus-visible, .kc-policy :focus-visible { outline: 2px solid var(--campaign-metal); outline-offset: 3px; }
+.kc-entry {
+  position: relative;
+  padding: .6rem 0 2.2rem clamp(1.3rem, 3vw, 2.8rem);
+  margin-left: .6rem;
+  border-left: 1px solid var(--campaign-line);
+  scroll-margin-top: 4rem;
+}
+.kc-entry::before {
+  content: "";
+  position: absolute;
+  left: -.35rem;
+  top: 1rem;
+  width: .66rem;
+  height: .66rem;
+  background: var(--campaign-metal);
+  transform: rotate(45deg);
+  box-shadow: 0 0 .9rem rgba(var(--campaign-metal-rgb), .35);
+}
+.kc-entry:target { background: linear-gradient(90deg, var(--campaign-light), transparent); }
+.kc-page .kc-entry h2, .kc-resume h2 {
+  margin: .35rem 0;
+  color: var(--campaign-ink);
+  font: 600 clamp(1.45rem, 2.4vw, 2.1rem)/1.13 var(--campaign-display);
+  text-align: left;
+}
+.kc-entry h2 a { color: inherit; text-decoration: none; }
+.kc-page .kc-entry p, .kc-resume p, .kc-history p, .kc-addenda p {
+  margin: .55rem 0;
+  max-width: 75ch;
+  line-height: 1.56;
+  color: var(--campaign-ink);
+  white-space: pre-line;
+}
+.kc-resume span, .kc-date, .kc-note strong {
+  color: var(--campaign-metal);
+  font: 600 .78rem/1.5 "Montserrat", sans-serif;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+.kc-note { padding: .6rem 0; }
+.kc-note + .kc-note { border-top: 1px solid var(--campaign-line); }
+.kc-note small, .kc-source { display: block; font-size: .9rem; color: var(--campaign-muted); }
+.kc-source { margin-bottom: .35rem; }
+.kc-links { margin: 1rem 0; }
+.kc-links a {
+  padding: .3rem .6rem;
+  background: var(--campaign-light);
+  color: var(--campaign-metal);
+  border-radius: .32rem;
+  text-decoration: none;
+}
+.kc-page a:hover, .kc-link:hover { text-decoration: underline; }
+.kc-entry summary, .kc-policy summary, .kc-history details > summary {
+  color: var(--campaign-metal);
+  cursor: pointer;
+  padding: .6rem 0;
+  font-weight: 600;
+}
+.kc-resume, .kc-history, .kc-policy, .kc-addenda {
+  background: var(--campaign-wash);
+  border: 1px solid var(--campaign-line);
+  border-radius: .75rem;
+  margin: 1rem 0;
+  padding: .6rem 1rem;
+  min-width: 0;
+  grid-column: 1 / -1;
+}
+.kc-resume:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: clamp(1.2rem, 3vw, 2.3rem);
+  gap: 1.4rem;
+}
+.kc-resume aside { flex: 1 1 17rem; border-left: 1px solid var(--campaign-line); padding-left: 1.2rem; }
+.kc-resume > div { flex: 2 1 24rem; }
+.kc-history article { padding: .75rem 0; border-top: 1px solid var(--campaign-line); }
+.kc-history strong, .kc-history a, .kc-addenda a, a.kc-link { color: var(--campaign-metal); }
+.kc-policy small { display: block; padding: .6rem 0; color: var(--campaign-muted); }
+.kc-policy-list { max-height: 20rem; overflow: auto; }
+.kc-policy .kc-policy-list label { display: flex; padding: .55rem; gap: .6rem; align-items: baseline; cursor: pointer; }
+.kc-policy .kc-policy-list input[type=checkbox] { width: auto; flex: 0 0 auto; }
+.kc-history[hidden], .kc-resume[hidden], #kc-tools [hidden] { display: none; }
+@media (max-width: 620px) {
+  .kc-tabs { width: 100%; }
+  #kc-tools button { flex: 1 1 43%; padding: .7rem .45rem; }
+  #kc-tools select { width: 100%; }
+}

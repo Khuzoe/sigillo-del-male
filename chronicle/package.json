@@ -1,0 +1,20 @@
+{
+ "name": "khuzoe-chronicle",
+ "version": "0.1.0",
+ "private": true,
+ "type": "module",
+ "engines": {
+  "node": ">=22.14"
+ },
+ "scripts": {
+  "start": "node server.mjs",
+  "test": "node --test test/*.test.mjs media/media.test.mjs discord/recorder.test.mjs semantic/semantic.test.mjs",
+  "setup": "npm ci --ignore-scripts && npm ci --prefix discord --ignore-scripts && npm ci --prefix media --ignore-scripts && npm ci --prefix semantic --ignore-scripts",
+  "windows": "powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File ./windows/build.ps1"
+ },
+ "dependencies": {
+  "ajv": "8.17.1",
+  "lucide": "0.555.0",
+  "pdfkit": "0.17.2"
+ }
+}
