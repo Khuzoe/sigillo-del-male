@@ -3,6 +3,7 @@ window.CriptaApp.onPageReady("giocatori", async function() {
     const basePath = "../assets/";
     const dataUrl = (pathname) => window.CriptaApp?.urls?.data?.(pathname) || `../assets/data/${String(pathname || "").replace(/^\/+/, "")}`;
     if (!container) return;
+    window.CriptaRosterMedia?.initPortraitTilt(container, window.CriptaApp.getPageSignal("player-frames"));
 
     function escapeHtml(value) {
         return window.CriptaApp.utils.escapeHtml(value);
@@ -18,12 +19,6 @@ window.CriptaApp.onPageReady("giocatori", async function() {
             .replace(/[\u0300-\u036f]/g, "")
             .toLocaleLowerCase("it")
             .trim();
-    }
-
-    const HIDDEN_INVENTORY_ITEM_NAMES = new Set(["unarmedstrike"]);
-
-    function isHiddenInventoryItem(item) {
-        return HIDDEN_INVENTORY_ITEM_NAMES.has(normalizeText(item?.name));
     }
 
     function slugify(value) {
@@ -130,7 +125,7 @@ window.CriptaApp.onPageReady("giocatori", async function() {
     function getAvatarVariantPath(path) {
         const value = String(path || "").trim();
         if (!value || !/\.webp(?:[?#].*)?$/i.test(value)) return "";
-        return value.replace(/\.webp(?=([?#].*)?$)/i, "-avatar.webp");
+        return value.replace(/(?:-token)?\.webp(?=([?#].*)?$)/i, "-avatar.webp");
     }
 
     async function fetchJson(url, fallback) {
@@ -252,17 +247,22 @@ window.CriptaApp.onPageReady("giocatori", async function() {
         }).concat(legacyPlayers.filter(player => player.standalonePlayer && !managedByCharacterId.has(player.id)));
     }
 
-    function applyManagedPlayerFrameCircles(root, players) {
+    function applyPlayerPortraits(root, roster, entries) {
         const cards = Array.from(root.querySelectorAll(".player-card"));
-        (Array.isArray(players) ? players : []).forEach((player, index) => {
+        roster.forEach(({ player, companions }, index) => {
             const card = cards[index];
             if (!card) return;
             const images = getPlayerImages(player);
             window.CriptaRosterMedia?.decoratePortrait?.(
-                card.querySelector(".player-illustration"),
+                card.querySelector(":scope > .player-art .player-illustration"),
                 images.portrait ? resolvePlayerImageUrl(player, images.portrait) : "",
                 player.name
             );
+            card.querySelectorAll(".player-companion .player-illustration").forEach((plate, i) => {
+                const companion = companions[i];
+                const { portraits, tokens } = getCompanionImages(companion, entries, player._managedActor?.worldId);
+                window.CriptaRosterMedia?.decoratePortrait?.(plate, portraits, companion.displayName || companion.name, tokens);
+            });
             const idleCircle = window.CriptaImageAdjust?.normalizeFrameCircle?.(images.frameCircle);
             if (!idleCircle) return;
             const host = card.querySelector(".npc-avatar-container");
@@ -335,10 +335,16 @@ window.CriptaApp.onPageReady("giocatori", async function() {
         return buildReadableAssetSlug(ownerCharacterId || "personaggio", companionName, companionActorId);
     }
 
-    function resolveCompanionImageUrl(companion) {
-        const managedToken = typeof companion?.media?.token === "string"
-            ? companion.media.token
-            : companion?.media?.token?.path || "";
+    function getCompanionImages(companion, entries, worldId) {
+        const actorId = companion.actorId || companion.id;
+        const managed = actorId && entries.find(entry =>
+            entry.relationshipType === "companion" && (!worldId || entry.worldId === worldId)
+            && normalizeText(entry.ownerCharacterId) === normalizeText(companion.ownerCharacterId)
+            && String(entry.actorId || entry.foundryActorId).toLowerCase() === String(actorId).toLowerCase()
+        );
+        const media = managed?.media || companion.media || {};
+        const path = slot => typeof slot === "string" ? slot : slot?.path;
+        const managedToken = path(media.token);
         const tokenPath = companion?.token?.img || managedToken || "";
         const avatarVariant = getAvatarVariantPath(tokenPath);
         const ownerCharacterId = slugify(companion?.ownerCharacterId || companion?.characterId || "");
@@ -350,47 +356,31 @@ window.CriptaApp.onPageReady("giocatori", async function() {
         const syncedAvatar = syncedEntityId ? `media/${companionFolder}/${syncedEntityId}-avatar.webp` : "";
         const legacySyncedToken = syncedEntityId && legacyCompanionFolder ? `media/${legacyCompanionFolder}/${syncedEntityId}-token.webp` : "";
         const legacySyncedAvatar = syncedEntityId && legacyCompanionFolder ? `media/${legacyCompanionFolder}/${syncedEntityId}-avatar.webp` : "";
-        return Array.from(new Set([
-            resolvePublicImageUrl(tokenPath),
-            resolvePublicImageUrl(managedToken),
-            resolvePublicImageUrl(syncedToken),
-            resolvePublicImageUrl(legacySyncedToken),
-            resolvePublicImageUrl(syncedAvatar),
-            resolvePublicImageUrl(legacySyncedAvatar),
-            resolvePublicImageUrl(companion?.img),
-            resolvePublicImageUrl(avatarVariant)
-        ].filter(Boolean)));
+        const tokens = [managedToken, tokenPath, syncedToken, legacySyncedToken].map(resolvePublicImageUrl).filter(Boolean);
+        const portraits = [path(media.avatar), companion.img, syncedAvatar, legacySyncedAvatar, path(media.idle), avatarVariant]
+            .map(resolvePublicImageUrl).filter(url => url && !tokens.includes(url));
+        return { portraits, tokens };
     }
 
-    function renderCompanionBadge(companions) {
+    function renderCompanions(companions) {
         if (!companions.length) return "";
-        const title = companions.map((item) => item.displayName || item.name || "Companion").join(", ");
-        const badges = companions.map((companion, index) => {
+        const portraits = companions.map((companion) => {
             const companionTitle = companion.displayName || companion.name || "Companion";
-            const imageCandidates = resolveCompanionImageUrl(companion);
-            const image = imageCandidates[0] || "";
-            const fallbackImage = imageCandidates[1] || "";
-            const imageErrorHandler = fallbackImage
-                ? "if(this.dataset.fallbackSrc){this.src=this.dataset.fallbackSrc;this.dataset.fallbackSrc='';}else{this.style.display='none';this.nextElementSibling.hidden=false;}"
-                : "this.style.display='none';this.nextElementSibling.hidden=false;";
-            const initials = String(companionTitle || "?").trim().charAt(0).toUpperCase() || "?";
             return `
-                <span class="player-companion-badge" style="--companion-index: ${index};" aria-label="${escapeHtml(companionTitle)}">
-                    ${image ? `<img src="${escapeHtml(image)}" ${fallbackImage ? `data-fallback-src="${escapeHtml(fallbackImage)}"` : ""} alt="${escapeHtml(companionTitle)}" loading="lazy" decoding="async" onerror="${imageErrorHandler}">` : ""}
-                    <span ${image ? "hidden" : ""}>${escapeHtml(initials)}</span>
-                </span>
+                <li class="player-companion">
+                    <span class="player-art">
+                        <span class="player-illustration" aria-hidden="true"></span>
+                    </span>
+                    <span>${escapeHtml(companionTitle)}</span>
+                </li>
             `;
         }).join("");
         return `
-            <span class="player-companion-badges" title="${escapeHtml(title)}" style="--companion-count: ${companions.length};">
-                ${badges}
-            </span>
+            <div class="player-companions">
+                <span class="player-companions-label"><i class="fas fa-paw" aria-hidden="true"></i>${companions.length === 1 ? "Compagno" : "Compagni"}</span>
+                <ul class="player-companions-list">${portraits}</ul>
+            </div>
         `;
-    }
-
-    function formatNumber(value, fallback = "-") {
-        const number = Number(value);
-        return Number.isFinite(number) ? String(Math.round(number)) : fallback;
     }
 
     function formatDateTime(value) {
@@ -405,92 +395,12 @@ window.CriptaApp.onPageReady("giocatori", async function() {
         }).format(date);
     }
 
-    function getHp(actor) {
-        const hp = actor?.vitals?.hp || {};
-        return {
-            value: hp.value,
-            max: hp.max,
-            temp: hp.temp
-        };
-    }
-
-    function getSlots(actor) {
-        const totals = actor?.spellSlots?.totals || {};
-        const total = Number(totals.total);
-        const available = Number(totals.available);
-        if (!Number.isFinite(total) || total <= 0) return null;
-        return { total, available: Number.isFinite(available) ? available : 0 };
-    }
-
-    function getWeight(actor) {
-        const weight = actor?.weight || {};
-        const carried = Number(weight.carried);
-        const capacity = Number(weight.capacity);
-        if (!Number.isFinite(carried) || !Number.isFinite(capacity)) return null;
-        return {
-            carried,
-            capacity,
-            percent: capacity > 0 ? Math.min(999, (carried / capacity) * 100) : null,
-            encumbered: weight.encumbered === true
-        };
-    }
-
-    function renderLiveStats(actor) {
-        if (!actor) {
-            return `
-                <div class="player-live-panel player-live-panel--empty">
-                    <span><i class="fas fa-cloud-slash" aria-hidden="true"></i> Dati Foundry non sincronizzati</span>
-                </div>
-            `;
-        }
-
-        const hp = getHp(actor);
-        const slots = getSlots(actor);
-        const weight = getWeight(actor);
-        const equipped = Array.isArray(actor.equippedItems) ? actor.equippedItems.filter((item) => !isHiddenInventoryItem(item)) : [];
-        const attuned = Array.isArray(actor.attunementItems) ? actor.attunementItems.filter((item) => !isHiddenInventoryItem(item)) : [];
-        const ac = actor?.vitals?.ac;
-
-        return `
-            <div class="player-live-panel">
-                <div class="player-live-stats">
-                    <span><i class="fas fa-heart-pulse" aria-hidden="true"></i> ${formatNumber(hp.value)}/${formatNumber(hp.max)} PF${Number(hp.temp) > 0 ? ` +${formatNumber(hp.temp)} temp` : ""}</span>
-                    <span><i class="fas fa-shield-halved" aria-hidden="true"></i> CA ${formatNumber(ac)}</span>
-                    ${slots ? `<span><i class="fas fa-wand-sparkles" aria-hidden="true"></i> Slot ${formatNumber(slots.available)}/${formatNumber(slots.total)}</span>` : ""}
-                    ${weight ? `<span class="${weight.encumbered ? "is-warning" : ""}"><i class="fas fa-weight-hanging" aria-hidden="true"></i> ${formatNumber(weight.carried)}/${formatNumber(weight.capacity)} kg</span>` : ""}
-                </div>
-                <div class="player-live-lists">
-                    ${renderCompactItemList("Equipaggiamento", "fa-shield-halved", equipped)}
-                    ${renderCompactItemList("Sintonia", "fa-link", attuned)}
-                </div>
-            </div>
-        `;
-    }
-
-    function renderCompactItemList(label, icon, items) {
-        const list = (Array.isArray(items) ? items : []).slice(0, 4);
-        if (!list.length) return "";
-        const extra = items.length - list.length;
-        return `
-            <div class="player-live-items">
-                <strong><i class="fas ${icon}" aria-hidden="true"></i>${escapeHtml(label)}
-                    ${extra ? `<small aria-label="${extra} ${extra === 1 ? "altro oggetto" : "altri oggetti"}">+${extra}</small>` : ""}
-                </strong>
-                <ul>${list.map((item) => `<li>${escapeHtml(item.name || "Oggetto")}</li>`).join("")}</ul>
-            </div>
-        `;
-    }
-
-    function renderPlayerCard(player, actor, inventorySnapshot) {
-        const companions = getPlayerCompanions(inventorySnapshot, player);
+    function renderPlayerCard(player, actor, companions) {
         const images = getPlayerImages(player);
         const isInactive = player.isActive === false;
         const cardClasses = `npc-card player-card ${isInactive ? "player-card--inactive" : ""}`.trim();
         const statusBadge = isInactive
             ? `<span class="player-status-badge">${escapeHtml(player.statusLabel || "Fuori dal gruppo")}</span>`
-            : "";
-        const syncInfo = inventorySnapshot?.savedAt || inventorySnapshot?.generatedAt
-            ? `<span class="player-sync-stamp" title="Ultimo sync Foundry"><i class="fas fa-rotate" aria-hidden="true"></i> ${escapeHtml(formatDateTime(inventorySnapshot.savedAt || inventorySnapshot.generatedAt))}</span>`
             : "";
         const listUrl = resolvePlayerImageUrl(player, images.main);
         const listFallback = resolvePlayerImageUrl(player, images.fallback);
@@ -513,21 +423,13 @@ window.CriptaApp.onPageReady("giocatori", async function() {
                             <img src="${escapeHtml(listUrl)}" data-original-src="${escapeHtml(listUrl)}" ${listFallback ? `data-fallback-src="${escapeHtml(listFallback)}"` : ""} data-media-dedicated="${images.dedicated ? "true" : "false"}" alt="" class="npc-img-pop img-main" loading="eager" decoding="async" fetchpriority="auto" style="${buildImageStyle("avatar", images.adjust)}">
                         </div>
                     </div>
-                    ${renderCompanionBadge(companions)}
                 </div>
                 <div class="npc-info">
-                    <div class="npc-header">
-                        <h3 class="npc-name">${escapeHtml(player.name)}</h3>
-                        <div class="player-card-meta">
-                            <span class="npc-role">${escapeHtml(player.role)}</span>
-                            ${statusBadge}
-                            ${syncInfo}
-                        </div>
-                    </div>
-                    <p class="npc-desc">${escapeHtml(player.description)}</p>
+                    <h3 class="npc-name">${escapeHtml(player.name)}</h3>
+                    ${player.role ? `<span class="npc-role">${escapeHtml(player.role)}</span>` : ""}
+                    ${statusBadge}
                 </div>
-                ${renderLiveStats(actor)}
-                <i class="fas fa-chevron-right arrow-icon" aria-hidden="true"></i>
+                ${renderCompanions(companions)}
             </a>
         `;
     }
@@ -580,6 +482,9 @@ window.CriptaApp.onPageReady("giocatori", async function() {
             loadInventorySnapshot(),
             loadManagedPlayerIndex()
         ]);
+        const syncStamp = document.getElementById("players-sync");
+        const syncedAt = inventorySnapshot?.savedAt || inventorySnapshot?.generatedAt;
+        if (syncStamp && syncedAt) syncStamp.textContent = `Foundry · ${formatDateTime(syncedAt)}`;
         const players = buildPlayerRoster(rosterPlayers, managedResult);
         const visiblePlayers = window.WikiSpoiler ? window.WikiSpoiler.filterVisible(players) : players;
 
@@ -597,10 +502,11 @@ window.CriptaApp.onPageReady("giocatori", async function() {
 
         await resolvePlayerCardImageAvailability(visiblePlayers);
 
-        container.innerHTML = visiblePlayers
-            .map((player) => renderPlayerCard(player, findPlayerActor(inventorySnapshot, player), inventorySnapshot))
+        const roster = visiblePlayers.map(player => ({ player, companions: getPlayerCompanions(inventorySnapshot, player) }));
+        container.innerHTML = roster
+            .map(({ player, companions }) => renderPlayerCard(player, findPlayerActor(inventorySnapshot, player), companions))
             .join("");
-        applyManagedPlayerFrameCircles(container, visiblePlayers);
+        applyPlayerPortraits(container, roster, managedResult.entries);
         initPlayerRosterControls(container);
         window.CriptaRosterMedia?.init(container);
     } catch (error) {

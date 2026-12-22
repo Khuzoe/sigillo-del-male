@@ -166,6 +166,60 @@
         });
     }
 
+    function initPortraitTilt(container, signal, enabled = () => true) {
+        const motion = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+        const options = { passive: true, signal };
+        let plate = null;
+        let frame = 0;
+        let x, y;
+
+        function reset() {
+            if (!plate) return;
+            cancelAnimationFrame(frame);
+            frame = 0;
+            plate.classList.remove('is-tilting');
+            plate.style.removeProperty('--portrait-tilt-x');
+            plate.style.removeProperty('--portrait-tilt-y');
+            plate = null;
+        }
+
+        function paint() {
+            frame = 0;
+            if (!plate.isConnected || !enabled()) return reset();
+            // Use the stationary card for hit testing, even when a corner tilts away.
+            const rect = plate.parentElement.getBoundingClientRect();
+            const u = (x - rect.left - plate.offsetLeft) / plate.offsetWidth;
+            const v = (y - rect.top - plate.offsetTop) / plate.offsetHeight;
+            if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return reset();
+            plate.style.setProperty('--portrait-tilt-x', (2 * u - 1).toFixed(3));
+            plate.style.setProperty('--portrait-tilt-y', (2 * v - 1).toFixed(3));
+            plate.classList.add('is-tilting');
+        }
+
+        container.addEventListener('pointermove', event => {
+            if (event.pointerType !== 'mouse' || event.buttons || !motion.matches
+                || !enabled()) return reset();
+            const next = event.target.closest('.npc-card[data-roster-card="npc"], .player-art')
+                ?.querySelector('.npc-atlas-plate, .player-illustration');
+            if (next !== plate) reset();
+            if (!next) return;
+            plate = next;
+            x = event.clientX;
+            y = event.clientY;
+            if (!frame) frame = requestAnimationFrame(paint);
+        }, options);
+        container.addEventListener('pointerout', event => {
+            if (plate && !plate.parentElement?.contains(event.relatedTarget)) reset();
+        }, options);
+        container.addEventListener('pointerdown', reset, options);
+        container.addEventListener('pointercancel', reset, options);
+        window.addEventListener('scroll', reset, { ...options, capture: true });
+        window.addEventListener('blur', reset, options);
+        window.addEventListener('resize', reset, options);
+        motion.addEventListener('change', reset, options);
+        signal.addEventListener('abort', reset, { once: true });
+    }
+
     // Compare crops at the gallery's aspect ratio. Give detail in
     // the upper part of the subject more weight than the ground or the frame.
     function landscapeFocus(pixels, stride, left, top, width, height, galleryRatio) {
@@ -262,13 +316,7 @@
         image.style.setProperty('--portrait-y', (box.h < 1 ? box.y / (1 - box.h) : .5) * 100 + '%');
     }
 
-    // Keep the configured token underneath until the illustration is usable.
-    function decoratePortrait(plate, source, name) {
-        if (!plate) return;
-        plate.setAttribute('aria-hidden', 'true');
-        plate.dataset.initial = Array.from(String(name || '').trim())[0] || '✦';
-        const main = plate.querySelector('.img-main');
-        if (!main) return;
+    function sizeMainImage(plate, main) {
         const sizeMedallion = () => {
             if (main.naturalWidth) {
                 plate.style.setProperty('--medallion-size', Math.max(main.naturalWidth, main.naturalHeight) + 'px');
@@ -277,25 +325,41 @@
         };
         main.addEventListener('load', sizeMedallion);
         if (main.complete) sizeMedallion();
+    }
 
-        if (!source) return;
-        const publicMedia = source.startsWith(window.CriptaApp?.config?.workerOrigin + '/media/');
+    // Full cards already have a token underneath. Miniatures load one asset at a time.
+    function decoratePortrait(plate, source, name, tokens = []) {
+        if (!plate) return;
+        plate.setAttribute('aria-hidden', 'true');
+        plate.dataset.initial = Array.from(String(name || '').trim())[0] || '✦';
+        const main = plate.querySelector('.img-main');
+        if (main) sizeMainImage(plate, main);
+        const sources = [...new Set([].concat(source, tokens).filter(Boolean))];
+        if (!sources.length) return;
         const portrait = new Image();
-        if (publicMedia) portrait.crossOrigin = 'anonymous';
         portrait.className = 'npc-portrait';
         portrait.alt = '';
         portrait.loading = 'lazy';
         portrait.decoding = 'async';
         portrait.fetchPriority = 'low';
+        let index = 0;
+        const loadNext = () => {
+            const url = sources[index++];
+            if (!url) return portrait.remove();
+            if (url.startsWith(window.CriptaApp?.config?.workerOrigin + '/media/')) portrait.crossOrigin = 'anonymous';
+            else portrait.removeAttribute('crossorigin');
+            portrait.src = url;
+        };
         portrait.onload = () => {
             const { naturalWidth: width, naturalHeight: height } = portrait;
-            if (Math.min(width, height) < 240 || Math.max(width, height) < 320) {
+            const small = Math.min(width, height) < 240 || Math.max(width, height) < 320;
+            if (main && small) {
                 portrait.remove();
                 return;
             }
-            const isNpc = plate.classList.contains('npc-atlas-plate');
-            const galleryRatio = isNpc ? 3 / 5 : 7 / 10;
-            const box = portraitBounds(portrait, galleryRatio);
+            const galleryRatio = 3 / 5;
+            const framed = tokens.includes(sources[index - 1]) || (small && Math.min(width, height) < plate.clientWidth);
+            const box = framed ? null : portraitBounds(portrait, galleryRatio);
             if (!box) {
                 portrait.classList.add('is-framed');
             } else {
@@ -307,15 +371,15 @@
                 }
                 // Take a third of the vertical crop from above, capped at 2% of the artwork.
                 const verticalCrop = 1 - (width * box.w) / (height * box.h * galleryRatio);
-                const focusY = isNpc && verticalCrop > 0 ? Math.min(1 / 3, .02 / verticalCrop) : 0;
+                const focusY = verticalCrop > 0 ? Math.min(1 / 3, .02 / verticalCrop) : 0;
                 portrait.style.objectPosition = (box.x + box.w * box.focus) * 100 + '% ' + (box.y + box.h * focusY) * 100 + '%';
             }
             plate.classList.add('is-illustrated');
         };
-        portrait.onerror = () => portrait.remove();
-        portrait.src = source;
+        portrait.onerror = loadNext;
         plate.append(portrait);
+        loadNext();
     }
 
-    window.CriptaRosterMedia = Object.freeze({ init, decoratePortrait, fitAvatar, tokenVideo, videoMarkup });
+    window.CriptaRosterMedia = Object.freeze({ init, initPortraitTilt, decoratePortrait, fitAvatar, tokenVideo, videoMarkup });
 })();

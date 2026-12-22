@@ -941,12 +941,12 @@ body.site-layout.page-npcs {
     background: radial-gradient(ellipse at center, var(--campaign-light), transparent 78%);
     border-radius: 9px;
 }
-/* Party directory. The portrait and identity share the first row. Live data
-   has the full card width even when a companion or a long name is present. */
+/* Player gallery */
 .page-players :is(.roster-shell, .roster-collection--players) {
     grid-template-columns: minmax(0, 1fr);
 }
 .page-players .roster-collection--players {
+    container: party / inline-size;
     border: 0;
     border-radius: 0;
     padding: 0;
@@ -982,46 +982,58 @@ body.site-layout.page-npcs {
     font-size: .65rem;
 }
 .page-players.roster-page .roster-player-list {
-    min-width: 0;
+    --columns: 2;
+    --gutter: clamp(.85rem, 2cqw, 2rem);
+    display: flex;
+    flex-flow: row wrap;
+    justify-content: center;
+    align-items: flex-start;
+    gap: clamp(2rem, 4cqw, 3.5rem) var(--gutter);
     width: 100%;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
-    gap: clamp(1.15rem, 1.65vw, 2rem);
-    max-width: 106rem;
-    margin-inline: auto;
+    min-width: 0;
 }
-@media (min-width: 1260px) {
-    .page-players.roster-page .roster-player-list:has(> .player-card:nth-child(4):last-child) {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+/* Use the space beside the sidebar. Prefer 2+2 or 3+2 to an isolated last card. */
+@container party (min-width: 34rem) {
+    .page-players .roster-player-list:has(> :nth-child(3 of .player-card:not([hidden]))) { --columns: 3; }
+}
+.page-players .roster-player-list:has(> :nth-child(4 of :not([hidden])):nth-last-child(1 of :not([hidden]))) {
+    --columns: var(--even-columns, 2);
+}
+@container party (min-width: 46rem) {
+    .page-players .roster-player-list { --even-columns: 4; }
+}
+@container party (min-width: 57rem) {
+    .page-players .roster-player-list:has(> :nth-child(5 of .player-card:not([hidden]))) { --columns: 5; }
 }
 .page-players.roster-page .player-card {
     container: player-card / inline-size;
-    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
-    grid-template-rows: 1fr auto;
-    align-items: stretch;
-    border-radius: 9px;
-    min-height: 0;
-    overflow: hidden;
+    flex: none;
+    width: min(18rem, calc((100% + var(--gutter)) / var(--columns) - var(--gutter)));
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
     gap: 0;
+    min-height: 0;
     padding: 0;
-    box-shadow: 0 12px 26px #0002;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    box-shadow: none;
+    transform: none;
+    text-align: center;
 }
-.page-players .player-card:not(.player-card--inactive) {
-    background: radial-gradient(ellipse at 42% 0, rgba(var(--campaign-glow-rgb), .14), transparent 70%),
-        linear-gradient(120deg, var(--campaign-panel), var(--campaign-base));
-    border-color: var(--campaign-line);
+.page-players .player-card:nth-child(1 of :not([hidden])):nth-last-child(1 of :not([hidden])) {
+    width: min(100%, 18rem);
 }
 .page-players .player-card::before { content: none; }
-.page-players .player-card:is(:hover, :focus-visible) {
-    transform: none;
-    border-color: var(--campaign-metal);
-    box-shadow: 0 10px 24px #0003;
+.page-players .player-card:focus-visible { outline: 2px solid var(--campaign-metal); outline-offset: 4px; }
+.page-players .player-card:has(.player-companions) {
+    align-self: stretch;
+    grid-template-rows: auto 1fr auto;
 }
-.page-players .player-card:focus-visible { outline: 2px solid var(--campaign-metal); outline-offset: 3px; }
-.player-art {
+.page-players .player-art {
     position: relative;
-    min-height: clamp(210px, 58cqw, 415px);
-    border-right: 1px solid var(--campaign-line);
+    width: 100%;
+    aspect-ratio: 3 / 5;
 }
 .player-illustration {
     display: grid;
@@ -1030,16 +1042,6 @@ body.site-layout.page-npcs {
     inset: 0;
     isolation: isolate;
     overflow: hidden;
-    background: radial-gradient(ellipse, rgba(var(--campaign-glow-rgb), .25), transparent 72%), var(--campaign-base);
-}
-.player-illustration::after {
-    content: "";
-    position: absolute;
-    z-index: 3;
-    inset: 5px;
-    border: 1px solid rgba(var(--campaign-metal-rgb), .28);
-    border-radius: 5px 0 0;
-    pointer-events: none;
 }
 .page-players .player-illustration .npc-avatar-container {
     width: min(81%, var(--medallion-size, 100%));
@@ -1053,212 +1055,88 @@ body.site-layout.page-npcs {
 }
 .page-players .npc-avatar-container::after { content: none; }
 .page-players .npc-avatar-container .npc-img-pop:not([data-frame-circle]) { object-fit: scale-down; }
-.page-players .npc-card--main-unavailable .player-illustration:not(.is-illustrated)::before {
-    content: attr(data-initial);
-    position: absolute;
-    color: var(--campaign-metal);
-    font: italic 500 3.2rem/1 var(--campaign-display);
-}
-.page-players .player-companion-badges {
-    inset: auto 4px 10px;
-    justify-content: center;
-    flex-wrap: wrap;
-    row-gap: 4px;
-    pointer-events: auto;
-}
-.page-players .player-companion-badge {
-    width: clamp(32px, 10.5cqw, 52px);
-    height: auto;
-    aspect-ratio: 1;
-    margin-left: -.4rem;
-    border: 1px solid var(--campaign-metal);
-    box-shadow: 0 0 0 2px #150f11, 0 4px 14px #0008;
-}
 .page-players .player-card .npc-info {
-    align-self: center;
-    min-width: 0;
+    display: grid;
+    align-self: start;
+    justify-items: center;
+    gap: .28rem;
     margin: 0;
-    padding: clamp(14px, 4cqw, 26px);
+    padding-top: clamp(.72rem, 5cqw, 1rem);
     overflow-wrap: anywhere;
 }
-.page-players .npc-header { border: 0; margin: 0; padding: 0; gap: .45rem; }
 .page-players .player-card .npc-name {
-    font: 600 clamp(1.52rem, 7cqw, 2.8rem)/1.04 var(--campaign-display);
+    font: 600 clamp(1.16rem, 10.8cqw, 1.85rem)/1.1 var(--campaign-display);
     text-wrap: balance;
     color: var(--campaign-ink);
-    padding-right: .9rem;
 }
-.page-players .player-card-meta { display: flex; flex-flow: row wrap; align-items: center; gap: .45rem; }
 .page-players .player-card .npc-role {
     display: block;
-    width: 100%;
+    max-width: 100%;
     padding: 0;
     border: 0;
     background: none;
-    color: var(--campaign-metal);
-    font: italic 400 clamp(1rem, 3.9cqw, 1.25rem)/1.2 "Crimson Text", Georgia, serif;
+    color: var(--campaign-muted);
+    font: italic 400 clamp(1rem, 7.5cqw, 1.18rem)/1.25 "Crimson Text", Georgia, serif;
     letter-spacing: 0;
     text-transform: none;
+    text-wrap: balance;
     white-space: normal;
     overflow: visible;
 }
-.page-players .player-status-badge, .page-players .player-sync-stamp {
-    display: inline-flex;
-    align-items: center;
-    gap: .4rem;
-    font: 600 .65rem/1.4 var(--font-ui);
+.page-players .player-card--inactive .player-illustration {
+    filter: saturate(.5) brightness(.82);
+}
+.page-players .player-status-badge {
+    margin-top: .35rem;
+    border-color: var(--campaign-line);
     color: var(--campaign-muted);
-}
-.page-players .player-card .npc-desc {
-    margin-top: 1rem;
-    color: var(--campaign-ink);
-    font: 400 clamp(1.08rem, 3.6cqw, 1.23rem)/1.4 "Crimson Text", Georgia, serif;
-    -webkit-line-clamp: 4;
-}
-.page-players .npc-desc:empty { display: none; }
-.page-players .player-card .arrow-icon {
-    position: absolute;
-    inset: 1rem .75rem auto auto;
-    margin: 0;
-    padding: 0;
-    width: 1rem;
-    height: 1rem;
-    border: none;
-    background: none;
-    color: var(--campaign-metal);
-}
-.page-players .player-card .player-live-panel {
-    grid-column: 1 / -1;
-    width: auto;
-    min-width: 0;
-    padding: 0;
-    margin: 0;
-    border: none;
-    border-top: 1px solid var(--campaign-line);
-    border-radius: 0;
-    background: color-mix(in srgb, var(--campaign-base) 78%, transparent);
-}
-.page-players .player-live-stats {
-    align-items: center;
-    justify-content: space-between;
-    padding: .9rem clamp(.85rem, 4cqw, 1.5rem);
-    gap: .55rem .85rem;
-    border-bottom: 1px solid var(--campaign-line);
     background: var(--campaign-light);
+    font: 600 .6rem/1.35 var(--font-ui);
 }
-.page-players .player-live-stats span {
-    padding: 0;
-    font: 600 clamp(.84rem, 2.85cqw, .96rem)/1.42 var(--font-ui);
-    color: var(--campaign-ink);
-    font-variant-numeric: tabular-nums;
-    border: 0;
-    background: none;
+.page-players .player-companions {
+    margin-top: clamp(.8rem, 6cqw, 1.15rem);
 }
-.page-players .player-live-stats span i { color: var(--campaign-metal); }
-.page-players .player-live-stats .fa-heart-pulse { color: #ee9d95; }
-.page-players .player-live-stats .is-warning i { color: #ffac74; }
-.page-players .player-live-lists {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.75rem), 1fr));
-    align-items: start;
-    margin: 0;
-    padding: 1.1rem clamp(.85rem, 4cqw, 1.5rem) 1.25rem;
-    gap: 1rem 1.5rem;
-}
-.page-players .player-live-lists:not(:has(.player-live-items)) { display: none; }
-.page-players .player-live-items {
-    display: block;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-}
-.page-players .player-live-items strong {
+.page-players .player-companions-label {
     display: flex;
     align-items: center;
-    min-height: 1.35rem;
-    gap: .52rem;
-    margin-bottom: .6rem;
+    gap: .4rem;
     color: var(--campaign-metal);
-    font: 600 .78rem/1.4 var(--font-ui);
-    letter-spacing: .045em;
+    font: 600 clamp(.56rem, 4.5cqw, .68rem)/1.35 var(--font-ui);
     text-transform: uppercase;
+    letter-spacing: .09em;
 }
-.page-players .player-live-items strong::after {
+.page-players .player-companions-label::before,
+.page-players .player-companions-label::after {
     content: "";
     flex: 1;
     height: 1px;
     background: linear-gradient(90deg, var(--campaign-line), transparent);
 }
-.page-players .player-live-items small {
-    padding: .08rem .4rem;
-    border: 1px solid var(--campaign-line);
-    border-radius: 2rem;
-    background: var(--campaign-light);
-    color: var(--campaign-metal);
-    font-size: .75rem;
-    letter-spacing: 0;
-}
-.page-players .player-live-items ul {
-    display: grid;
-    gap: .25rem;
-    margin: 0;
+.page-players .player-companions-label::before { transform: scaleX(-1); }
+.page-players .player-companions-list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .95rem 4%;
+    margin: clamp(.6rem, 5cqw, .85rem) 0 0;
     padding: 0;
     list-style: none;
 }
-.page-players .player-live-items li {
-    display: flex;
-    align-items: baseline;
-    gap: .58rem;
+.page-players .player-companion {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    justify-items: center;
+    gap: .5rem;
+    width: 48%;
+    min-width: 0;
     color: var(--campaign-ink);
-    font: 400 1.09rem/1.26 "Crimson Text", Georgia, serif;
+    font: 600 clamp(.92rem, 7.5cqw, 1.22rem)/1.12 var(--campaign-display);
     overflow-wrap: anywhere;
+    text-wrap: balance;
 }
-.page-players .player-live-items li::before {
-    content: "";
-    position: relative;
-    bottom: .17em;
-    width: 4px;
-    height: 4px;
-    transform: rotate(45deg);
-    flex: none;
-    background: var(--campaign-metal);
-    opacity: .7;
-}
-.page-players .player-card .player-live-panel--empty {
-    padding: .85rem 1rem;
-    color: var(--campaign-muted);
-    font: 500 .88rem/1.5 var(--font-ui);
-}
-@container player-card (max-width: 495px) {
-    .page-players .player-live-stats { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
-    .page-players .player-live-stats span { white-space: normal; }
-    .page-players .player-live-lists { grid-template-columns: 1fr; }
-    .page-players .player-card .npc-desc { -webkit-line-clamp: 3; }
-}
-@container player-card (max-width: 380px) {
-    .page-players .player-live-stats:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
-    .page-players .player-card .npc-desc { font-size: 1rem; }
-    .page-players .player-card .npc-name { padding-right: .3rem; font-size: clamp(1.3rem, 7.3cqw, 1.52rem); }
-    .page-players .player-card .arrow-icon { right: .7rem; top: .5rem; }
-}
-.roster-page .player-card--inactive {
-    --card-accent: #9398a3;
-    border-color: rgba(155, 160, 170, .2);
-    background: linear-gradient(145deg, rgba(22, 22, 25, .92), rgba(9, 9, 11, .98));
-    opacity: .78;
-}
-.roster-page .player-card--inactive:hover {
-    transform: none;
-    border-color: rgba(155, 160, 170, .3);
-    box-shadow: 0 18px 42px rgba(0, 0, 0, .26);
-}
-.roster-page .player-card--inactive .npc-name {
-    background: none;
-    -webkit-text-fill-color: rgba(205, 205, 205, .95);
-    color: rgba(205, 205, 205, .95);
-}
-.roster-page .player-card--inactive:hover .npc-avatar-container { transform: none; }
+.page-players .player-companion:only-child { width: 100%; }
+.page-players .player-companion .player-art { width: 44cqw; }
 
 @media (max-width: 1220px) {
     .roster-hero { grid-template-columns: minmax(0, 1fr) 230px; }
@@ -2077,6 +1955,8 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
 }
 .page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate {
     aspect-ratio: 3 / 5;
+}
+.roster-page :is(.npc-list[data-view="gallery"] .npc-atlas-plate, .roster-player-list .player-illustration) {
     border-radius: 9px;
     border: 1px solid rgba(var(--campaign-metal-rgb), .44);
     background:
@@ -2086,42 +1966,76 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
         linear-gradient(150deg, var(--campaign-panel), var(--campaign-base));
     box-shadow: inset 0 0 35px #0005, 0 8px 18px #0003;
 }
-.page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate::before {
-    content: "✦";
-    position: absolute;
-    z-index: -1;
-    inset: auto auto 5%;
-    color: var(--campaign-metal);
-    font-size: .85rem;
-    border: none;
-    box-shadow: none;
-}
-.page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate::after {
+.roster-page :is(.npc-list[data-view="gallery"] .npc-atlas-plate, .roster-player-list .player-illustration)::before {
     content: "";
     position: absolute;
+    display: grid;
+    place-items: center;
     z-index: 3;
     inset: 4px;
+    pointer-events: none;
+    color: var(--campaign-metal);
     border: 1px solid rgba(var(--campaign-metal-rgb), .31);
     border-radius: 5px;
-    pointer-events: none;
+    box-shadow: none;
 }
-.page-npcs .npc-list[data-view="gallery"] .npc-card:is(:hover, :focus-visible) .npc-atlas-plate,
-.page-npcs .npc-list[data-view="gallery"] .npc-card:is(:hover, :focus-visible) .npc-atlas-plate::after {
+.roster-page :is(.npc-list[data-view="gallery"] .npc-atlas-plate, .roster-player-list .player-illustration):not(.is-illustrated)::before {
+    content: "✦";
+    align-items: end;
+    padding-bottom: 5%;
+    font-size: .85rem;
+}
+.roster-page .roster-player-list .player-companion .player-illustration {
+    border-radius: 6px;
+    &::before { inset: 2px; border-radius: 3px; }
+    &:not(.is-illustrated)::before {
+        content: attr(data-initial);
+        align-items: center;
+        padding: 0;
+        font: italic 500 clamp(1.7rem, 17cqw, 3rem)/1 var(--campaign-display);
+    }
+}
+.roster-page .npc-list[data-view="gallery"] .npc-card:is(:hover, :focus-visible) .npc-atlas-plate,
+.roster-page .roster-player-list .player-art:hover .player-illustration,
+.roster-page .roster-player-list .player-card:focus-visible > .player-art .player-illustration {
     border-color: var(--campaign-metal);
+    &::before { border-color: inherit; box-shadow: none; }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate {
-        transition: transform .32s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease, border-color .2s ease;
-    }
-    .page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate.is-tilting {
-        transform: perspective(1000px) translateY(-2px)
-            rotateX(calc(var(--npc-tilt-y) * 4deg)) rotateY(calc(var(--npc-tilt-x) * -6deg)) scale(1.012);
-        transition-duration: .12s, .22s, .2s;
-        box-shadow: 0 14px 28px #0007, 0 0 18px rgba(var(--campaign-metal-rgb), .1);
-    }
-    .page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate.is-tilting::after {
-        background: radial-gradient(ellipse 75% 55% at calc(50% + 50% * var(--npc-tilt-x)) calc(50% + 50% * var(--npc-tilt-y)),
-            rgba(var(--campaign-metal-rgb), .14), transparent);
+    .roster-page :is(.npc-list[data-view="gallery"] .npc-atlas-plate, .roster-player-list .player-illustration) {
+        --portrait-tilt-x: 0;
+        --portrait-tilt-y: 0;
+        transition: transform .32s cubic-bezier(.2,.8,.2,1), box-shadow .24s ease, border-color .2s ease;
+
+        &.is-tilting {
+            transform: perspective(1000px) translateY(-2px)
+                rotateX(calc(var(--portrait-tilt-y) * 4deg)) rotateY(calc(var(--portrait-tilt-x) * -6deg)) scale(1.012);
+            transition-duration: .12s, .14s, .2s;
+            box-shadow:
+                calc(-11px * var(--portrait-tilt-x)) calc(6px - 12px * var(--portrait-tilt-y)) 23px #0009,
+                calc(-4px * var(--portrait-tilt-x)) calc(2px - 4px * var(--portrait-tilt-y)) 7px #0006,
+                0 0 16px rgba(var(--campaign-metal-rgb), .12);
+        }
+
+        /* Soft, neutral light preserves the illustration's shadows and highlights. */
+        &::after {
+            content: "";
+            position: absolute;
+            z-index: 3;
+            inset: 0;
+            pointer-events: none;
+            opacity: 0;
+            mix-blend-mode: soft-light;
+            background: radial-gradient(ellipse closest-side, white, rgb(255 255 255 / .62) 38%,
+                rgb(255 255 255 / .16) 72%, transparent);
+            transform: translate(calc(50% * var(--portrait-tilt-x)), calc(50% * var(--portrait-tilt-y))) scale(1.5, 1.08);
+            /* Fade in place before returning to the centre. */
+            transition: opacity .16s ease, transform 0s .16s;
+        }
+        &.is-tilting::after {
+            opacity: .23;
+            transition: opacity .18s ease, transform .12s ease-out;
+        }
     }
 }
 .page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate .npc-avatar-container {
@@ -2136,10 +2050,11 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
     border-radius: 0;
 }
 .page-npcs .npc-list[data-view="gallery"] .npc-avatar-placeholder { display: none; }
-.page-npcs .npc-list[data-view="gallery"] .npc-card--main-unavailable .npc-atlas-plate:not(.is-illustrated)::before,
-.page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate:has(.npc-avatar-placeholder)::before {
+.roster-page :is(.npc-list[data-view="gallery"], .roster-player-list) .npc-card--main-unavailable :is(.npc-atlas-plate, .player-illustration):not(.is-illustrated)::before,
+.page-npcs .npc-list[data-view="gallery"] .npc-atlas-plate:not(.is-illustrated):has(.npc-avatar-placeholder)::before {
     content: attr(data-initial);
-    inset: auto;
+    align-items: center;
+    padding-bottom: 0;
     font: italic 500 clamp(3rem, 5vw, 5rem)/1 var(--campaign-display);
 }
 .roster-page :is(.npc-list[data-view="gallery"], .roster-player-list) .npc-portrait {
@@ -2190,24 +2105,6 @@ body.page-npcs.site-layout.roster-page .npc-atlas-workspace :is(.npc-category-li
 .page-npcs .npc-list[data-view="gallery"] .npc-title-row .npc-name {
     flex: none;
     max-width: 100%;
-}
-.page-npcs .npc-atlas-workspace .npc-list[data-view="gallery"] .npc-title-row .npc-status-badge:not(.npc-life-state-control) {
-    --status-alive: #83cda5;
-    --status-dead: #ed9187;
-    --status-unknown: #e3b87c;
-    margin-block-start: auto;
-    padding-inline: 1.8rem;
-    background:
-        linear-gradient(90deg, transparent, var(--campaign-line)) left center / 1.35rem 1px no-repeat,
-        linear-gradient(90deg, var(--campaign-line), transparent) right center / 1.35rem 1px no-repeat;
-}
-.page-npcs .npc-atlas-workspace :is(.npc-category-list, .npc-updated-list) .npc-title-row .npc-status-badge:not(.npc-life-state-control) {
-    position: static;
-    padding: 4px 0;
-    font-size: .64rem;
-    letter-spacing: .1em;
-    border: none;
-    background: none;
 }
 .page-npcs .npc-atlas-workspace .npc-title-row .npc-status-badge::before {
     border-radius: 0;
@@ -2505,18 +2402,11 @@ body.page-npcs.site-layout .npc-atlas-workspace .npc-list[data-view="list"] :is(
     align-self: center;
     padding: 5px 0;
 }
-.page-npcs .npc-list[data-view="list"] .npc-header { grid-template-columns: minmax(0,1fr) auto; }
 .page-npcs .npc-atlas-workspace .npc-list[data-view="list"] .npc-card[data-roster-card="npc"] .npc-name {
     font-size: clamp(1.2rem, 1.65vw, 1.48rem);
     text-wrap: pretty;
 }
 .page-npcs .npc-list[data-view="list"] .npc-card .npc-role { max-width: 100%; }
-.page-npcs .npc-list[data-view="list"] .npc-header > * { grid-column: 1; }
-.page-npcs .npc-list[data-view="list"] .npc-title-row .npc-status-badge {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    align-self: center;
-}
 @media (min-width: 901px) and (max-width: 1060px) {
     .page-npcs .npc-atlas-toolbar { gap: 8px; }
     .page-npcs .npc-atlas-toolbar .roster-directory-tabs .roster-filter {
@@ -2609,12 +2499,6 @@ body.page-npcs.site-layout .npc-atlas-workspace .npc-list[data-view="list"] :is(
     .page-npcs.roster-page .npc-category-title > i { width: 24px; }
 }
 @media (max-width: 570px) {
-    /* A long name gets the full text column, with its life state underneath. */
-    .page-npcs .npc-list[data-view="list"] .npc-header { grid-template-columns: minmax(0, 1fr); }
-    .page-npcs .npc-atlas-workspace .npc-list[data-view="list"] .npc-title-row .npc-status-badge {
-        grid-area: auto / 1;
-        justify-self: start;
-    }
     .page-npcs .npc-atlas-workspace .npc-list[data-view="list"] .npc-card .npc-header { gap: .25rem; }
     .page-npcs .npc-atlas-workspace .npc-list[data-view="list"] .npc-card .npc-header .npc-role { font-size: 1rem; }
     /* Keep an isolated search match centered without enlarging one-item chapters. */

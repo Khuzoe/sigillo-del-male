@@ -180,7 +180,8 @@ function parseYamlLite(yamlText) {
                 }) : null;
                 const frameSignal = window.CriptaApp.getPageSignal('npc-frames');
                 frameSignal.addEventListener('abort', () => frames?.disconnect());
-                initNpcPortraitTilt(npcListContainer, rosterState, frameSignal);
+                window.CriptaRosterMedia?.initPortraitTilt(npcListContainer, frameSignal,
+                    () => !rosterState.canEdit && npcListContainer.dataset.view === 'gallery');
                 const renderRoster = () => {
                     closeNpcRosterPicker();
                     frames?.disconnect();
@@ -224,58 +225,6 @@ function parseYamlLite(yamlText) {
                 npcListContainer.innerHTML = '<p style="color: var(--red);">Impossibile caricare la lista degli NPC.</p>';
             }
         });
-
-        function initNpcPortraitTilt(container, state, signal) {
-            const motion = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-            const options = { passive: true, signal };
-            let plate = null;
-            let frame = 0;
-            let x, y;
-
-            function reset() {
-                if (!plate) return;
-                cancelAnimationFrame(frame);
-                frame = 0;
-                plate.classList.remove('is-tilting');
-                plate.style.removeProperty('--npc-tilt-x');
-                plate.style.removeProperty('--npc-tilt-y');
-                plate = null;
-            }
-
-            function paint() {
-                frame = 0;
-                if (!plate.isConnected || state.canEdit || container.dataset.view !== 'gallery') return reset();
-                // Use the stationary card for hit testing, even when a corner tilts away.
-                const rect = plate.parentElement.getBoundingClientRect();
-                const u = (x - rect.left) / rect.width;
-                const v = (y - rect.top - plate.offsetTop) / plate.offsetHeight;
-                if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return reset();
-                plate.style.setProperty('--npc-tilt-x', (2 * u - 1).toFixed(3));
-                plate.style.setProperty('--npc-tilt-y', (2 * v - 1).toFixed(3));
-                plate.classList.add('is-tilting');
-            }
-
-            container.addEventListener('pointermove', event => {
-                if (event.pointerType !== 'mouse' || event.buttons || !motion.matches
-                    || state.canEdit || container.dataset.view !== 'gallery') return reset();
-                const next = event.target.closest('.npc-card')?.querySelector('.npc-atlas-plate');
-                if (next !== plate) reset();
-                if (!next) return;
-                plate = next;
-                x = event.clientX;
-                y = event.clientY;
-                if (!frame) frame = requestAnimationFrame(paint);
-            }, options);
-            container.addEventListener('pointerout', event => {
-                if (!plate?.parentElement?.contains(event.relatedTarget)) reset();
-            }, options);
-            container.addEventListener('pointerdown', reset, options);
-            container.addEventListener('pointercancel', reset, options);
-            window.addEventListener('scroll', reset, { ...options, capture: true });
-            window.addEventListener('blur', reset, options);
-            motion.addEventListener('change', reset, options);
-            signal.addEventListener('abort', reset, { once: true });
-        }
 
         async function loadManagedNpcEntries(visibleLegacyNpcs = [], requestOptions = {}) {
             if (typeof window.CriptaApp?.api?.get !== 'function') return { managedLegacyCharacterIds: [], npcCategories: [], npcs: [] };
@@ -1393,10 +1342,9 @@ function parseYamlLite(yamlText) {
             const canChangeVisibility = canMoveCategory;
             const canRenameRequest = npc.pendingCreate && npc.managedProfileCanEdit === true && Boolean(npc.renameRequestId);
             const canChangeLifeState = canMoveCategory && npc.kind !== 'creature';
-            const lifeStateBadge = canChangeLifeState
+            const lifeStateControl = canChangeLifeState
                 ? `<span class="npc-status-badge npc-life-state-control ${statusInfo?.class || 'status-none'}" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-label="Cambia stato di ${escapeNpcAttribute(npc.name)}: ${statusInfo?.text || 'Nessuno'}" title="Cambia stato">${statusInfo?.text || 'NESSUNO'}<i class="fas fa-chevron-down" aria-hidden="true"></i></span>`
-                : statusInfo && npc.kind !== 'creature' && !npc.pendingCreate
-                    ? `<span class="npc-status-badge ${statusInfo.class}">${statusInfo.text}</span>` : '';
+                : '';
             const role = String(npc.role || '').trim();
             const roleLabel = /^npc$/i.test(role) ? '' : role;
             const updatedAtLabel = options.showUpdatedAt ? formatNpcUpdatedAt(npc.updatedAt) : '';
@@ -1477,7 +1425,7 @@ function parseYamlLite(yamlText) {
                 <div class="npc-atlas-plate${tokenOnly ? ' npc-atlas-plate--token' : ''}"><div class="npc-avatar-container">${avatarMarkup}</div></div>
                 <div class="npc-info">
                     <div class="npc-header">
-                        <div class="npc-title-row"><h3 class="npc-name">${escapeNpcAttribute(npc.name)}</h3>${lifeStateBadge}</div>
+                        <div class="npc-title-row"><h3 class="npc-name">${escapeNpcAttribute(npc.name)}</h3>${lifeStateControl}</div>
                         ${roleLabel ? `<span class="npc-role">${escapeNpcAttribute(roleLabel)}</span>` : ''}
                         <span class="npc-kind-badge"><i class="fas ${npc.kind === 'creature' ? 'fa-dragon' : 'fa-user'}"></i>${npc.kind === 'creature' ? 'Creatura' : 'Personaggio'}</span>
                         ${options.showUpdatedAt ? `<span class="npc-updated-meta">${categoryLabel ? `<span><i class="fas fa-folder" aria-hidden="true"></i>${escapeNpcAttribute(categoryLabel)}</span>` : ''}${updatedAtLabel ? `<time datetime="${escapeNpcAttribute(npc.updatedAt)}" title="Ultima modifica: ${escapeNpcAttribute(updatedAtLabel)}"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i>${escapeNpcAttribute(updatedAtLabel)}</time>` : '<span><i class="fas fa-clock" aria-hidden="true"></i>Data non disponibile</span>'}</span>` : ''}
