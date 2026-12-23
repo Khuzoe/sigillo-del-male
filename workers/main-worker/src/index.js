@@ -3,6 +3,7 @@ import {validatePlan as validateKhuzoePlan} from "../../../assets/js/shared/khuz
 import {validateBinding} from "../../../assets/js/shared/khuzoe-blocks/binding.mjs";
 import {checkManifest} from "../../../assets/js/shared/khuzoe-blocks/preflight.mjs";
 import {handleImagePrompt} from './image-prompt.js';
+import {automationRequests} from './automation-requests.js';
 import {handleAutomationProposal} from './automation-proposal.js';
 import {handleAiModels, handleAiSettings} from './ai-settings.js';
 import { DirectoryError, directoryEnabled, directoryCampaign, directoryCatalog, directoryPlayers, directorySessionDefaults,
@@ -103,6 +104,23 @@ const application = {
         if (user instanceof Response) return user;
         if (!isAuthenticatedGlobalAdmin(user, env)) return json({error: 'Accesso riservato all’admin globale.'}, 403, corsHeaders);
         return url.pathname === '/api/admin/ai-models' ? handleAiModels(request, env, corsHeaders) : handleAiSettings(request, env, corsHeaders);
+      }
+
+      if (url.pathname === '/api/automation-requests') {
+        const headers = {...corsHeaders, "Cache-Control":"private, no-store"};
+        const respond = (data,status) => json(data,status,headers);
+        const user = await requireUser(request,env,headers);
+        if (user instanceof Response) return user;
+        if (url.searchParams.get("campaign") !== queryCampaignId) return respond({error:"Seleziona la campagna."},400);
+        if (!await isAuthenticatedCampaignContentEditor(user,env,queryCampaignId)) return respond({error:"Riservato al DM."},403);
+        return automationRequests(request,{
+          db:env.POLL_DB, campaignId:queryCampaignId, who:getAuthenticatedAccountId(user,env),
+          admin:isAuthenticatedGlobalAdmin(user,env),
+          loadActor:async (world,actor) => {
+            const raw = await env.SIGILLO_KV.get(managedActorDocumentKey(queryCampaignId,world,actor));
+            return safeJsonParse(raw);
+          }
+        },respond);
       }
 
       if (url.pathname === '/api/ai/automations') {

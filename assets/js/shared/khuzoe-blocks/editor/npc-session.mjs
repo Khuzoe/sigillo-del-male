@@ -88,6 +88,17 @@ function prepared(row,project) {
   const trial = prepareTrial(project,row.ability);
   return {project:verified(trial.project),trialNotes:trial.notes};
 }
+// A revision is always a new proposal. Never carry the sign-off of the
+// previous program over to different blocks, even in a second browser.
+export function receiveProposal(row,preview,receipt) {
+  const {answer,project,composition,manual}=preview;
+  if(row.saved&&row.receipt===receipt)return;
+  const next=composition?{composition}:prepared(row,project);
+  Object.assign(row,cleanPlan,next,{receipt,notes:answer.notes,summary:answer.summary,
+    status:'generated',error:'',selected:false,origin:'queue',candidate:null,
+    saved:null,savedRevision:null,manual:manual??[]});
+}
+
 export function reuse(row,candidate) {
   if (!row.candidates.includes(candidate)) throw Error('Scegli una voce del catalogo.');
   const plan=candidate.setup?{setup:candidate.setup}:candidate.composition?
@@ -206,6 +217,7 @@ export function approvals(storage,campaign,sheet) {
       row.warning='La scheda è cambiata. Ricontrolla la proposta prima di approvarla.';
       return;
     }
+    row.receipt=link.receipt;
     const notes=Array.isArray(link.notes)?link.notes:[];
     const manual=Array.isArray(link.manual)?link.manual:[];
     const candidate=row.candidates.find(c=>c.id===link.candidateId) ?? null;
@@ -233,7 +245,7 @@ export function approvals(storage,campaign,sheet) {
   function approve(row) {
     if (row.saved || !proposed(row) || !['catalog','generated'].includes(row.status))
       throw Error('Rivedi una proposta valida prima di approvarla.');
-    const meta={source,origin:row.origin,candidateId:row.candidate?.id,notes:row.notes,manual:row.manual,
+    const meta={source,receipt:row.receipt,origin:row.origin,candidateId:row.candidate?.id,notes:row.notes,manual:row.manual,
       summary:row.summary,references:references(row)};
     if(row.composition||row.setup){
       const composition=row.composition?validateClassic(row.composition,row.context):null;
@@ -266,7 +278,7 @@ export function approvals(storage,campaign,sheet) {
     checkSaved(row);
     if(row.project||row.ability.existing||['queued','managed','connected'].includes(row.connection))throw Error('Proposta già collegata o in coda.');
     storage.removeItem(key(row));
-    Object.assign(row,{status:row.origin==='astra'?'generated':'catalog',saved:null,savedRevision:null});
+    Object.assign(row,{status:['astra','queue'].includes(row.origin)?'generated':'catalog',saved:null,savedRevision:null});
   }
   return {restore,approve,checkSaved,reopen,remember};
 }

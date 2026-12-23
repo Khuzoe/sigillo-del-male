@@ -57,8 +57,8 @@ latest = copy(actor);
         actor: { ...actor, actorType, permissions: { isEditor }, definition: { editor: { automation: { composition: 1 } } } }
     });
     const view = bar(false);
-    check(/<button[^>]*data-npc-automations[^>]*disabled[^>]*>.*Automatizza NPC con Astra/.test(view), "Pulsante NPC visibile e sospeso");
-    check(view.includes('title="funzionalità temporaneamente disabilitata"'), "Messaggio di sospensione");
+    check(/<button[^>]*data-npc-automations[^>]*>.*Richiedi automazione/.test(view), "Coda per il DM sulla scheda NPC");
+    check(!view.includes("Automatizza NPC con Astra"), "Sulla scheda nessuna generazione diretta");
     check(!bar(false, false).includes("data-npc-automations"), "Nessun accesso NPC al lettore");
     check(!bar(false, true, "character").includes("data-npc-automations"), "Nessun accesso NPC sul PG");
     const editing = bar(true);

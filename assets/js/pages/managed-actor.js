@@ -1,6 +1,4 @@
 (() => {
-    // Svuotare il messaggio per riattivare l'automazione dalla scheda.
-    const npcAutomationPause = "funzionalità temporaneamente disabilitata";
     let currentDocument = null;
     let currentCanEdit = false;
     let currentCanManageActor = false;
@@ -595,7 +593,7 @@
             const button = event.currentTarget;
             button.disabled = true;
             try {
-                const { openNpcPanel } = await import("../shared/khuzoe-blocks/editor/npc-panel.mjs?v=2");
+                const { openNpcPanel } = await import("../shared/khuzoe-blocks/editor/npc-panel.mjs?v=3");
                 const active = () => button.isConnected && actor.worldId === currentDocument?.worldId &&
                     actor.actorId === currentDocument?.actorId && currentDocument.permissions?.isEditor === true && !managedEditMode;
                 if (active()) {
@@ -627,6 +625,11 @@
                 window.alert("Impossibile aprire le automazioni. " + error.message);
             } finally { button.disabled = false; }
         });
+        const requestId = new URLSearchParams(location.search).get("richiesta");
+        if (requestId && !root._openedRequest && root.querySelector("[data-npc-automations]")) {
+            root._openedRequest = true;
+            root.querySelector("[data-npc-automations]").click();
+        }
         root.querySelector("[data-khuzoe-rules]")?.addEventListener("click", event => openManagedAutomations(actor,event.currentTarget));
         root.querySelector("[data-managed-save]")?.addEventListener("click", () => saveManagedActorPage(root));
         root.querySelector("[data-managed-profile-lifecycle-action]")?.addEventListener("click", (event) => setManagedProfileLifecycle(root, event.currentTarget.dataset.managedProfileLifecycleAction));
@@ -2205,10 +2208,7 @@
         const cardAction = actor.media?.card?.path ? `<button type="button" class="managed-command-secondary" data-managed-image-open="${escapeAttr(resolveMedia(actor.media.card.path))}" data-managed-image-title="Card di ${escapeAttr(actor.name)}"><i class="fas fa-id-card" aria-hidden="true"></i><span>Apri card</span></button>` : "";
         let npcAction = "";
         if (!editMode && canEdit && actor.actorType === "npc" && actor.permissions?.isEditor === true) {
-            const reason = escapeAttr(npcAutomationPause);
-            const state = reason ? `disabled aria-description="${reason}" title="${reason}"` : 'aria-haspopup="dialog" title="Automatizza NPC con Astra"';
-            npcAction = `<button type="button" class="managed-command-secondary" data-npc-automations ${state}><i class="fas fa-wand-sparkles" aria-hidden="true"></i><span>Automatizza NPC con Astra</span></button>`;
-            if (reason) npcAction = `<span class="managed-paused-action" title="${reason}">${npcAction}</span>`;
+            npcAction = '<button type="button" class="managed-command-secondary" data-npc-automations aria-haspopup="dialog"><i class="fas fa-inbox" aria-hidden="true"></i><span>Richiedi automazione</span></button>';
         }
         const actions = cardAction + (canEdit ? npcAction + aiToolsAction + lifecycleAction + editActions : "");
         return `<div class="managed-command-bar"><nav class="managed-section-nav" aria-label="Sezioni della scheda"><div>${links.map(([id, icon, label]) => `<a href="#${id}"><i class="fas ${icon}" aria-hidden="true"></i><span>${escapeHtml(label)}</span></a>`).join("")}</div></nav><div class="managed-command-actions">${syncIndicator}${actions}</div></div>`;

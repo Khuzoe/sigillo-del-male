@@ -1,3 +1,4 @@
+import {states,batchSize,noteSize,previewAnswer,requestClient} from './npc-requests.mjs';
 import {asset,loadArchive} from './archive.mjs';
 import {eventText,stepText} from '../game-text.mjs';
 import {readScenario} from '../simulator/session.mjs';
@@ -5,7 +6,7 @@ import {simulation} from './model.mjs';
 import {askAstra} from './astra.mjs';
 import {npcConnection} from './npc-connection.mjs';
 import {describeClassic} from './npc-classic.mjs';
-import {proposed,createAnalysis,review,requestFor,generateRows,reuse,acceptTrial,labels,approvals,readyForBatch,tryProject} from './npc-session.mjs';
+import {receiveProposal,proposed,createAnalysis,review,requestFor,generateRows,reuse,acceptTrial,labels,approvals,readyForBatch,tryProject} from './npc-session.mjs?v=3';
 
 const root = new URL('../../../../../',import.meta.url);
 const sessions = new WeakMap();
@@ -70,6 +71,8 @@ function stateLabel(row) {
   if(row.connection==='connected') return 'Collegata a Foundry';
   if(row.connection==='queued') return 'In coda';
   if(row.connection==='managed') return 'Gestita da Khuzoe';
+  if(row.request)return row.stale?'Da aggiornare':states[row.request.state];
+  if(row.connection && row.status==='missing')return 'Da richiedere';
   if(row.profile?.state==='protected')return 'Protetta in Foundry';
   if(row.profile?.choices?.length&&!row.setup&&!proposed(row))return 'Scegli una caratteristica';
   if(row.profile?.state==='review'||row.connection==='blocked'&&proposed(row))return row.saved?'Approvata · verifica Foundry':'Da verificare in Foundry';
@@ -84,6 +87,10 @@ const isReady=r=>proposed(r) && ['catalog','generated'].includes(r.status);
 
 export async function openNpcPanel({app,anchor,actor,bridge}) {
   if (actor && (actor.actorType!=='npc'||actor.permissions?.isEditor!==true)) return;
+  const managed=!!actor;
+  if(managed&&!bridge)throw Error('Apri la scheda dalla wiki.');
+  const heading=managed?'Richiedi automazione':'Automatizza NPC con Astra';
+  let queue=null;
   const campaign = document.documentElement.dataset.campaign || 'default';
   const host=el('div');
   host.setAttribute('data-npc-workbench','');
@@ -92,13 +99,13 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
   const css=el('link');
   css.rel='stylesheet';css.href=new URL('./npc-panel.css',import.meta.url).href;
   const dialog=el('dialog');
-  dialog.setAttribute('aria-label','Automatizza NPC con Astra');
+  dialog.setAttribute('aria-label',heading);
   const styled = new Promise(resolve=>{css.onload=()=>resolve(true);css.onerror=()=>resolve(false);});
   dom.append(css,dialog);
   const header=el('header');
   const identity=el('div','identity');
-  const name=el('h2','','Automatizza NPC con Astra');
-  identity.append(el('small','overline','✦  Astra   /   Automazioni NPC'),name);
+  const name=el('h2','',heading);
+  identity.append(el('small','overline',managed?'Automazioni NPC   /   Richieste':'✦  Astra   /   Automazioni NPC'),name);
   const close=btn('×',()=>dialog.close(),'close');
   close.setAttribute('aria-label','Chiudi');
   const file=el('input'); file.type='file';file.accept='.json,application/json';file.hidden=true;
@@ -106,7 +113,9 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
   const status=el('p','notice');
   status.setAttribute('role','status');
   const mode=el('small','local','Bozze nel browser');
-  header.append(identity,upload,mode,close,file);
+  const refresh=btn('Aggiorna',()=>refreshRequests(),'quiet');
+  if(managed){refresh.disabled=true;header.append(identity,refresh,mode,close);}
+  else header.append(identity,upload,mode,close,file);
   const body=el('div','body');
   const foot=el('footer');
   const overlay=el('section','overlay'); overlay.hidden=true;
@@ -144,7 +153,7 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
     unwatch?.();
     if(anchor.isConnected) anchor.focus();
   };
-  dialog.oncancel=e=>{if (!overlay.hidden) { e.preventDefault(); hideOverlay(); }};
+  dialog.oncancel=e=>{if (!overlay.hidden) { e.preventDefault(); if(!wait)hideOverlay(); }};
   function notice(text='',bad=false) {
     status.textContent=text;
     status.classList.toggle('bad',bad);
@@ -176,6 +185,132 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
     box.append(link);
     body.replaceChildren(box);
   }
+  const eligible=row=>managed ? !!queue && row.ability.source==='actor' && !!row.ability.itemId &&
+    !row.request && !row.ability.existing && !row.saved && !row.setup &&
+    !['queued','connected','managed'].includes(row.connection) && row.status!=='skipped' && !proposed(row)
+    :readyForBatch(row);
+
+  async function refreshRequests(initial=false){
+    if(wait && !initial || !alive() || linking)return;
+    const client=requestClient({app,actor,campaign,bridge});
+    wait=true;
+    body.inert=foot.inert=refresh.disabled=true;
+    try{
+      const records=await client.list();
+      if(!alive())return;
+      const before=selected?.ability.itemId;
+      const notes=new Map(analysis.rows.map(r=>[r.ability.itemId,{text:r.extra,tick:r.selected}]));
+      const next=createAnalysis(actor,index);
+      const lost=new Map(records.map(rec=>[rec.item,rec]));
+      for(const row of next.rows){
+        const {itemId}=row.ability,record=lost.get(itemId);
+        row.selected=!initial && !!notes.get(itemId)?.tick && !record;
+        row.extra=notes.get(itemId)?.text||'';
+        if(!record)continue;
+        lost.delete(itemId);
+        if(row.ability.existing && record.state==='approved')continue;
+        row.request=record;
+        try{
+          const {fingerprint,packet}=await client.snapshot(itemId);
+          if(fingerprint!==record.fingerprint)throw Error('La scheda è cambiata.');
+          if(['ready','approved'].includes(record.state))row.review=previewAnswer(record.answer,packet);
+        }catch(e){row.stale=true;row.warning=e.message+' Verifica la capacità e aggiorna la richiesta.';}
+      }
+      if(!alive())return;
+      queue=client;
+      analysis=next;
+      setup();
+      const wanted=new URLSearchParams(location.search).get('richiesta');
+      selected=(!initial&&next.rows.find(r=>r.ability.itemId===before)) ||
+        next.rows.find(r=>r.request?.id===wanted && wanted) ||
+        next.rows.find(r=>['question','ready'].includes(r.request?.state)) ||
+        next.rows.find(r=>r.request) || next.rows.find(eligible) || selected;
+      redraw();
+      if(lost.size)notice('Una capacità richiesta non è più in scheda. Puoi annullarla in Automazioni → Richieste.',true);
+    }catch(e){
+      if(!alive())return;
+      if(initial)setup();
+      notice('Coda non disponibile. '+e.message+' Puoi comunque consultare il catalogo.',true);
+    }finally{
+      wait=false;
+      body.inert=foot.inert=refresh.disabled=false;
+    }
+  }
+
+  function requestInfo(row,pane){
+    const record=row.request;
+    const box=el('div','foundry-link');
+    if(record.history.length)box.append(section(record.state==='question'?'Domanda per il DM':'Indicazioni del DM'));
+    if(record.history.length){
+      const last=record.history.at(-1);
+      const text=m=>p((m.role==='dm'?'DM · ':'Chiarimento · ')+m.text,'description');
+      box.append(text(last));
+      if(record.history.length>1)box.append(fold('Indicazioni precedenti',record.history.slice(0,-1).map(text)));
+    }
+    const actions=el('div','actions');
+    if(!row.ability.existing && (row.stale || ['ready','question','approved'].includes(record.state)) &&
+        !['connected','managed','queued'].includes(row.connection)) {
+      const title=row.stale?'Aggiorna richiesta':record.state==='question'?'Rispondi':'Chiedi revisione';
+      actions.append(btn(title,()=>confirmRequest([row],'revise',title),'secondary'));
+    }
+    if(record.state!=='approved'||row.stale)
+      actions.append(btn('Annulla richiesta',()=>confirmRequest([row],'cancel','Annulla richiesta'),'quiet'));
+    box.append(actions);
+    pane.append(box);
+  }
+
+  function confirmRequest(rows,action='submit',title='Invia richiesta'){
+    if(!queue||wait||linking||!rows.length)return;
+    const box=el('div','confirm'),list=el('div','requests');
+    const cancel=action==='cancel';
+    box.append(el('small','overline',analysis.sheet.name+' · '+rows.length+' capacità'),el('h2','',title),
+      p(cancel?'La richiesta sarà chiusa. Le bozze salvate e la scheda resteranno invariate.':
+        'L’amministratore riceverà le indicazioni e i dati di gioco necessari. Potrai provare la proposta e decidere se collegarla a Foundry.'));
+    for(const row of rows)list.append(p(slug(row)+(action==='submit'&&row.extra.trim()?' · '+row.extra.trim():''),'description'));
+    const note=el('textarea');
+    note.maxLength=noteSize;
+    note.placeholder=action==='revise'?'Cosa occorre precisare o cambiare?':'Indicazioni comuni facoltative…';
+    note.setAttribute('aria-label',note.placeholder);
+    const feedback=p('','bad'),controls=el('div','actions');
+    const go=btn(title,async()=>{
+      if(wait)return;
+      if(action==='revise'&&!note.value.trim()){feedback.textContent='Scrivi una precisazione per proseguire.';note.focus();return;}
+      wait=true;
+      go.disabled=back.disabled=true;
+      try{
+        if(action==='submit')await queue.submit(rows,note.value.trim());
+        else await queue.update(action,rows[0].request,note.value.trim());
+        for(const row of rows){row.extra='';row.selected=false;}
+        if(!alive())return;
+        hideOverlay();
+        wait=false;
+        await refreshRequests();
+        if(status.hidden)notice(cancel?'Richiesta annullata.':'Richiesta in coda. Premi Aggiorna per controllare le risposte.');
+      }catch(e){feedback.textContent=e.message;}
+      finally{wait=false;go.disabled=back.disabled=false;}
+    },cancel?'danger':'primary');
+    const back=btn('Indietro',hideOverlay,'quiet');
+    controls.append(back,go);
+    box.append(list);
+    if(!cancel)box.append(note);
+    box.append(feedback,controls);
+    showOverlay(box);
+    (cancel?back:note).focus();
+  }
+
+  async function signOff(row){
+    if(!row.saved)store.approve(row);
+    store.checkSaved(row);
+    if(row.origin!=='queue')return;
+    if(!queue||!row.request||row.stale)throw Error('Aggiorna la coda prima di collegare la proposta.');
+    if(row.request.state==='ready')row.request=await queue.update('approve',row.request);
+    else {
+      const current=(await queue.list()).find(r=>r.id===row.request.id);
+      if(current?.state!=='approved'||current.version!==row.request.version)
+        throw Error('Richiesta modificata. Aggiorna la coda.');
+    }
+  }
+
   async function load(source) {
     wait=true; upload.disabled=true;
     notice('Confronto delle capacità con il catalogo Khuzoe…');
@@ -186,11 +321,12 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
       if(!result.rows.length) throw Error('La scheda non contiene capacità leggibili. Importa il JSON completo dell’NPC con le sue azioni, i tratti e gli incantesimi.');
       connection=bridge && source===actor ? npcConnection({actor,app,campaign,bridge}) : null;
       analysis=result;
-      if (!actor || source===actor) sessions.set(anchor,{analysis,index,campaign,actor});
-      setup();
+      if(managed)await refreshRequests(true);
+      else {sessions.set(anchor,{analysis,index,campaign,actor});setup();}
     } finally { wait=false; upload.disabled=false; }
   }
   file.onchange=async()=>{
+    if(managed)return;
     const source=file.files[0];file.value='';
     if(!source || task || wait) return;
     try {
@@ -213,13 +349,16 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
     mode.textContent=connection?'Foundry · '+actor.worldId:'Bozze nel browser';
     store=null;
     name.textContent=sheet.name;
-    try {
-      store=approvals(localStorage,campaign,sheet);
-      for(const row of rows) {
-        try {store.restore(row);}
-        catch {row.warning='La bozza locale non è leggibile. Verificala nell’editor.';}
-      }
-    } catch {notice('Archivio locale non disponibile. Abilita lo spazio di archiviazione per approvare le bozze.',true);}
+    try {store=approvals(localStorage,campaign,sheet);}
+    catch {notice('Archivio locale non disponibile. Abilita lo spazio di archiviazione per approvare le bozze.',true);}
+    for(const row of rows) {
+      try {if(!row.request||row.review)store?.restore(row);}
+      catch {row.warning='La bozza locale non è leggibile. Verificala nell’editor.';}
+      if(!row.review)continue;
+      const {id,version,state}=row.request;
+      try {receiveProposal(row,row.review,id+'-'+(state==='approved'?version-1:version));}
+      catch(e){row.review=null;row.stale=true;row.warning='Proposta da verificare. '+e.message;}
+    }
     selected=rows.find(r=>!r.saved && !r.ability.existing) ?? rows[0];
     filter='all';search='';
     const nav=el('aside');
@@ -229,8 +368,9 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
     query.setAttribute('aria-label',query.placeholder);
     const menu=el('select');
     menu.setAttribute('aria-label','Filtra capacità');
-    for (const [id,label] of [['all','Tutte'],['pending','Da generare'],['review','Da approvare'],
+    for (const [id,label] of [['all','Tutte'],['pending',managed?'Da richiedere':'Da generare'],['review','Da approvare'],
       ['assisted','Intervento del DM'],['classic','Regole Khuzoe'],['questions','Da chiarire'],['check','Interazioni'],['done','Approvate']]) menu.add(option(label,id));
+    if(managed)menu.add(option('Richieste','requests'));
     if(connection){menu.add(option('Collegate','connected'));menu.add(option('Da verificare in Foundry','blocked'));}
     query.oninput=()=>{search=query.value.trim().toLowerCase();drawList();};
     menu.onchange=()=>{filter=menu.value;drawList();};
@@ -240,7 +380,7 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
     const bulk=el('label','bulk');
     bulk.append(selectAll,el('span','','Seleziona le mancanti'));
     selectAll.onchange=()=>{
-      for(const r of rows.filter(readyForBatch)) r.selected=selectAll.checked;
+      for(const r of rows.filter(eligible)) r.selected=selectAll.checked;
       drawList();drawFooter();
     };
     tools.append(tally,query,menu,bulk);
@@ -262,11 +402,12 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
   function match(row) {
     if(![row.ability.name,row.ability.kind].join(' ').toLowerCase().includes(search))return false;
     switch(filter) {
-      case 'pending':return readyForBatch(row);
+      case 'requests':return !!row.request;
+      case 'pending':return eligible(row);
       case 'review':return isReady(row);
       case 'assisted':return !!row.manual?.length;
       case 'classic':return !!(row.composition||row.setup);
-      case 'questions':return ['question','unsupported','error','compare'].includes(row.status);
+      case 'questions':return row.request?.state==='question'||['question','unsupported','error','compare'].includes(row.status);
       case 'check':return issues.some(i=>i.keys.includes(row.ability.key));
       case 'done':return row.saved;
       case 'connected':return ['connected','managed'].includes(row.connection);
@@ -277,7 +418,7 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
   function drawList() {
     const {list,tally,selectAll}=view;
     const {rows}=analysis;
-    const all=rows.filter(readyForBatch), chosen=all.filter(r=>r.selected);
+    const all=rows.filter(eligible), chosen=all.filter(r=>r.selected);
     selectAll.indeterminate=chosen.length>0&&chosen.length<all.length;
     selectAll.checked=!!chosen.length&&chosen.length===all.length;
     selectAll.disabled=!!task || !all.length;
@@ -287,9 +428,9 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
     list.replaceChildren();
     for(const row of rows.filter(match)){
       const wrap=el('div','item'+(selected===row?' active':''));
-      if(readyForBatch(row)){
+      if(eligible(row)){
         const chk=el('input');chk.type='checkbox';chk.checked=row.selected;chk.disabled=!!task;
-        chk.setAttribute('aria-label','Genera '+slug(row));
+        chk.setAttribute('aria-label',(managed?'Richiedi ':'Genera ')+slug(row));
         chk.onchange=()=>{row.selected=chk.checked;drawList(); drawFooter();};
         wrap.append(chk);
       } else wrap.append(el('span','glyph',row.saved?'✓':row.ability.existing?'◆':'◇'));
@@ -304,10 +445,32 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
     list.scrollTop=pos;
   }
   function drawFooter() {
-    const batch = analysis.rows.filter(r=>readyForBatch(r)&&r.selected);
+    const batch = analysis.rows.filter(r=>eligible(r)&&r.selected);
     upload.disabled=!!task;
     if(task) {
       foot.replaceChildren(p(focus,'running'),btn('Interrompi',()=>task.abort(),'danger'));
+      return;
+    }
+    if(managed){
+      if(!batch.length && selected.review){
+        const action=btn('Vai alle azioni',()=>{
+          const actions=view.pane.querySelector('.plan .actions');
+          actions?.scrollIntoView({block:'nearest'});
+          actions?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+        },'secondary');
+        foot.replaceChildren(p(selected.project?'Prova il risultato sulla mappa prima di collegarlo alla scheda.':
+          'Controlla i passaggi della regola. La verifica in partita richiede Foundry.'),action);
+        if(selected.project)foot.insertBefore(btn('Prova sulla mappa',()=>test(selected),'primary'),action);
+        return;
+      }
+      if(!batch.length&&!analysis.rows.some(eligible)){
+        foot.replaceChildren(p('Solo il comando di collegamento invia una modifica a Foundry.'));
+        return;
+      }
+      const next=btn('Richiedi selezionate · '+batch.length,()=>confirmRequest(batch),'primary');
+      next.disabled=!queue||!batch.length||batch.length>batchSize;
+      foot.replaceChildren(p(batch.length>batchSize?'Scegli al massimo '+batchSize+' capacità alla volta.':
+        'Seleziona le capacità da richiedere. Solo tu potrai approvare il collegamento a Foundry.'),next);
       return;
     }
     const next=btn('Genera selezionate · '+batch.length,()=>confirmSend(batch),'primary');
@@ -338,8 +501,10 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
     const facts=[p(sheet.summary),...sheet.warnings.map(x=>p(x,'warning'))];
     lead.append(fold('Dati di '+sheet.name,facts));
     pane.replaceChildren(lead);
+    if(row.request)requestInfo(row,pane);
     if(row.warning) pane.append(p(row.warning,'warning'));
     if(row.error) pane.append(p(row.error,'bad'));
+    if(row.request && !row.review && !ability.existing)return;
     if(row.campaign&&!ability.existing){
       const {events,operations,phases}=row.campaign;
       const hints=[p('Questa capacità ha un omonimo nel catalogo di campagna. Le sue regole dipendono da altri eventi o capacità. Verifica i requisiti prima di aggiungere effetti.')];
@@ -419,7 +584,7 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
         const box=el('div','foundry-link '+link.state);
         if(link.state==='blocked'&&/Khuzoe Blocks|Evento non disponibile|Variante non disponibile|Dato non fornito|Troppi programmi/.test(link.text)){
           box.append(p('Questa proposta si può provare nel simulatore. Per giocarla serve una funzione che la scheda non mette a disposizione.'),
-            p('Controlla se Foundry gestisce già la capacità, oppure chiedi ad Astra di automatizzare solo i passaggi compatibili.'),
+            p('Controlla se Foundry gestisce già la capacità, oppure richiedi di automatizzare solo i passaggi compatibili.'),
             fold('Dettagli tecnici',[p(link.text)]));
         }else box.append(p(link.text));
         if(link.choices?.length>1) {
@@ -448,8 +613,8 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
         controls.append(revise);
       }
       else if(isReady(row)){
-        const save=btn(row.candidate?.partial?'Approva solo questa fase':link?.state==='ready'?'Salva solo bozza':'Approva e salva bozza',guard(()=>{
-          store.approve(row);
+        const save=btn(row.candidate?.partial?'Approva solo questa fase':link?.state==='ready'&&row.origin!=='queue'?'Salva solo bozza':'Approva e salva bozza',guard(async()=>{
+          await signOff(row);
           notice(row.project?'Salvata in Automazioni → Editor → Apri. La scheda è invariata.':'Approvata in questo browser. Puoi riaprirla dalla stessa scheda.');
           redraw();
         }),link?.state==='ready'?'quiet':'primary');
@@ -458,7 +623,7 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
       if(['question','unsupported'].includes(row.status))group.prepend(p('Resta visibile la proposta precedente. Rispondi ad Astra per rivederla.','warning'));
       group.append(controls);pane.append(group);
     }
-    if(row.saved || ability.existing || ['queued','connected','managed'].includes(row.connection)) return;
+    if(row.request || row.saved || ability.existing || ['queued','connected','managed'].includes(row.connection)) return;
     if(row.status==='skipped'){
       pane.append(p('La risoluzione rimane al tavolo.'),btn('Riconsidera',()=>{row.status=row.was;redraw();}));
       return;
@@ -475,6 +640,17 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
         line.append(text,use); return line;
       });
       pane.append(fold('Confronta con il catalogo · '+choices.length,choices,!proposed(row)));
+    }
+    if(managed){
+      if(!queue || row.ability.source!=='actor'|| !ability.itemId || row.setup)return;
+      const note=el('textarea');
+      note.maxLength=noteSize;
+      note.placeholder='Come vuoi che funzioni al tavolo?';
+      note.setAttribute('aria-label','Indicazioni per '+ability.name);
+      note.value=row.extra;
+      note.oninput=()=>{row.extra=note.value;};
+      pane.append(section('Indicazioni facoltative'),note,btn(proposed(row)?'Richiedi una variante':'Richiedi automazione',()=>confirmRequest([row]),'secondary'));
+      return;
     }
     if(!proposed(row) && row.status==='missing')pane.append(p('Nessun abbinamento sicuro. Puoi chiedere una proposta ad Astra oppure gestire la capacità al tavolo.'));
     const note=el('textarea');
@@ -494,8 +670,7 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
     linking=true;
     body.inert=foot.inert=upload.disabled=true;
     try {
-      if(!row.saved)store.approve(row);
-      store.checkSaved(row);
+      await signOff(row);
       notice('Verifica della scheda e invio a Foundry…');
       const approved=connection.inspect(row).selected;
       const status=await connection.send(row);
@@ -521,7 +696,7 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
     for(const sibling of [header,body,foot])sibling.inert=false;
   }
   function confirmSend(rows) {
-    if(task || !rows.length) return;
+    if(managed || task || !rows.length) return;
     const box=el('div','confirm');
     box.append(el('small','overline','Astra · '+rows.length+' capacità'),el('h2','','Controlla la richiesta'),
       p('Una proposta per capacità, in ordine. Ogni generazione usa il budget API. Puoi interrompere e conservare le proposte già ricevute.'),
@@ -547,6 +722,7 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
     showOverlay(box);go.focus();
   }
   async function generate(rows) {
+    if(managed)return;
     if(task) return;
     task=new AbortController();
     const runSignal=AbortSignal.any([signal,task.signal]);
@@ -604,7 +780,7 @@ export async function openNpcPanel({app,anchor,actor,bridge}) {
   },{signal});
   empty();
   const cached=sessions.get(anchor);
-  if(cached && cached.campaign===campaign && cached.actor===actor){
+  if(!managed && cached && cached.campaign===campaign && cached.actor===actor){
     if(bridge && actor)connection=npcConnection({actor,app,campaign,bridge});
     ({analysis,index}=cached);
     setup();

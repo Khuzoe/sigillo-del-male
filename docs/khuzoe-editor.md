@@ -29,13 +29,31 @@ Il Worker verifica le firme e può chiedere una sola correzione automatica se la
 
 L’esempio **Pugno · Benedizione al secondo colpo** usa `counter.streak` e dati di prova modificabili. Considera i danni contundenti e applica Bless al solo attaccante con concentrazione fino a un minuto.
 
-## Automatizzare un NPC
+## Richiedere un’automazione dalla scheda NPC
 
-1. Il pulsante **Automatizza NPC con Astra** sulle schede è temporaneamente disabilitato. **Automazioni → Automatizza NPC → Importa JSON** permette di esaminare il file di un singolo NPC nel browser. L’invio di una richiesta ad Astra dall’editor usa il budget AI.
+1. Come DM, apri la scheda sincronizzata fuori dalla modalità di modifica e premi **Richiedi automazione**. Controlla le corrispondenze del catalogo. Puoi usare una regola esistente o chiedere una variante.
+2. Seleziona fino a 40 capacità, scrivi le eventuali indicazioni per ciascuna e premi **Richiedi selezionate**. Ricontrolla l’elenco, aggiungi le indicazioni comuni e premi **Invia richiesta**. Ogni capacità ha un proprio stato. L’invio non usa Astra e lascia la scheda invariata.
+3. Controlla **Automazioni → Richieste** nella campagna interessata o usa **Aggiorna** sulla scheda. Se lo stato è **Chiarimenti richiesti**, premi **Rispondi**. Se la capacità è cambiata, verifica il testo e aggiorna la richiesta. Puoi annullare una richiesta aperta anche dopo aver rimosso la capacità.
+4. Per una proposta **Da approvare** controlla i passaggi. I programmi a blocchi si possono provare sulla mappa. Per le regole del compositore classico sono disponibili il riepilogo e i controlli dei riferimenti, la prova in gioco richiede Foundry. **Chiedi revisione** riapre il lavoro e richiede una nuova approvazione.
+5. Con **Approva e salva bozza** registri l’approvazione e salvi una copia nel browser. La proposta ricevuta resta nella scheda della wiki. Le tue modifiche alla bozza restano locali. Per inviare il collegamento al mondo scegli esplicitamente **Approva e collega a Foundry** o **Collega a Foundry**.
+
+### Elaborazione riservata all’amministratore
+
+La coda usa `/api/automation-requests`. Ciascun DM vede le proprie richieste e l’amministratore globale può consultare quelle della campagna. Il Worker rilegge la scheda corrente e verifica l’impronta delle meccaniche e degli attacchi prima della consegna. D1 conserva gli identificativi, i nomi, lo stato, le indicazioni e la proposta. Evita dati personali nelle indicazioni.
+
+Sul computer con la skill personale installata, usa **$khuzoe-automazioni elenca le richieste** per consultare le campagne configurate. **$khuzoe-automazioni elabora le richieste in attesa** prepara e verifica le proposte da restituire ai DM. Occorre la sessione amministrativa di Chronicle. La skill locale usa la disponibilità di Codex.
+
+Per un eventuale avviso, il comando `novita` legge soltanto gli ID in attesa e le versioni delle richieste dei DM. Conserva come chiave di notifica la combinazione di campagna, ID e versione. Un rilascio tecnico non genera una nuova versione di notifica. Per lavorare usa invece la versione corrente restituita da `elenca`. La wiki non attiva monitoraggi o elaborazioni automatiche.
+
+Prima del rilascio verifica le migrazioni pendenti su D1 `khuzoe-wiki` e applica [0010_automation_requests.sql](../workers/main-worker/migrations/0010_automation_requests.sql). Pubblica prima il Worker e poi il sito. Il test locale `node --test scripts/khuzoe-editor/npc-requests.test.mjs` usa un database isolato e blocca le chiamate esterne.
+
+## Importare un NPC nell’editor
+
+1. **Automazioni → Automatizza NPC → Importa JSON** permette di esaminare il file di un singolo NPC nel browser. L’invio di una richiesta ad Astra dall’editor usa il budget AI.
 2. Controlla l’elenco. Il confronto con il catalogo è locale. Le regole già configurate sulla scheda e le corrispondenze complete sono escluse dalla generazione di gruppo. Le alternative del 2014, le singole fasi e gli abbinamenti incerti restano da confrontare. Verifica le varianti personalizzate anche quando il nome coincide. Per i nomi senza descrizione aggiungi la meccanica mancante.
 3. Rivedi le caselle selezionate, anche quelle nascoste dai filtri. **Genera selezionate** mostra l’anteprima. Solo **Invia ad Astra** contatta il Worker configurato dalla wiki. Serve l’accesso e ogni capacità usa il budget API. Astra riceve i dati meccanici indicati, il contesto delle altre capacità che rientra nello spazio disponibile, esempi del catalogo e l’eventuale proposta precedente. Controlla i testi prima dell’invio. **Interrompi** ferma la coda e conserva le proposte già ricevute. La richiesta già partita potrebbe essere addebitata.
 4. Verifica le interazioni segnalate tra capacità, ad esempio due reazioni che usano la stessa risorsa. Sono controlli statici. La prova automatica simula una capacità alla volta con dati di esempio. Per cambiare esiti e posizioni usa **Prova** e poi **Usa questa prova**. Per una capacità incompleta rispondi ad Astra oppure scegli **Gestisci al tavolo**.
-5. **Approva e collega a Foundry** salva una bozza distinta nella campagna del browser e invia il programma alla capacità scelta. **Salva solo bozza** tiene la proposta sul computer. Per inviarla in seguito riapri la stessa scheda, verifica la versione e usa **Collega a Foundry**. **Apri nell’editor** permette di rivedere ed esportare la bozza. Una modifica nell’editor resta locale. Le proposte non approvate si perdono ricaricando la pagina o sostituendo la scheda.
+5. Salva le bozze nel browser. Le proposte importate e non approvate si perdono ricaricando la pagina o sostituendo la scheda. Per collegare una capacità apri la scheda gestita dalla wiki.
 
 ## Collegamento a Foundry
 
