@@ -13,6 +13,31 @@ Le cronache approvate sono disponibili ai partecipanti autenticati della campagn
 
 Per il calendario, `playedOn` è il giorno reale della partita. `gameDate` è la data del mondo di gioco, per esempio `1492-1-30` o `30 Hammer 1492`, con i nomi e la numerazione dei mesi della campagna. Una scadenza con `dayOffset` conta i giorni da quella data. Con `dayOffset: null`, Chronicle prova a interpretare `when` come data esatta. Un termine vago resta tra gli impegni. Le scadenze databili appaiono in sola lettura nel calendario. L’orologio Foundry rimane invariato.
 
+## Mappa dei legami
+
+In **Legami** cerca una scheda, oppure usa **Esplora legami** da un dossier, oggetto, luogo o missione. Il parametro `focus` identifica una scheda con `tipo:id` nella campagna corrente. Il collegamento della pagina Sessioni usa l’ancora della cronaca e limita le informazioni a quella data.
+
+La mappa mostra quattro rami per volta. Scegli un ritratto per cambiare centro e un verbo per leggere la fonte. La linea tratteggiata distingue una testimonianza da un fatto. La scheda **Storico** conserva anche i rapporti superati, temporanei o conclusi. Le citazioni del diario si consultano in **Passaggi**. Il catalogo corrente fornisce i ritratti e i collegamenti dichiarati nelle schede, per esempio incaricati e committenti di una missione. Nelle viste storiche si usano solo i rapporti documentati nelle sessioni disponibili fino al momento scelto.
+
+La proprietà facoltativa `record.relationships` viaggia insieme alla cronaca approvata. In lettura `relationshipsVersion: 1` indica il supporto del Worker. Il formato usa la stessa tabella D1 della migrazione 0009 e gli stessi permessi della cronaca. Prima di attivarlo online bisogna aggiornare il Worker e i file statici. Un vecchio Worker scarta i campi sconosciuti. Una ripubblicazione che omette i legami già presenti restituisce `409 RELATIONSHIPS_REQUIRED` sul Worker aggiornato.
+
+| Campo | Contenuto |
+| --- | --- |
+| `entities` | Oggetti e luoghi narrativi senza scheda, con `type`, `id` stabile che inizia con `story-` e `name`. |
+| `changes` | Rapporti diretti. `from` e `to` sono riferimenti `tipo:id` presenti nei `links` o in `entities`. Ogni aggiornamento ha un `id` stabile, un `verb`, una breve `note`, un `ref` di scena o `resume`, `basis` tra `fact` e `report`, `priority` da 1 a 3 e `status` tra `active`, `temporary` e `resolved`. |
+| `portraits` | Inquadrature facoltative dei ritratti esistenti, con `key`, coordinate percentuali `x` e `y`, larghezza `zoom` fra 100 e 300 per cento. |
+| `focus` | Riferimento iniziale facoltativo a uno dei soggetti collegati. |
+
+Una situazione temporanea scompare dalla vista principale con la sessione successiva. Per aggiornare o chiudere un rapporto si conserva l’ID nelle sessioni successive. Correzioni e ritiri ricostruiscono la mappa dalle sole revisioni attive. I riferimenti a contenuti riservati vanno esclusi già nella proposta. Ogni nuova revisione richiede di ricontrollare le eventuali note assistite dei capitoli.
+
+### Sessioni numerate e storico
+
+Per una sessione del diario esistente, la mappa consulta `GET /api/session-journal/relationships?campaign=<id>`. Il registro vive in una chiave KV distinta per campagna e contiene solo riferimenti e rapporti verificati. La lettura associa ogni voce alla revisione esatta del diario, esclude eventi del DM e sessioni ritirate e distingue i dati pubblici da quelli riservati ai partecipanti. L’amministratore riceve anche `version` e l’elenco `stale` delle sessioni da rivedere. Un ex PG con scheda pubblica riappare nei periodi in cui è citato.
+
+La scrittura sullo stesso percorso usa POST ed è riservata all’amministratore globale. Inviare `campaignId`, `expectedVersion` e `entries`. Ogni voce sostituisce solo i legami della sessione indicata, con `id`, `expectedRevision`, `visibility` (predefinita `players`), `links` e `relationships`. Il campo `ref` deve essere l’ID di un evento pubblico della stessa sessione. Una menzione può precedere il primo rapporto. Per ritirare la singola voce del registro usare `id`, `expectedRevision` e `remove: true`. Testi e revisioni originali restano nel diario.
+
+Effettuare una scrittura alla volta e rileggere il risultato dopo la propagazione KV. La versione rileva modifiche già visibili, ma KV non offre una transazione tra più scrittori simultanei. In caso di conflitto o risposta incerta confrontare nuovamente entrambe le versioni. Eseguire `npm run test:session-map` per verificare proiezione, permessi, revisione e ritiro.
+
 ## Protezione dei dossier
 
 Su personaggi, oggetti, luoghi e missioni, **Storia nelle sessioni** apre gli sviluppi collegati e la loro fonte. Un collegamento esplicito tramite ID ha precedenza sul nome. La cronologia può mostrare anche riferimenti per nome esatto.

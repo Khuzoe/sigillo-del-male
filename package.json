@@ -6,7 +6,7 @@
   "scripts": {
     "chronicle": "npm run start --prefix chronicle",
     "test:chronicle": "npm test --prefix chronicle && node --test integrations/khuzoe-chronicle/tests/remote.test.mjs && node --experimental-default-type=module scripts/test-chronicle-wiki.mjs --client",
-    "test:session-map": "node --experimental-default-type=module scripts/test-session-map.mjs",
+    "test:session-map": "node --experimental-default-type=module scripts/test-session-map.mjs && node --experimental-default-type=module scripts/test-journal-relationships.mjs",
     "build:foundry": "node build_foundry_data.js",
     "build:search": "node scripts/generate_search_index.js",
     "build:npc-recency": "node scripts/generate_npc_recency.js",

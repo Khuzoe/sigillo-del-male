@@ -37,7 +37,7 @@ function referenceId(ref) {
   return ref.type + ":" + JSON.stringify(id);
 }
 
-export function buildMap(sessions) {
+export function buildMap(sessions, { referencesOnly = false } = {}) {
   const nodes = new Map();
   const dictionary = new Map();
   const chapters = [];
@@ -60,7 +60,7 @@ export function buildMap(sessions) {
     return node(type + ":name:" + normalize(name), type, name);
   }
   function mention(name) {
-    return resolve(name) || named("mention", name);
+    return resolve(name) || (referencesOnly ? null : named("mention", name));
   }
 
   for (const session of sessions) {
@@ -72,10 +72,15 @@ export function buildMap(sessions) {
     chapter.chapters.add(chapter);
     chapter.links = new Set();
     chapters.push(chapter);
-    const refs = session.chronicle?.links || [...session.participants, ...Object.values(session.links).flat()];
+    const refs = session.chronicle
+      ? [...session.chronicle.links, ...(session.chronicle.relationships?.entities || [])]
+      : session.legami
+        ? [...session.legami.links, ...session.legami.relationships.entities]
+        : [...session.participants, ...Object.values(session.links).flat()];
     for (const ref of refs) {
       if (!ref.name || !["player", "npc", "location", "item", "mission"].includes(ref.type)) continue;
       const entity = node(referenceId(ref), ref.type, ref.name);
+      entity.reference = ref;
       register(ref.name, entity);
       for (const alias of ref.aliases || []) register(alias, entity);
       chapter.links.add(entity);
@@ -87,7 +92,7 @@ export function buildMap(sessions) {
   // collapse two different linked records, even with identical display names.
   for (const entity of nodes.values()) {
     if (entity.type !== "player" && entity.type !== "npc") continue;
-    const first = entity.name.split(/\s/)[0];
+    const first = entity.name.replace(/^(Sir|Lady|Dama|Ser)\s+/iu, "").split(/\s/)[0];
     if (first.length >= 3 || first === "X") register(first, entity);
   }
 
@@ -109,7 +114,7 @@ export function buildMap(sessions) {
     const scenes = new Map((record?.scenes || []).map(scene => [scene.id, scene]));
     function add(label, text, related = [], title = "") {
       if (!text && !title && !related.length) return;
-      const passage = { chapter, label, title, text, members: new Set([chapter, ...related]) };
+      const passage = { chapter, label, title, text, members: new Set([chapter, ...related.filter(Boolean)]) };
       passages.push(passage);
       chapter.passages.push(passage);
     }
@@ -127,7 +132,7 @@ export function buildMap(sessions) {
       add("Bottino e ricompense", text, [item?.type === "item" ? item : named("item", text)]);
     }
     for (const text of session.consequences) add(record ? "Da dove ripartiamo" : "Conseguenza", text);
-    if (!record) {
+    if (!record && !referencesOnly) {
       const { total, each, bonus } = session.xp;
       const rewards = [
         total && total.toLocaleString("it") + " XP", each && each.toLocaleString("it") + " a testa",
@@ -141,7 +146,8 @@ export function buildMap(sessions) {
     for (const thread of record?.threads || []) {
       const related = [thread.by, ...thread.about].filter(Boolean).map(mention);
       if (thread.topic) {
-        const topic = named("topic", thread.topic);
+        const linked = referencesOnly && resolve(thread.topic);
+        const topic = linked?.type === "mission" ? linked : named("topic", thread.topic);
         if (thread.status) topic.status = thread.status;
         related.push(topic);
       }
@@ -157,7 +163,7 @@ export function buildMap(sessions) {
   }
 
   // Expand the vocabulary using only the actual narrative, not template labels.
-  for (const passage of passages) {
+  for (const passage of referencesOnly ? [] : passages) {
     for (const name of candidates(passage.text)) {
       if (!dictionary.has(normalize(name))) register(name, named("mention", name));
     }

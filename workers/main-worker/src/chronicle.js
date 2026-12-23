@@ -2,7 +2,7 @@ import { isParticipant } from "./calendar-v2.js";
 
 const ID = /^chronicle-[a-f0-9]{24}$/;
 const MAX_BYTES = 512 * 1024;
-class InvalidRecord extends Error {}
+export class InvalidRecord extends Error {}
 
 function check(condition, message = "Dati della cronaca non validi.") {
   if (!condition) throw new InvalidRecord(message);
@@ -33,6 +33,54 @@ export function chapterPolicy(value) {
     /^chronicle-[a-f0-9]{24}:\d{1,12}:[A-Za-z0-9_-]{1,80}$/.test(key)))].slice(0, 250) };
 }
 
+// Relationships belong to the same reader-visible revision as their evidence.
+// The only extra nodes are objects/places mentioned before a dossier exists.
+export function relationshipPlan(plan, links, ref, campaignId, { allowMentions = false } = {}) {
+  const keys = new Set(links.map(link => link.type + ":" + link.id));
+  check(keys.size === links.length, "Riferimenti duplicati nella cronaca.");
+  const entities = rows(plan?.entities ?? [], 60, entry => {
+    const type = choice(entry?.type, ["item", "location"]);
+    const id = text(entry.id, 100, true);
+    check(/^story-[a-z0-9][a-z0-9-]*$/.test(id) && !keys.has(type + ":" + id));
+    check(!entry.campaignId || entry.campaignId === campaignId);
+    keys.add(type + ":" + id);
+    return { type, id, name: text(entry.name, 120, true) };
+  });
+  const ids = new Set(), pairs = new Set(), used = new Set();
+  const changes = rows(plan?.changes, 100, row => {
+    const id = text(row?.id, 100, true);
+    check(!row.campaignId || row.campaignId === campaignId);
+    check(/^[a-z0-9][a-z0-9_-]*$/.test(id) && !ids.has(id), "ID legame duplicato o non valido.");
+    ids.add(id);
+    const from = text(row.from, 270, true), to = text(row.to, 270, true);
+    check(keys.has(from) && keys.has(to) && from !== to, "Estremi del legame assenti o coincidenti.");
+    const verb = text(row.verb, 32, true);
+    const pair = JSON.stringify([from, to, verb.toLowerCase()]);
+    check(!pairs.has(pair), "Legame duplicato nella stessa sessione.");
+    pairs.add(pair);
+    used.add(from);
+    used.add(to);
+    if (row.role !== undefined) check(row.role === "party" && from.startsWith("player:") && to.startsWith("mission:"));
+    return { id, from, to, verb, ref: ref(row.ref), ...(row.role ? { role: row.role } : {}),
+      status: choice(row.status, ["active", "temporary", "resolved"]),
+      basis: choice(row.basis, ["fact", "report"]),
+      priority: choice(row.priority, [1, 2, 3]), note: text(row.note, 380, true) };
+  });
+  const focus = text(plan.focus, 270);
+  check(!focus || used.has(focus), "Il centro deve essere collegato alla cronaca.");
+  check(allowMentions || entities.every(e => used.has(e.type + ":" + e.id)), "Entità narrativa priva di legami.");
+  const framed = new Set();
+  const portraits = rows(plan.portraits ?? [], 100, p => {
+    const key = text(p?.key, 270, true);
+    check(keys.has(key) && /^(player|npc):/.test(key) && !framed.has(key), "Ritratto non collegato o duplicato.");
+    framed.add(key);
+    check([p.x, p.y].every(n => Number.isInteger(n) && n >= 0 && n <= 100) &&
+      Number.isInteger(p.zoom) && p.zoom >= 100 && p.zoom <= 300, "Inquadratura del ritratto non valida.");
+    return { key, x: p.x, y: p.y, zoom: p.zoom };
+  });
+  return { focus, entities, portraits, changes };
+}
+
 // Only the narrative projection can be persisted. Local source files, recording
 // timestamps, player accounts, rolls and review notes do not belong on the site.
 export function normalizeChronicle(record, campaignId) {
@@ -61,7 +109,7 @@ export function normalizeChronicle(record, campaignId) {
   }));
   check(scenes.length, "Inserisci almeno una scena.");
   const allIds = new Set(sourceIds);
-  return {
+  const normalized = {
     id: text(record.id, 80, true), campaignId, playedOn,
     gameDate: text(record.gameDate), title: text(record.title, 250, true), teaser: text(record.teaser, 1200),
     party: names(record.party), scenes,
@@ -88,6 +136,10 @@ export function normalizeChronicle(record, campaignId) {
       ...(link.aliases?.length ? { aliases: names(link.aliases) } : {})
     }))
   };
+  if (record.relationships !== undefined) {
+    normalized.relationships = relationshipPlan(record.relationships, normalized.links, ref, campaignId);
+  }
+  return normalized;
 }
 
 // A "head" points to the immutable publication visible now (or 0 after undo).
@@ -129,7 +181,7 @@ export async function handleChronicle(request, campaignId, env, cors, services) 
       const history = canEdit ? results.map(row => ({
         id: row.id, revision: row.revision, active: !!row.source, action: row.action, updatedAt: row.updatedAt
       })) : [];
-      return reply({ data, history, permissions: { canEdit } });
+      return reply({ data, history, permissions: { canEdit }, relationshipsVersion: 1 });
     }
     const raw = await request.text();
     if (new TextEncoder().encode(raw).length > MAX_BYTES) return reply({ error: "Cronaca troppo grande." }, 413);
@@ -162,6 +214,9 @@ export async function handleChronicle(request, campaignId, env, cors, services) 
     const current = await latest();
     const conflict = conflictOrReplay(current);
     if (conflict) return conflict;
+    if (publishing && current?.payload && !record.relationships && JSON.parse(current.payload).relationships) {
+      return reply({ code: "RELATIONSHIPS_REQUIRED", error: "Rivedi anche i legami della cronaca prima di sostituirla." }, 409);
+    }
     if (!publishing && !current?.source) return reply({ error: "Nessuna pubblicazione da annullare." }, 409);
     const revision = expected + 1;
     const source = publishing ? revision : current.previousSource;

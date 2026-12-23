@@ -16,6 +16,7 @@ import { handleCampaignItemFoundrySync, normalizeCampaignItemsForSiteSave } from
 import { handleCalendarGet, handleLegacyCalendarGet, handleCalendarEventUpsert, handleCalendarEventArchive, handleCalendarClockPost, handleCalendarConfigPost } from "./calendar-v2.js";
 import { CalendarStoreBase } from "./calendar-store.js";
 import { handleChronicle, chapterPolicy } from "./chronicle.js";
+import { handleJournalRelationships } from "./journal-relationships.js";
 import { handleAvatarGeneration, normalizeGeneratedAvatarPath, normalizeGeneratedAvatarDocument } from "./avatar-generation.js";
 export { AvatarGenerationStore } from "./avatar-generation.js";
 import { handleNpcGeneration } from "./npc-generation.js";
@@ -262,6 +263,16 @@ const application = {
       }
       if (url.pathname === "/api/chronicle" || url.pathname.startsWith("/api/chronicle/")) {
         return handleChronicle(request, queryCampaignId, env, corsHeaders, calendarServices({ requireRoster: true }));
+      }
+      if (url.pathname === "/api/session-journal/relationships") {
+        return handleJournalRelationships(request, queryCampaignId, env, corsHeaders, {
+          ...calendarServices({ requireRoster: true }), isAuthenticatedGlobalAdmin,
+          async journal() {
+            const doc = await readSessionJournalDocument(queryCampaignId, env);
+            if (doc?.invalid) throw new Error("Diario non valido");
+            return (doc?.data || []).map((s, index) => normalizeSessionJournalRecord(s, { index })).filter(Boolean);
+          }
+        });
       }
       if (url.pathname === "/api/session-journal" && request.method === "GET") {
         return handleSessionJournalGet(request, queryCampaignId, env, corsHeaders);

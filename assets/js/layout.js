@@ -1392,7 +1392,7 @@ function renderCommandQuickLinks() {
         { title: "Home", subtitle: "Dashboard campagna", type: "Pagina", url: "index.html", icon: "fa-house" },
         { title: "Sessioni", subtitle: "Diario delle sessioni", type: "Pagina", url: "pages/sessioni.html", icon: "fa-scroll" },
         { title: "Cronache", subtitle: "Indagini, legami e scadenze", type: "Pagina", url: "pages/cronache.html", icon: "fa-feather-pointed" },
-        { title: "Mappa dei legami", subtitle: "Personaggi e indizi dalle sessioni", type: "Pagina", url: "pages/legami.html", icon: "fa-diagram-project" },
+        { title: "Mappa dei legami", subtitle: "Personaggi, NPC, oggetti, luoghi e missioni", type: "Pagina", url: "pages/legami.html", icon: "fa-diagram-project" },
         { title: "Missioni", subtitle: "Registro delle imprese", type: "Pagina", url: "pages/missioni.html", icon: "fa-flag" },
         { title: "Appunti", subtitle: "Note personali e condivise", type: "Pagina", url: "pages/appunti.html", icon: "fa-note-sticky" }
     ];
@@ -2678,6 +2678,22 @@ window.CriptaDiscordAuth = {
 };
 
 // Optional read-only projections fail independently of the underlying wiki.
+// A dossier can be opened before it has appeared in a Chronicle session.
+// Pass only a typed reference. The map resolves it using the current reader's catalog.
+function addRelationshipLink(parent, type, entity) {
+    if (!parent || !entity || entity.hidden || entity.archived || entity.lifecycle?.state === "archived" ||
+        ["draft", "archived", "hidden"].includes(entity.status) ||
+        (entity.visibility?.state || entity.visibility) === "dm") return;
+    const managedId = entity.worldId && entity.actorId ? entity.worldId + ":" + entity.actorId : "";
+    const id = managedId || entity.id || entity.legacyCharacterId;
+    if (!id) return;
+    const link = parent.querySelector(":scope > .kc-explore") || document.createElement("a");
+    link.className = "kc-link kc-explore";
+    link.href = resolveSiteUrl("pages/legami.html?focus=" + encodeURIComponent(type + ":" + id));
+    link.innerHTML = '<i class="fa-solid fa-diagram-project" aria-hidden="true"></i> Esplora legami';
+    if (!link.parentElement) parent.append(link);
+}
+
 async function chronicleView(project) {
     const token = readStoredToken();
     const campaign = getCampaignId();
@@ -2697,19 +2713,27 @@ window.CriptaApp = {
         read: () => chronicleView((module, records) => records),
         calendar: definition => chronicleView((module, records) => module.calendarEvents(records, definition, window.CriptaCalendarEngine)),
         dossier(panel, type, entity, editing) {
-            if (!panel || !readStoredToken()) return;
+            if (!panel) return;
+            if (!editing) addRelationshipLink(panel, type, entity);
             return chronicleView((module, records) => module.dossier(panel, records, type, entity, editing));
         },
         history(parent, type, entity) {
-            if (!parent || !readStoredToken()) return;
+            if (!parent) return;
+            addRelationshipLink(parent, type, entity);
+            if (!readStoredToken()) return;
             const target = document.createElement("section");
             target.hidden = true;
             parent.append(target);
             return chronicleView((module, records) => module.mount(target, records, type, entity));
         },
         items(parent) {
-            if (!parent || !readStoredToken()) return;
+            if (!parent) return;
             const targets = parent.querySelectorAll("[data-chronicle-item]");
+            for (const target of targets) {
+                if (!target.closest(".item-card--dm-hidden, .item-card--archived")) {
+                    addRelationshipLink(target.parentElement, "item", { id: target.dataset.chronicleItem });
+                }
+            }
             return chronicleView((module, records) => targets.forEach(target => module.mount(target, records, "item", {
                 id: target.dataset.chronicleItem, name: target.dataset.chronicleName
             })));

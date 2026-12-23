@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Crimson+Text:ital,wght@0,400;0,600;1,400&amp;family=Montserrat:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="stylesheet" href="../assets/css/abyssal.css?v=20261219-chronicle">
+  <link rel="stylesheet" href="../assets/css/abyssal.css?v=20261223-relazioni">
   <link rel="stylesheet" href="../assets/css/components/page-layout.css?v=20261212-gallery" data-page-style>
   <link rel="stylesheet" href="../assets/css/components/wiki-interface.css?v=20261212-wiki" data-page-style>
-  <link rel="stylesheet" href="../assets/css/pages/legami.css?v=20261221-legami" data-page-style>
+  <link rel="stylesheet" href="../assets/css/pages/legami.css?v=20261223-relazioni" data-page-style>
 </head>
 <body class="site-layout page-legami">
   <nav class="sidebar" id="sidebar-container"></nav>
@@ -25,15 +25,15 @@
         </div>
       </header>
 
-      <div class="lm-state" id="lm-state" role="status">Leggo le sessioni pubblicate…</div>
+      <div class="lm-state" id="lm-state" role="status">Carico i legami della campagna…</div>
       <button id="lm-retry" type="button" hidden>Riprova</button>
       <div id="lm-content" hidden>
         <div class="lm-toolbar">
           <div class="lm-search">
             <label>
               <span data-icon="search"></span>
-              <input id="lm-query" type="search" aria-label="Cerca nella mappa e nei resoconti" aria-controls="lm-results"
-                placeholder="Cerca nel diario…" autocomplete="off">
+              <input id="lm-query" type="search" aria-label="Cerca personaggi, NPC, oggetti, luoghi e missioni" aria-controls="lm-results"
+                placeholder="Cerca un nome, un luogo o una missione…" autocomplete="off">
             </label>
             <div class="lm-index" id="lm-index" hidden>
               <div class="lm-index-head">
@@ -44,7 +44,7 @@
             </div>
           </div>
           <button type="button" id="lm-browse" data-do="browse" aria-controls="lm-index" aria-expanded="false"><span data-icon="list"></span> Indice</button>
-          <button type="button" data-do="refresh" title="Aggiorna dal diario" aria-label="Aggiorna dal diario" data-icon="refresh"></button>
+          <button type="button" data-do="refresh" title="Aggiorna i legami" aria-label="Aggiorna i legami" data-icon="refresh"></button>
         </div>
 
         <div class="lm-workspace">
@@ -52,7 +52,7 @@
             <div class="lm-sky">
               <div class="lm-nav">
                 <button type="button" data-do="back" aria-label="Nodo precedente" title="Nodo precedente" data-icon="back" disabled></button>
-                <button type="button" data-do="home" aria-label="Torna alla sessione più recente del periodo" title="Torna alla sessione più recente del periodo" data-icon="home"></button>
+                <button type="button" data-do="home" aria-label="Torna al centro del periodo" title="Torna al centro del periodo" data-icon="home"></button>
               </div>
               <div class="lm-zoom">
                 <button type="button" data-do="out" aria-label="Riduci" title="Riduci" data-icon="minus"></button>
@@ -63,10 +63,6 @@
                 <div id="lm-stage"></div>
               </div>
               <div class="lm-foot">
-                <div class="lm-legend">
-                  <span title="Collegamento inserito nel diario">Dal diario</span>
-                  <span title="Citazioni nello stesso passaggio, senza implicare un rapporto fra le persone">Stesso passaggio</span>
-                </div>
                 <div class="lm-pager" id="lm-pager">
                   <button type="button" data-do="prev" aria-label="Legami precedenti" data-icon="left"></button>
                   <span id="lm-range" aria-live="polite"></span>
@@ -74,6 +70,7 @@
                 </div>
               </div>
             </div>
+            <div id="lm-source" aria-live="polite" hidden></div>
             <div class="lm-time">
               <label>Fino a <select id="lm-until" aria-label="Mostra le conoscenze fino a questa sessione"></select></label>
               <div>
@@ -86,18 +83,19 @@
           <section class="lm-reader" aria-labelledby="lm-title">
             <div id="lm-identity" aria-live="polite"></div>
             <div id="lm-tabs" role="group" aria-label="Dettagli del nodo">
-              <button type="button" data-do="passages" aria-pressed="true">Passaggi</button>
-              <button type="button" data-do="links" aria-pressed="false">Legami</button>
+              <button type="button" data-do="links" aria-pressed="true">Legami</button>
+              <button type="button" data-do="history" aria-pressed="false">Storico</button>
+              <button type="button" data-do="passages" aria-pressed="false">Passaggi</button>
             </div>
             <div id="lm-details" tabindex="0" role="region" aria-label="Dettagli e fonti"></div>
           </section>
         </div>
-        <p class="lm-help">Scegli un nodo per seguirne i legami. Le linee tratteggiate indicano citazioni nello stesso passaggio. I nomi riconosciuti nel testo possono essere imprecisi.</p>
+        <p class="lm-help">Scegli un ritratto per seguirne i legami o un verbo per leggere la fonte. La linea tratteggiata indica una testimonianza da verificare.</p>
       </div>
     </div>
   </main>
-  <script src="../assets/js/layout.js?v=20261221-legami"></script>
-  <script src="../assets/js/shared/session-service.js?v=20261221-legami"></script>
-  <script src="../assets/js/pages/legami.js?v=20261221-legami"></script>
+  <script src="../assets/js/layout.js?v=20261223-relazioni"></script>
+  <script src="../assets/js/shared/session-service.js?v=20261223-relazioni"></script>
+  <script src="../assets/js/pages/legami.js?v=20261223-relazioni"></script>
 </body>
 </html>

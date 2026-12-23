@@ -104,6 +104,30 @@ const outcomes = await Promise.all([record, rival].map(async value => {
   return response.status;
 }));
 assert.deepEqual(outcomes.sort(), [200, 409]);
+// A map change is part of the same revision, ACL and rollback as the scene.
+const relation = {
+  id: "mira-chiave", from: "npc:mira", to: "item:story-chiave", verb: "possiede", ref: "s01",
+  status: "active", basis: "fact", priority: 3, note: "Mira apre il cancello.", damage: 5
+};
+const mapped = { ...record, id: "chronicle-0123456789abcdef01234568", relationships: {
+  focus: "npc:mira", entities: [{ type: "item", id: "story-chiave", name: "Chiave", dmNotes: "privato" }], changes: [relation]
+} };
+for (const fields of [{ ref: "s03" }, { to: "npc:mira" }, { to: "npc:manca" }, { status: "hidden" },
+  { priority: 5 }, { basis: "hypothesis" }, { campaignId: "mago-folle" }]) {
+  await publish({ ...mapped, relationships: { ...mapped.relationships, changes: [{ ...relation, ...fields }] } }, 0, 400);
+}
+await publish({ ...mapped, relationships: { ...mapped.relationships, changes: [relation, relation] } }, 0, 400);
+await publish(mapped, 0, 201);
+const readMap = async () => (await call(route, player)).data.find(row => row.id === mapped.id);
+assert.equal((await readMap()).relationships.changes[0].verb, "possiede");
+assert.doesNotMatch(JSON.stringify((await readMap()).relationships), /damage|privato|dmNotes/);
+assert.equal((await publish({ ...mapped, relationships: undefined }, 1, 409)).code, "RELATIONSHIPS_REQUIRED");
+await publish({ ...mapped, relationships: { ...mapped.relationships, changes: [{ ...relation, status: "resolved" }] } }, 1);
+assert.equal((await readMap()).relationships.changes[0].status, "resolved");
+await call(route + "/undo", admin, { campaignId, id: mapped.id, expectedRevision: 2 });
+assert.equal((await readMap()).relationships.changes[0].status, "active");
+await call(route + "/undo", admin, { campaignId, id: mapped.id, expectedRevision: 3 });
+assert.equal(await readMap(), undefined);
 if (process.argv.includes("--client")) {
   // Optional cross-project test after installing chronicle/package-lock.json.
   const client = await import("../chronicle/core/wiki.mjs");

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { buildMap, chronological, connections, findNodes } from "../assets/js/shared/session-map.js";
+import { projectCatalog, referenceKey } from "../assets/js/shared/relationship-catalog.js";
+import { buildRelationships, branches, searchRelationships } from "../assets/js/shared/relationships.js";
 
 const campaignId = "cripta-di-sangue";
 let token = "", data = null, records = [], legacy = [];
@@ -131,3 +133,77 @@ assert.ok(get(historical, "Nino Olegna").chapters.size >= 2);
 assert.equal(get(historical, "La torre"), undefined);
 assert.equal(findNodes(historical, "Segreto della locanda").length, 0);
 console.log("Mappa dei legami OK · permessi, riferimenti, cronache, ritiro e diario storico");
+
+// The narrative map keeps passages for context, never for inferring edges.
+const input = {
+  actors: [
+    { id: "w:m", name: "Mira", actorId: "m", worldId: "w", media: { avatar: { path: "media/mira.webp" } },
+      permissions: { canReadProfile: true }, profile: { visibility: { state: "public" }, blocks: ["Riservato"] } },
+    { id: "w:s", name: "Riservato", actorId: "s", worldId: "w",
+      permissions: { canReadProfile: false }, profile: { visibility: { state: "public" } } },
+    { id: "w:c", name: "Fiamma", actorId: "c", worldId: "w", ownerCharacterId: "p", relationshipType: "companion",
+      permissions: { canReadProfile: true }, profile: { visibility: { state: "players" } } }
+  ],
+  players: [{ id: "p", name: "Ga’Run" }, { id: "z", name: "Ali" }],
+  items: [{ id: "key", name: "Chiave", owner: "Ga’Run" }, { id: "hid", name: "Riservato", hidden: true },
+    { id: "other", name: "Riservato", campaignId: "mago-folle" }],
+  locations: [{ id: "room", name: "Sala", parentId: "tower" }, { id: "tower", name: "Torre" }],
+  missions: [
+    { id: "q", title: "Il portale", status: "active", visibility: "players", dmNotes: "Riservato",
+      assigneeRefs: [{ id: "p", type: "player" }, { id: "z", type: "player" }] },
+    ...["dm", "private", "invalid"].map(visibility => ({ id: visibility, title: "Riservato", visibility, status: "active" }))
+  ]
+};
+const directory = projectCatalog(input, campaignId, true);
+assert.doesNotMatch(JSON.stringify(directory), /Riservato/);
+assert.doesNotMatch(JSON.stringify(projectCatalog(input, campaignId, false)), /Il portale|Fiamma/);
+const assignment = buildRelationships([], directory);
+const family = buildRelationships([], projectCatalog({ legacy: [
+  { id: "ada", name: "Ada", relationships: [{ id: "lin", description: "Madre" }, { id: "n", description: "vicino?" }] },
+  { id: "lin", name: "Lin" }, { id: "n", name: "N" }
+] }, campaignId, false));
+assert.equal(family.nodes.get("npc:ada").edges[0].from.name, "Lin");
+assert.equal(family.nodes.get("npc:n").edges.length, 0);
+const quest = assignment.nodes.get("mission:q");
+assert.equal(branches(quest).length, 1);
+assert.equal(branches(quest)[0].members.length, 2);
+assert.equal(assignment.nodes.get("npc:w:c").edges[0].to.key, "player:p");
+assert.equal(assignment.nodes.get("item:key").edges[0].from.key, "player:p");
+assert.equal(assignment.nodes.get("location:room").edges[0].to.name, "Torre");
+assert.equal(referenceKey({ type: "npc", worldId: "w", actorId: "c", ownerCharacterId: "p" }), "npc:w:c");
+const facts = [
+  { id: "mira-key", from: "npc:mira", to: "item:story-key", verb: "custodisce", ref: "s1", status: "active", priority: 3 },
+  { id: "mira-q", from: "npc:mira", to: "mission:q", verb: "dà un indizio su", ref: "s1", status: "temporary", priority: 2 }
+];
+const entry = { ...record, links: [{ type: "npc", id: "mira", name: "Mira", actorId: "m", worldId: "w", aliases: ["La custode"] },
+  { type: "mission", id: "q", name: "Il portale" }], relationships: { focus: "npc:mira",
+    entities: [{ id: "story-key", name: "Chiave della torre", type: "item" }], changes: facts } };
+token = "player";
+data = [];
+records = [entry];
+const firstPeriod = await load();
+const initial = buildRelationships(firstPeriod, directory);
+assert.equal(initial.defaultNode().key, "npc:w:m");
+assert.equal(initial.defaultNode().image, "media/mira.webp");
+assert.equal(initial.defaultNode().edges.length, 2);
+assert.equal(searchRelationships(initial, "La custode").length, 1);
+assert.equal(searchRelationships(initial, "Il portale", "mission").length, 1);
+assert.equal(searchRelationships(initial, "Il gruppo").length, 0);
+assert.equal(initial.nodes.get("mission:q").passages.filter(p=>p.text.includes("domani")).length, 1);
+assert.equal(initial.nodes.get("npc:w:c").edges.length, 1); // co-presence in the scene does not create an edge
+const past = buildRelationships(firstPeriod, directory, { historic: true });
+assert.equal(past.nodes.has("location:tower"), false);
+assert.equal(past.nodes.get("mission:q").edges.length, 1);
+records.push({ ...entry, id: "chronicle-0123456789abcdef01234568", playedOn: "2026-06-02",
+  relationships: { ...entry.relationships, changes: [{ ...facts[0], verb: "consegna", status: "resolved" }] } });
+const later = buildRelationships(await load(), directory);
+assert.equal(later.nodes.get("npc:w:m").edges.length, 0);
+assert.equal(later.nodes.get("npc:w:m").history.length, 3);
+assert.equal(later.nodes.get("npc:w:m").history[0].status, "resolved");
+records.pop();
+assert.equal(buildRelationships(await load(), directory).nodes.get("npc:w:m").edges.length, 2);
+const restrictedDirectory = projectCatalog({ ...input, missions: [] }, campaignId, true);
+assert.ok(!buildRelationships(await load(), restrictedDirectory).nodes.has("mission:q"));
+token = "";
+assert.ok(!buildRelationships(await load(), projectCatalog(input, campaignId, false)).nodes.has("item:story-key"));
+console.log("Legami narrativi OK · provenienza, gruppi, scadenza, storico, omonimi e accesso");

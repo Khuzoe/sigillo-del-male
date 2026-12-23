@@ -18,6 +18,7 @@ workers/main-worker/*
 workers/main-worker/src/*
 !workers/main-worker/src/index.js
 !workers/main-worker/src/chronicle.js
+!workers/main-worker/src/journal-relationships.js
 /chronicle/**/node_modules/
 /chronicle/**/.env*
 /chronicle/media/bin/

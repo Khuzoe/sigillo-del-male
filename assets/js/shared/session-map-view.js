@@ -1,8 +1,6 @@
 export const categories = {
-  session: ["Sessione", "Sessioni"], player: ["Personaggio giocante", "Giocatori"],
-  npc: ["NPC", "NPC"], location: ["Luogo", "Luoghi"], item: ["Oggetto", "Oggetti e bottino"],
-  mission: ["Missione", "Missioni"], event: ["Evento", "Eventi"], topic: ["Indagine", "Indagini"],
-  deadline: ["Scadenza", "Scadenze"], mention: ["Nome nel testo", "Nomi nel testo"]
+  player: ["PG", "Personaggi"], npc: ["NPC", "NPC"], location: ["Luogo", "Luoghi"],
+  item: ["Oggetto", "Oggetti"], mission: ["Missione", "Missioni"]
 };
 
 const paths = {
@@ -42,59 +40,141 @@ function compass(x, y, radius) {
     ${ticks}${points}</g>`;
 }
 
-function line(x, y, dx, dy, linked, index) {
-  const mx = x + dx / 2, my = y + dy / 2;
-  const bend = (index % 2 ? 1 : -1) * .075;
-  return `<g class="lm-thread ${linked ? "is-linked" : ""}">
-    <path d="M${x} ${y} Q${mx - dy * bend} ${my + dx * bend} ${x + dx} ${y + dy}"/>
-    <rect x="-2.5" y="-2.5" width="5" height="5" transform="translate(${mx - dy * bend / 2} ${my + dx * bend / 2}) rotate(45)"/>
+
+const esc = value => window.CriptaApp.utils.escapeHtml(String(value));
+export function avatar(node, lazy = false) {
+  const image = node.image && window.CriptaApp.utils.resolveImageUrl(node.image);
+  const frame = node.frame ? [node.frame.x, node.frame.y, node.frame.zoom].join(",") : "";
+  const img = image && /^(https?:|\.{0,2}\/|data:image\/(?:webp|png|jpeg);base64,|blob:)/i.test(image)
+    ? `<img src="${esc(image)}" alt="" referrerpolicy="no-referrer" ${lazy ? 'loading="lazy"' : ""}
+        data-frame="${esc(frame)}" class="${node.portrait ? "lm-portrait" : ""}">` : "";
+  return `<span class="lm-avatar" aria-hidden="true">${icon(node.type)}${img}</span>`;
+}
+
+function medallion(node, members = []) {
+  const group = members.length > 1;
+  const art = group ? `<span class="lm-bunch">${members.slice(0, 4).map(n => avatar(n)).join("")}</span>` : avatar(node);
+  return `<span class="lm-seal">${art}</span>
+    <span class="lm-name">${group ? "Incaricati" : esc(node.name)}</span>
+    <span class="lm-kind">${group ? members.length + " personaggi" : categories[node.type][0]}</span>`;
+}
+
+// Attach arrows to the actual rims. On a phone the upper lines leave below
+// the names, so they never cross their captions. Reverse the path for incoming facts.
+function connector(a, b, u, v, row, i) {
+  if (!row.outgoing) { [a, b] = [b, a]; [u, v] = [v, u]; }
+  const angle = Math.atan2(b[1] - v[1], b[0] - v[0]) * 180 / Math.PI;
+  return `<g data-line="${i}" class="lm-thread ${row.edge.basis === "report" ? "lm-report" : ""}">
+    <path d="M${a}C${u} ${v} ${b}" fill="none" stroke="currentColor"/>
+    <path d="M0 0 -11 -4.5 -8 0 -11 4.5Z" fill="currentColor" transform="translate(${b}) rotate(${angle})"/>
   </g>`;
 }
 
+function arrange(stage, rows) {
+  const w = stage.clientWidth;
+  if (!w) return;
+  const center = stage.querySelector(".is-center"), small = w < 640;
+  const count = rows.length, solo = count === 1, flat = count <= 2;
+  const r = center.firstElementChild.offsetWidth / 2;
+  const sats = [...stage.querySelectorAll(".lm-peer")], verbs = [...stage.querySelectorAll(".lm-verb")];
+  const s = sats[0]?.firstElementChild.offsetWidth / 2 || 0;
+  const bottom = i => flat ? solo || i === 1 : i > 1;
+  const maxHeight = low => Math.max(0, ...sats.map((el, i) => bottom(i) === low ? el.offsetHeight : 0));
+  const place = (el, x, y) => { el.style.left = x + "px"; el.style.top = y + "px"; };
+  const top = small ? 15 : 30;
+  const upper = top + maxHeight(false) + 40;
+  const cx = w * (!small && solo ? .285 : .5);
+  const cy = !count ? 124 : small ? solo ? r + 36 : upper + r + (flat ? 52 : 18) : flat ? 143 : 184;
+  const base = cy - r + center.offsetHeight;
+  const lower = base + 39, lowY = base + 83 + s;
+  const height = !count ? base + 42 : small ? lowY - s + maxHeight(true) + 20 :
+    flat ? Math.max(300, base + 24) : Math.max(436, 318 - s + maxHeight(true) + 25);
+  stage.style.height = height + "px";
+  place(center, cx, cy - r);
+  let lines = compass(cx, cy, r + 30);
+  rows.forEach((row, i) => {
+    const node = sats[i], label = verbs[i];
+    const side = solo || i % 2 ? 1 : -1;
+    const low = bottom(i), straight = flat || count === 3 && i === 2;
+    const across = flat || count === 3 && i === 1;
+    const x = small ? (straight ? cx : w * (.5 + .27 * side)) : solo ? w * .74 : w * (.5 + .362 * side);
+    const y = small ? (low ? lowY : top + s) : across ? cy : low ? 318 : top + s;
+    place(node, x, y - s);
+    let a, b, u, v, lx, ly;
+    if (small) {
+      const d = low ? 1 : -1;
+      lx = x;
+      ly = low ? lower : upper;
+      if (straight) {
+        const start = low ? base + 5 : cy - r - 12;
+        const end = low ? y - s - 6 : y - s + node.offsetHeight + 5;
+        a = [cx, start]; b = [cx, end];
+        u = [cx, start + d * 14]; v = [cx, end - d * 14];
+        ly = (start + end) / 2;
+      } else {
+        a = [cx + side * (r + 11) * .92, cy + d * (r + 11) * .39];
+        b = [x, low ? y - s - 6 : y - s + node.offsetHeight + 5];
+        u = [x, cy + d * 34]; v = [x, low ? cy + 56 : cy - 33];
+      }
+      label.style.maxWidth = Math.min(175, w * (straight ? .8 : .425)) + "px";
+    } else {
+      const dy = across ? 0 : low ? 1 : -1;
+      a = [cx + side * (r + 12) * (across ? 1 : .86), cy + dy * (r + 12) * .51];
+      b = [x - side * (s + 7) * (across ? 1 : .95), y - dy * (s + 7) * .32];
+      const lift = across ? 0 : low ? -24 : -17;
+      lx = (a[0] + b[0]) / 2;
+      ly = (a[1] + b[1]) / 2 + lift;
+      u = [lx, a[1] + dy * 26 + lift * 4 / 3]; v = [lx, b[1] - dy * 26 + lift * 4 / 3];
+      label.style.maxWidth = Math.min(168, Math.abs(a[0] - b[0]) - 20) + "px";
+    }
+    place(label, lx, ly);
+    lines += connector(a, b, u, v, row, i);
+  });
+  stage.querySelector("svg.lm-lines").innerHTML = lines;
+}
+
 export function createBoard(root, scope) {
-  const esc = window.CriptaApp.utils.escapeHtml;
   const viewport = root.querySelector("#lm-viewport");
   const stage = root.querySelector("#lm-stage");
   const control = action => root.querySelector(`[data-do="${action}"]`);
-  let center, edges, start = 0, pageSize = 8;
+  let center, edges = [], start = 0, selected = "", visible = [];
+  const pageSize = 4;
   let scale = 1, panX = 0, panY = 0, drag;
 
-  function draw() {
-    const w = viewport.clientWidth, h = viewport.clientHeight;
-    if (!center || !w || !h) return;
-    pageSize = w < 430 ? 4 : w < 570 || h < 400 ? 6 : 8;
-    start -= start % pageSize;
-    const visible = edges.slice(start, start + pageSize);
-    const x = w / 2, y = h / 2 - 15;
-    const width = Math.min(164, w * .286);
-    const rx = x - width / 2 - 10, ry = h / 2 - 58;
-    let wires = "", buttons = "";
-    function button(node, cx, cy, primary) {
-      const label = categories[node.type][0] + " · " + node.name;
-      return `<button class="lm-node ${primary ? "is-center" : ""}" type="button" data-type="${node.type}"
-          ${primary ? 'data-do="details"' : 'data-node="' + esc(node.id) + '"'}
-          style="left:${cx}px;top:${cy}px;--lm-width:${width}px" title="${esc(label)}"
-          aria-label="${primary ? "Leggi i dettagli di " : "Esplora "}${esc(label)}">
-          <span class="lm-seal">${icon(node.type)}</span><span class="lm-name">${esc(node.name)}</span></button>`;
-    }
-    for (const [i, edge] of visible.entries()) {
-      const angle = 2 * Math.PI * i / visible.length - (visible.length === 2 ? 0 : Math.PI / 2);
-      const dx = rx * Math.cos(angle), dy = ry * Math.sin(angle);
-      wires += line(x, y, dx, dy, edge.linked, i);
-      buttons += button(edge.target, x + dx, y + dy, false);
-    }
-    stage.innerHTML = `<svg class="lm-lines" aria-hidden="true" width="${w}" height="${h}" fill="none">
-      ${compass(x, y, Math.min(rx, ry) * .84)}${wires}</svg>${button(center, x, y, true)}${buttons}`;
-    const lines = stage.querySelectorAll(".lm-thread");
-    stage.querySelectorAll("[data-node]").forEach((el, i) => {
-      for (const type of ["pointerenter", "focus", "pointerleave", "blur"]) {
-        el.addEventListener(type, () => lines[i].classList.toggle("is-lit", el.matches(":hover, :focus")));
-      }
+  function highlight(id) {
+    selected = id;
+    stage.querySelectorAll(".lm-verb").forEach((el, i) => {
+      const active = selected === el.dataset.edge;
+      el.setAttribute("aria-pressed", String(active));
+      stage.querySelector(`[data-line="${i}"]`)?.classList.toggle("is-lit", active);
     });
+  }
+  function position() {
+    if (!center || !stage.isConnected) return;
+    arrange(stage, visible);
+    highlight(selected);
+  }
+  function draw() {
+    if (!center) return stage.replaceChildren();
+    visible = edges.slice(start, start + pageSize);
+    stage.innerHTML = `<svg class="lm-lines" aria-hidden="true" width="100%" height="100%" fill="none"></svg>
+      <button type="button" class="lm-node is-center" data-type="${center.type}" data-do="details"
+        aria-label="${esc(center.name)} · Vai ai dettagli">${medallion(center)}</button>` +
+      visible.map(({ edge, target, members }) => {
+        const group = members.length > 1;
+        const action = group ? `data-edge="${esc(edge.id)}"` : `data-node="${esc(target.key)}"`;
+        const label = group ? "Mostra gli incaricati" : "Esplora i legami di " + target.name;
+        const relation = group ? "Incaricati della missione" : [edge.from.name, edge.verb, edge.to.name].join(" ");
+        return `<button type="button" class="lm-node lm-peer" data-type="${target.type}" ${action}
+          aria-label="${esc(label)}">${medallion(target, members)}</button>
+          <button type="button" class="lm-verb" data-edge="${esc(edge.id)}" aria-controls="lm-source"
+            aria-label="${esc(relation)} · Mostra la fonte"><span>${esc(group ? "seguono" : edge.verb)}</span></button>`;
+      }).join("");
     root.querySelector("#lm-pager").hidden = edges.length <= pageSize;
     root.querySelector("#lm-range").textContent = (start + 1) + "–" + (start + visible.length) + " / " + edges.length;
     control("prev").disabled = !start;
     control("next").disabled = start + pageSize >= edges.length;
+    position();
   }
 
   function transform(factor) {
@@ -133,14 +213,19 @@ export function createBoard(root, scope) {
       draw();
     });
   }
-  const observer = new ResizeObserver(() => { transform(1); draw(); });
+  const observer = new ResizeObserver(() => { transform(1); position(); });
   observer.observe(viewport);
+  document.fonts?.ready.then(position);
   scope.signal.addEventListener("abort", () => observer.disconnect());
-  return (selected, links) => {
-    center = selected;
-    edges = links;
-    start = 0;
-    transform(1);
-    draw();
+  return {
+    show(node, rows, id) {
+      center = node;
+      edges = rows;
+      selected = id;
+      start = 0;
+      transform(1);
+      draw();
+    },
+    highlight
   };
 }

@@ -109,6 +109,13 @@
 .kc-resume > div { flex: 2 1 24rem; }
 .kc-history article { padding: .75rem 0; border-top: 1px solid var(--campaign-line); }
 .kc-history strong, .kc-history a, .kc-addenda a, a.kc-link { color: var(--campaign-metal); }
+a.kc-explore {
+  display: inline-flex; align-items: center; gap: .55rem; width: fit-content;
+  margin-block: .85rem .3rem; padding: .62rem .85rem; min-height: 42px;
+  border: 1px solid var(--campaign-line); border-radius: 7px;
+  font: 600 .8rem/1.35 var(--font-ui); text-decoration: none;
+}
+a.kc-explore:is(:hover, :focus-visible) { background: var(--campaign-light); }
 .kc-policy small { display: block; padding: .6rem 0; color: var(--campaign-muted); }
 .kc-policy-list { max-height: 20rem; overflow: auto; }
 .kc-policy .kc-policy-list label { display: flex; padding: .55rem; gap: .6rem; align-items: baseline; cursor: pointer; }
