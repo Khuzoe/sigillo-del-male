@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
 import { buildMap, chronological, connections, findNodes } from "../assets/js/shared/session-map.js";
 import { projectCatalog, referenceKey } from "../assets/js/shared/relationship-catalog.js";
 import { buildRelationships, branches, searchRelationships } from "../assets/js/shared/relationships.js";
@@ -217,3 +218,38 @@ assert.equal(former.cards[0].image, "assets/img/players/p.webp");
 assert.equal(buildRelationships([], former).nodes.size, 0);
 const pastPlayer = { ...firstPeriod[0], chronicle: null, participants: [{ id: "p", type: "player", name: "Viandante" }] };
 assert.equal(buildRelationships([pastPlayer], former).nodes.get("player:p").image, former.cards[0].image);
+
+// Keep an already-open SPA tab from pairing an old 96-node renderer with
+// the new, content-sized board after a release.
+const source = path => readFile(new URL("../" + path, import.meta.url), "utf8");
+const html = await source("pages/legami.html");
+const scriptEntry = html.match(/data-page-entry="([^"]+)"/)[1];
+assert.ok(html.includes('src="../assets/js/pages/' + scriptEntry + '"'));
+assert.ok(html.includes('src="../assets/js/shared/page-version.js"'));
+const version = new URLSearchParams(scriptEntry.split("?")[1]).get("v");
+assert.ok(version && html.includes("legami.css?v=" + version));
+for (const path of ["assets/js/pages/legami.js", "assets/js/shared/relationships.js"]) {
+  const refs = [...(await source(path)).matchAll(/(?:session-map(?:-view)?|relationships|relationship-catalog)\.js[^"]*/g)];
+  assert.equal(refs.length, path.endsWith("legami.js") ? 4 : 2);
+  for (const [ref] of refs) assert.ok(ref.endsWith("?v=" + version), ref);
+}
+const js = "https://example.org/wiki/assets/js/";
+let navigated, reloads = 0, currentMain = { dataset: { pageEntry: scriptEntry } };
+const scripts = [{ src: js + "pages/legami.js?v=previous" }];
+runInNewContext(await source("assets/js/shared/page-version.js"), {
+  URL, window: { location: { reload() { reloads++; } } },
+  document: {
+    currentScript: { src: js + "shared/page-version.js" }, scripts,
+    querySelector: () => currentMain,
+    addEventListener(event, callback) { assert.equal(event, "cripta:spa-ready"); navigated = callback; }
+  }
+});
+assert.equal(reloads, 0);
+navigated();
+assert.equal(reloads, 1);
+scripts[0].src = js + "pages/" + scriptEntry;
+navigated();
+currentMain = null;
+navigated();
+assert.equal(reloads, 1);
+console.log("Navigazione Legami OK · aggiornamento tra versioni e rientro dal menu");

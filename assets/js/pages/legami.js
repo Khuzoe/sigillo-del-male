@@ -13,11 +13,11 @@
     const active = () => !scope.signal.aborted && root.isConnected;
     const service = window.CriptaSessions;
     const [model, view, indexApi, directoryApi] = await Promise.all([
-      import("../shared/relationships.js?v=20261223-archivio"), import("../shared/session-map-view.js"),
-      import("../shared/session-map.js"), import("../shared/relationship-catalog.js?v=20261223-archivio")
+      import("../shared/relationships.js?v=20261223-mappa2"), import("../shared/session-map-view.js?v=20261223-mappa2"),
+      import("../shared/session-map.js?v=20261223-mappa2"), import("../shared/relationship-catalog.js?v=20261223-mappa2")
     ]).catch(() => []);
     if (!active()) return;
-    if (!model || !view || !indexApi || !directoryApi || !service) {
+    if (!model?.withJournalRelationships || !view?.avatar || !indexApi?.chronological || !directoryApi?.readCatalog || !service) {
       el("state").textContent = "Impossibile caricare la mappa. Ricarica la pagina.";
       el("retry").hidden = false;
       scope.listen(el("retry"), "click", () => location.reload());

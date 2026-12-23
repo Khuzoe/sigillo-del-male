@@ -1,5 +1,5 @@
-import { buildMap, searchKey } from "./session-map.js";
-import { keyFor, referenceKey } from "./relationship-catalog.js";
+import { buildMap, searchKey } from "./session-map.js?v=20261223-mappa2";
+import { keyFor, referenceKey } from "./relationship-catalog.js?v=20261223-mappa2";
 
 const compare = (a, b) => b.priority - a.priority || b.order - a.order || a.rank - b.rank;
 const visibleTypes = new Set(["player", "npc", "mission", "item", "location"]);
