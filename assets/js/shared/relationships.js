@@ -122,12 +122,17 @@ export function buildRelationships(sessions, catalog, { historic = false } = {})
     if (suggested?.edges.length || (suggested && anchor !== chapters.at(-1)?.anchor)) return suggested;
     return best(rows);
   }
-  return { nodes, resolve, chapters, defaultNode };
+  // Keep the index focused on reviewed sessions. A direct search or a link
+  // from a dossier can still reach other relationships in the current wiki.
+  const all = [...nodes.values()];
+  const indexNodes = all.filter(n => authored.size ? n.chapters.length : n.history.length || n.chapters.length);
+  return { nodes, resolve, chapters, defaultNode, indexNodes: indexNodes.length ? indexNodes : all };
 }
 
 export function searchRelationships(graph, query, type = "") {
   const term = searchKey(query);
-  return [...graph.nodes.values()].filter(n => (!type || n.type === type) && n.search.includes(term))
+  const pool = term ? [...graph.nodes.values()] : graph.indexNodes;
+  return pool.filter(n => (!type || n.type === type) && n.search.includes(term))
     .sort((a,b) => Number(b.search.startsWith(term)) - Number(a.search.startsWith(term)) ||
       b.edges.length - a.edges.length || a.name.localeCompare(b.name, "it"));
 }

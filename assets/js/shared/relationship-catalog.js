@@ -48,7 +48,12 @@ export function projectCatalog(input, campaignId, authenticated) {
   const retired = new Set(list(input.retired).map(ident));
   for (const row of list(input.players)) {
     if (!visible(row) || row.campaignRole === "dm" || row.accountId && row.id === row.accountId) continue;
-    const card = add(row, "player", row.id, row.images?.avatar || row.avatar || row.image, true);
+    // The historical Cripta roster still points at media that have left
+    // the active bucket. The original portraits are part of the wiki.
+    const archived = row.isActive === false && campaignId === "cripta-di-sangue" &&
+      /^[a-z0-9_-]+$/i.test(row.id) && row.images?.portrait === "media/players/" + row.id + ".webp";
+    const card = add(row, "player", row.id, archived ? "assets/img/players/" + row.id + ".webp" :
+      row.images?.avatar || row.avatar || row.image, true);
     if (card && row.isActive === false) card.former = true;
   }
   for (const row of list(input.legacy)) {
@@ -138,7 +143,8 @@ export async function readCatalog(app, campaignId, token) {
   const [actors, missions, players, legacy, items, locations] = await Promise.all([
     get("dossier", "managed-actors?view=search"), get("missioni", "missions"),
     local("players.json"), config?.legacyCharacters === false ? { data: [] } : get("personaggi", "data/characters", "characters.json"),
-    get("oggetti", "data/items", "items.json"), get("luoghi", "data/locations", "locations.json")
+    get("oggetti", "data/items", "items.json"),
+    get("luoghi", "data/locations", config?.hiddenPages?.includes("mappa") ? null : "locations.json")
   ]);
   // Match Missioni's read-only conversion of the old register. An initialized
   // empty register is authoritative and must never resurrect a retired quest.

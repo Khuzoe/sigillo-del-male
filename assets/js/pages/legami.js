@@ -13,8 +13,8 @@
     const active = () => !scope.signal.aborted && root.isConnected;
     const service = window.CriptaSessions;
     const [model, view, indexApi, directoryApi] = await Promise.all([
-      import("../shared/relationships.js"), import("../shared/session-map-view.js"),
-      import("../shared/session-map.js"), import("../shared/relationship-catalog.js")
+      import("../shared/relationships.js?v=20261223-archivio"), import("../shared/session-map-view.js"),
+      import("../shared/session-map.js"), import("../shared/relationship-catalog.js?v=20261223-archivio")
     ]).catch(() => []);
     if (!active()) return;
     if (!model || !view || !indexApi || !directoryApi || !service) {
@@ -137,7 +137,7 @@
       query.value = "";
       showIndex(false);
       el("results").replaceChildren();
-      el("count").textContent = counts(graph.nodes.size, "scheda", "schede") + (length ? " · " + sessionsLabel(length) : "");
+      el("count").textContent = counts(graph.indexNodes.length, "scheda", "schede") + (length ? " · " + sessionsLabel(length) : "");
       root.querySelector(".lm-time").hidden = sessions.length < 2;
       if (length) {
         slider.value = until.value = String(length);

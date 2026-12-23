@@ -187,6 +187,8 @@ assert.equal(initial.defaultNode().key, "npc:w:m");
 assert.equal(initial.defaultNode().image, "media/mira.webp");
 assert.equal(initial.defaultNode().edges.length, 2);
 assert.equal(searchRelationships(initial, "La custode").length, 1);
+assert.ok(!searchRelationships(initial, "").some(n => n.key === "location:tower"));
+assert.equal(searchRelationships(initial, "Torre")[0].key, "location:tower");
 assert.equal(searchRelationships(initial, "Il portale", "mission").length, 1);
 assert.equal(searchRelationships(initial, "Il gruppo").length, 0);
 assert.equal(initial.nodes.get("mission:q").passages.filter(p=>p.text.includes("domani")).length, 1);
@@ -207,3 +209,11 @@ assert.ok(!buildRelationships(await load(), restrictedDirectory).nodes.has("miss
 token = "";
 assert.ok(!buildRelationships(await load(), projectCatalog(input, campaignId, false)).nodes.has("item:story-key"));
 console.log("Legami narrativi OK · provenienza, gruppi, scadenza, storico, omonimi e accesso");
+
+const former = projectCatalog({ players: [
+  { id: "p", name: "Viandante", isActive: false, images: { portrait: "media/players/p.webp" } }
+] }, campaignId, false);
+assert.equal(former.cards[0].image, "assets/img/players/p.webp");
+assert.equal(buildRelationships([], former).nodes.size, 0);
+const pastPlayer = { ...firstPeriod[0], chronicle: null, participants: [{ id: "p", type: "player", name: "Viandante" }] };
+assert.equal(buildRelationships([pastPlayer], former).nodes.get("player:p").image, former.cards[0].image);
