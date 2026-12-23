@@ -1,4 +1,6 @@
 (() => {
+    // Svuotare il messaggio per riattivare l'automazione dalla scheda.
+    const npcAutomationPause = "funzionalità temporaneamente disabilitata";
     let currentDocument = null;
     let currentCanEdit = false;
     let currentCanManageActor = false;
@@ -589,7 +591,7 @@
             decorateDossierCover(root.querySelector(".managed-actor-hero .managed-actor-title"), currentProfile, true);
         }
         mountNpcForms(root, actor);
-        root.querySelector("[data-npc-automations]")?.addEventListener("click", async event => {
+        root.querySelector("[data-npc-automations]:enabled")?.addEventListener("click", async event => {
             const button = event.currentTarget;
             button.disabled = true;
             try {
@@ -2201,8 +2203,13 @@
             : '<button type="button" class="managed-command-primary" data-managed-edit-toggle="edit"><i class="fas fa-pen-to-square"></i><span>Modifica</span></button>';
         const aiToolsAction = window.CriptaNpcAiTools?.toolsFor(actor, {canWriteDossier:currentProfilePermissions.canEdit}).length ? '<button type="button" class="managed-command-secondary" data-managed-ai-tools aria-label="Strumenti AI" aria-haspopup="dialog"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Strumenti AI</span></button>' : '';
         const cardAction = actor.media?.card?.path ? `<button type="button" class="managed-command-secondary" data-managed-image-open="${escapeAttr(resolveMedia(actor.media.card.path))}" data-managed-image-title="Card di ${escapeAttr(actor.name)}"><i class="fas fa-id-card" aria-hidden="true"></i><span>Apri card</span></button>` : "";
-        const npcAction = !editMode && actor.actorType === "npc" && actor.permissions?.isEditor === true
-            ? '<button type="button" class="managed-command-secondary" data-npc-automations aria-haspopup="dialog" title="Automatizza NPC con Astra"><i class="fas fa-wand-sparkles" aria-hidden="true"></i><span>Automatizza NPC con Astra</span></button>' : "";
+        let npcAction = "";
+        if (!editMode && canEdit && actor.actorType === "npc" && actor.permissions?.isEditor === true) {
+            const reason = escapeAttr(npcAutomationPause);
+            const state = reason ? `disabled aria-description="${reason}" title="${reason}"` : 'aria-haspopup="dialog" title="Automatizza NPC con Astra"';
+            npcAction = `<button type="button" class="managed-command-secondary" data-npc-automations ${state}><i class="fas fa-wand-sparkles" aria-hidden="true"></i><span>Automatizza NPC con Astra</span></button>`;
+            if (reason) npcAction = `<span class="managed-paused-action" title="${reason}">${npcAction}</span>`;
+        }
         const actions = cardAction + (canEdit ? npcAction + aiToolsAction + lifecycleAction + editActions : "");
         return `<div class="managed-command-bar"><nav class="managed-section-nav" aria-label="Sezioni della scheda"><div>${links.map(([id, icon, label]) => `<a href="#${id}"><i class="fas ${icon}" aria-hidden="true"></i><span>${escapeHtml(label)}</span></a>`).join("")}</div></nav><div class="managed-command-actions">${syncIndicator}${actions}</div></div>`;
     }
@@ -5453,9 +5460,9 @@
             if (findManagedItemCommand(target)?.status === 'pending') throw new Error('Questa capacità ha modifiche in attesa di Foundry.');
             return openManagedAbilityAiEdit(root, { id: target.itemId, name: target.name });
         }
-        if (action === 'sheet' || action === 'automate') {
+        if (action === 'sheet') {
             if (!window.CriptaNpcSheetAi) throw new Error('Ricarica la pagina per aprire la modifica della scheda.');
-            return window.CriptaNpcSheetAi.open({ actor, token: getToken(), editorAdapters: adapters, onQueued, initialMode: action === 'automate' ? 'automate' : 'general' });
+            return window.CriptaNpcSheetAi.open({ actor, token: getToken(), editorAdapters: adapters, onQueued });
         }
         if (action === 'create-ability' || action === 'suggestions') {
             if (!window.CriptaAbilityGenerator) throw new Error('Ricarica la pagina per aprire il generatore.');

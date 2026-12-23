@@ -9,7 +9,6 @@ DM e admin aprono **Strumenti AI** dalla barra della scheda, in lettura o in mod
 | Aggiungere una singola mossa | Crea abilità | «Morde e avvelena per un round se il bersaglio fallisce un TS Costituzione». |
 | Correggere una mossa | Modifica abilità | «Mantieni il tiro per colpire e i danni, aggiungi un TS Saggezza CD 15». |
 | Preparare statistiche e mosse insieme | Modifica scheda NPC | «Guardiano di GS 5, un attacco e una reazione difensiva. Mantieni i nomi». |
-| Completare tiri ed effetti nelle voci già presenti | Automatizza scheda | Lascia vuoto per esaminare tutta la scheda, poi scegli quali proposte applicare. |
 | Configurare azioni descritte nel testo | Modifica scheda NPC → Converti un testo in abilità giocabili | Incolla le regole o lascia il campo vuoto per usare i testi sincronizzati. |
 | Valutare idee senza applicarle | Suggerisci miglioramenti | Scegli una proposta da sviluppare. |
 

@@ -3,17 +3,16 @@
  const reviewUrl=new URL('npc-ai-review.mjs?v=20261215',document.currentScript.src).href;
  const modelUrl=new URL('npc-sheet-ai-model.mjs?v=20261215-automation',document.currentScript.src).href,editorUrl=new URL('npc-sheet-editor.mjs?v=20261205-legendary-review',document.currentScript.src).href;
  window.CriptaNpcSheetAi={open};
- async function open({actor,token,onQueued,editorAdapters={},initialMode='general'}){
+ async function open({actor,token,onQueued,editorAdapters={}}){
   if(document.querySelector('[data-npc-sheet-ai]'))return;
   const [model,{mountNpcSheetEditor},{renderReview}]=await Promise.all([import(modelUrl),import(editorUrl),import(reviewUrl)]),app=window.CriptaApp,controller=new AbortController(),previousFocus=document.activeElement;
   const dialog=document.createElement('dialog');dialog.className='npc-avatar-generator npc-sheet-ai';dialog.dataset.npcSheetAi='';dialog.setAttribute('aria-labelledby','npc-sheet-ai-title');
   dialog.innerHTML=`<header><div><small>ASSISTENTE NPC</small><h2 id="npc-sheet-ai-title">Modifica scheda NPC</h2><p data-name></p></div><button type="button" data-close aria-label="Chiudi">×</button></header>
    <div class="npc-avatar-generator__body"><p data-status role="status" class="npc-avatar-generator__status" aria-live="polite">Caricamento…</p><p data-visual-reference class="npc-avatar-generator__hint" hidden></p><p data-sync-state class="npc-avatar-generator__hint" hidden>Puoi salvare la bozza anche con Foundry spento. Per inviarla, apri il mondo con Wiki Sync aggiornato: i dati si allineano automaticamente.</p>
-    <details data-request-panel open class="npc-sheet-ai-request-panel"><summary>La richiesta</summary><section class="npc-sheet-ai-request"><label for="npc-sheet-ai-mode">Tipo di richiesta</label><select id="npc-sheet-ai-mode" data-mode><option value="general">Prepara o modifica la scheda</option><option value="automate">Automatizza scheda</option><option value="statblock">Converti un testo in abilità giocabili</option><option value="translate">Traduci mantenendo le regole</option></select>
+    <details data-request-panel open class="npc-sheet-ai-request-panel"><summary>La richiesta</summary><section class="npc-sheet-ai-request"><label for="npc-sheet-ai-mode">Tipo di richiesta</label><select id="npc-sheet-ai-mode" data-mode><option value="general">Prepara o modifica la scheda</option><option value="automate" hidden disabled>Analisi precedente</option><option value="statblock">Converti un testo in abilità giocabili</option><option value="translate">Traduci mantenendo le regole</option></select>
     <div class="npc-ai-audit-hint" data-audit-hint hidden>
-     <strong>Completa le capacità esistenti</strong>
-     Esamina attacchi, tratti, incantesimi e oggetti. Propone i tiri, i danni e gli effetti mancanti. Puoi scegliere le voci da applicare prima dell’invio a Foundry.
-     <small>Statistiche, testi e utilizzi già spesi restano invariati. Il multiattacco resta al DM.</small>
+     <strong>Analisi precedente</strong>
+     Puoi rivedere la proposta esistente e scegliere le voci da applicare. Per una richiesta diversa premi Nuova richiesta.
     </div>
     <label class="npc-avatar-generator__direction" for="npc-sheet-ai-prompt"><span data-prompt-label>Cosa vuoi cambiare?</span><textarea id="npc-sheet-ai-prompt" data-prompt rows="3" maxlength="8000" placeholder="Traduci tutte le abilità in italiano, aggiungi un attacco o modifica le statistiche…"></textarea></label>
     <div class="npc-sheet-ai-examples" aria-label="Esempi di richiesta"><button type="button" data-example="translate">Traduci tutte le capacità</button><button type="button" data-example="rebalance">Ribilancia il mostro</button><button type="button" data-example="ability">Prepara da zero</button></div>
@@ -179,15 +178,17 @@
     job.draft=draft;needsLocalCopy=true;renderedId='';editor=null;renderProposal();controls();if(cacheDraft())status('Bozza aggiornata. Nessuna modifica inviata a Foundry.');
    }catch(error){status(error.message,true);}
   }
+  // Le analisi già preparate si possono leggere e confermare, senza nuove richieste AI.
+  const legacyAudit=()=>el('[data-mode]').value==='automate'||pendingRequest?.mode==='automate'||(!fresh&&job?.draft?.mode==='automate');
   function updateAction(){
-   const audit=el('[data-mode]').value==='automate';
-   el('[data-generate]').textContent=pendingRequest?'Riprova invio':running()?'Generazione in corso…':job?.draft&&!fresh&&job.status!=='accepted'?'Rivedi con AI':audit?'Analizza scheda':'Genera proposta';
+   el('[data-generate]').hidden=legacyAudit();
+   el('[data-generate]').textContent=pendingRequest?'Riprova invio':running()?'Generazione in corso…':job?.draft&&!fresh&&job.status!=='accepted'?'Rivedi con AI':'Genera proposta';
   }
   function controls(){
    visualHint();const valid=changesPreview();
    syncHint.hidden=!canGenerate||!job?.draft||fresh||(canSync&&!waitingForLegendarySync);
    syncHint.textContent=waitingForLegendarySync?model.LEGENDARY_SYNC_HINT:genericSyncHint;
-   el('[data-generate]').disabled=busy||running()||!loaded||!enabled||!canGenerate||job?.status==='confirming';
+   el('[data-generate]').disabled=legacyAudit()||busy||running()||!loaded||!enabled||!canGenerate||job?.status==='confirming';
    updateAction();
    el('[data-confirm]').disabled=busy||running()||fresh||Boolean(pendingRequest)||!canSync||waitingForLegendarySync||!(job?.status==='confirming'||job?.status==='ready'&&valid);
    el('[data-confirm]').textContent=job?.status==='confirming'?'Completa invio':job?.draft?.mode==='automate'?'Applica selezione':'Applica alla scheda';
@@ -205,7 +206,7 @@
    if(fresh)el('[data-json-repair]').hidden=true;
    el('[data-reopen]').disabled=busy;
    el('[data-new]').hidden=!job||fresh||running();el('[data-new]').disabled=busy||job?.status==='confirming';
-   el('[data-prompt]').disabled=busy||running()||Boolean(pendingRequest)||job?.status==='confirming';
+   el('[data-prompt]').disabled=legacyAudit()||busy||running()||Boolean(pendingRequest)||job?.status==='confirming';
    el('[data-mode]').disabled=busy||running()||Boolean(pendingRequest)||Boolean(job?.draft&&!fresh);
    for(const b of dialog.querySelectorAll('[data-example]'))b.disabled=el('[data-prompt]').disabled;
    editor?.setReadOnly(locked(),job?.status==='confirming'?'In attesa di invio':'');
@@ -219,7 +220,7 @@
    el('[data-notes]').hidden=!draft.balance&&!draft.assumptions.length;el('[data-mode]').value=draft.mode;updateMode();el('[data-balance]').textContent=draft.balance;el('[data-assumptions]').replaceChildren(...draft.assumptions.map(text=>{const li=document.createElement('li');li.textContent=text;return li;}));
   }
   const needsPolling=()=>running()||job?.status==='accepted'&&['pending','missing'].includes(delivery?.status)||!canGenerate||!canSync||waitingForLegendarySync;
-  const requestHint=()=>el('[data-mode]').value==='automate'?'Puoi avviare l’analisi anche senza scrivere nulla.':'Scegli il tipo di richiesta e rivedi la proposta prima di confermare.';
+  const requestHint=()=>el('[data-mode]').value==='automate'?'Le analisi precedenti restano consultabili.':'Scegli il tipo di richiesta e rivedi la proposta prima di confermare.';
   function ingest(payload){
    supportsLegendarySync=payload.canSyncLegendaryUse??supportsLegendarySync;
    sharedRuntime=Boolean(payload.sharedRuntime??sharedRuntime);enabled=Boolean(payload.enabled??enabled);canSync=Boolean(payload.canSync??canSync);canGenerate=Boolean(payload.canGenerate??payload.canSync??canGenerate);hasAvatar=Boolean(payload.hasAvatar??hasAvatar);supportsVisualInput=Boolean(payload.supportsVisualInput??supportsVisualInput);loaded=true;delivery=payload.delivery??delivery;const incoming=payload.job;if(incoming&&incoming.format!==model.NPC_SHEET_AI_FORMAT)throw new Error('Questa proposta non appartiene all’editor della scheda.');
@@ -246,7 +247,8 @@
   async function act(action){if(busy)return;busy=true;controls();try{await action();}catch(error){status(error.name==='TimeoutError'?'L’invio è ancora incerto. Riprova invio con la stessa richiesta o riapri la finestra per recuperarne lo stato.':error.message,true);}finally{busy=false;if(!closed)controls();}}
   el('[data-name]').textContent=actor.name;
   el('[data-generate]').addEventListener('click',()=>act(async()=>{
-   const details=el('[data-prompt]').value.trim();if(!details&&!['statblock','automate'].includes(el('[data-mode]').value)&&!pendingRequest)throw new Error('Descrivi cosa vuoi cambiare.');if(!cacheDraft())return;
+   if(legacyAudit())return;
+   const details=el('[data-prompt]').value.trim();if(!details&&el('[data-mode]').value!=='statblock'&&!pendingRequest)throw new Error('Descrivi cosa vuoi cambiare.');if(!cacheDraft())return;
    const body=pendingRequest||{requestId:crypto.randomUUID(),details,mode:el('[data-mode]').value,...(job?.draft&&!fresh&&job.status!=='accepted'?{baseDraft:readDraft(),baseJobId:job.id}:{})};persist(body);
    try{const payload=await api('',body);renderedId='';editor=null;fresh=false;ingest(payload);}
    catch(error){if(error.status>=400&&error.status<500&&error.status!==408)persist(null);throw error;}
@@ -254,7 +256,7 @@
   el('[data-save]').addEventListener('click',()=>act(async()=>{const payload=await api(`/${job.id}/save`,{draft:readDraft()});job=payload.job;serverBase=job.draft.base;forgetLocal();editor.markDraftSaved();status('Bozza salvata. Nessuna modifica inviata a Foundry.');}));
   el('[data-confirm]').addEventListener('click',()=>act(async()=>{try{const payload=await api(`/${job.id}/confirm`,{draft:readDraft(true,false,true)});persist(null);forgetLocal();if(selectionKey)try{sessionStorage.removeItem(selectionKey);}catch{}job={...job,status:'accepted',command:payload.command};delivery={status:'pending'};await onQueued?.(payload.command);renderedId='';editor=null;await load();}catch(error){try{const latest=await api();if(latest.job?.status==='confirming'||latest.job?.status==='accepted'){renderedId='';editor=null;}ingest(latest);}catch{}throw error;}}));
   el('[data-stop]').addEventListener('click',()=>act(async()=>{ingest(await api(`/${job.id}/stop`,{attemptId:job.id}));persist(null);}));
-  el('[data-new]').addEventListener('click',()=>{if(!cacheDraft())return;persist(null);fresh=true;editor=null;renderedId='';el('[data-request-panel]').open=true;el('[data-prompt]').value='';el('[data-mode]').disabled=false;modeDrafts.clear();updateMode();el('[data-review]').hidden=true;status(requestHint());controls();el('[data-prompt]').focus();});
+  el('[data-new]').addEventListener('click',()=>{if(!cacheDraft())return;persist(null);fresh=true;editor=null;renderedId='';el('[data-request-panel]').open=true;el('[data-prompt]').value='';el('[data-mode]').disabled=false;if(el('[data-mode]').value==='automate')el('[data-mode]').value='general';modeDrafts.clear();updateMode();el('[data-review]').hidden=true;status(requestHint());controls();el('[data-prompt]').focus();});
   const examples={translate:['translate','Traduci in italiano i nomi e le descrizioni di tutte le capacità, armi e incantesimi, compresi i testi delle attività e degli effetti. Conserva tutte le regole, i numeri, i dadi e i collegamenti.'],rebalance:['general','Ribilancia il mostro per GS __. Adegua statistiche e capacità in modo coerente e spiega le scelte.'],ability:['general','Prepara le statistiche e le abilità di un guardiano di GS 5. Dagli un attacco e una reazione difensiva. Mantieni il nome e le capacità esistenti.']};
   for(const button of dialog.querySelectorAll('[data-example]'))button.addEventListener('click',()=>{
    const [mode,text]=examples[button.dataset.example], prompt=el('[data-prompt]');
@@ -276,12 +278,12 @@
   function updateMode(){
    const mode=el('[data-mode]').value,statblock=mode==='statblock',audit=mode==='automate',prompt=el('[data-prompt]');
    el('[data-audit-hint]').hidden=!audit;
-   el('#npc-sheet-ai-title').textContent=audit?'Automatizza scheda':'Modifica scheda NPC';
-   el('[data-prompt-label]').textContent=audit?'Indicazioni facoltative':statblock?'Statblock del mostro (facoltativo)':'Cosa vuoi cambiare?';
+   el('#npc-sheet-ai-title').textContent=audit?'Analisi precedente':'Modifica scheda NPC';
+   el('[data-prompt-label]').textContent=audit?'Indicazioni originali':statblock?'Statblock del mostro (facoltativo)':'Cosa vuoi cambiare?';
    selectedMode=mode;examplesVisible();
    prompt.maxLength=statblock?model.STATBLOCK_TEXT_LIMIT:8000;prompt.rows=statblock?7:3;
-   prompt.placeholder=audit?'Lascia vuoto per controllare tutto. Puoi indicare eccezioni, ad esempio “Lascia invariata la reazione Parata”.':statblock?'Incolla il blocco di statistiche. Lascia vuoto per usare le abilità già scritte sulla scheda.':mode==='translate'?'Traduci in italiano nomi e descrizioni delle capacità.':'Prepara un guardiano di GS 5 con un morso e una reazione difensiva. Conserva le capacità esistenti.';
-   el('[data-mode-help]').textContent=(audit?'L’AI usa la scheda sincronizzata e segnala le regole da gestire al tavolo.':statblock?'L’AI legge il testo e configura le abilità. Controlla tiri, costi e clausole manuali in anteprima.':mode==='translate'?'Cambia solo i testi. Numeri, dadi, collegamenti e regole restano invariati.':'Indica ruolo, GS e cosa conservare. L’AI completa statistiche, tiri ed effetti e segnala stime e regole manuali.')+' Confermi tu prima di inviare a Foundry. Ogni generazione usa il budget API.';
+   prompt.placeholder=audit?'Nessuna indicazione':statblock?'Incolla il blocco di statistiche. Lascia vuoto per usare le abilità già scritte sulla scheda.':mode==='translate'?'Traduci in italiano nomi e descrizioni delle capacità.':'Prepara un guardiano di GS 5 con un morso e una reazione difensiva. Conserva le capacità esistenti.';
+   el('[data-mode-help]').textContent=(audit?'Questa analisi non può essere ripetuta.':statblock?'L’AI legge il testo e configura le abilità. Controlla tiri, costi e clausole manuali in anteprima.':mode==='translate'?'Cambia solo i testi. Numeri, dadi, collegamenti e regole restano invariati.':'Indica ruolo, GS e cosa conservare. L’AI completa statistiche, tiri ed effetti e segnala stime e regole manuali.')+' Confermi tu prima di inviare a Foundry. Ogni generazione usa il budget API.';
    visualHint();updateAction();
   }
   el('[data-mode]').addEventListener('change',()=>{
@@ -291,7 +293,7 @@
    if(loaded&&enabled&&canGenerate&&canSync&&(!job||fresh))status(requestHint());
    updateMode();
   });
-  el('[data-abandon]').addEventListener('click',()=>{persist(null);controls();status('Invio locale annullato. Un’eventuale generazione già avviata resta recuperabile riaprendo la finestra.');});
+  el('[data-abandon]').addEventListener('click',()=>{persist(null);if(!job&&el('[data-mode]').value==='automate'){el('[data-mode]').value='general';updateMode();}controls();status('Invio locale annullato. Un’eventuale generazione già avviata resta recuperabile riaprendo la finestra.');});
   function showRecovered(payload){
    forgetLocal();delivery=null;renderedId='';editor=null;ingest(payload);status('Proposta riaperta. Controlla le modifiche prima di applicarle.');
   }
@@ -336,19 +338,9 @@
   }));
   function close(){if(!cacheDraft()&&!window.confirm('La copia locale non è stata salvata. Chiudere comunque?'))return;closed=true;clearTimeout(localTimer);clearTimeout(timer);controller.abort();dialog.close();dialog.remove();previousFocus?.focus();}
   el('[data-close]').addEventListener('click',close);dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
-  if(initialMode==='automate')el('[data-mode]').value='automate';
   if(pendingRequest){el('[data-prompt]').value=pendingRequest.details;el('[data-mode]').value=pendingRequest.mode;updateMode();}
   updateMode();
   await load();
-  if(initialMode==='automate'&&!pendingRequest&&!running()&&job?.status!=='confirming'&&
-     (job?.sheetOptions?.mode!=='automate'||job?.status==='accepted')){
-   if(job){
-    el('[data-new]').click();
-    if(!fresh)return;
-    if(job.draft&&job.status==='ready')status('La proposta precedente resta disponibile finché non generi quella nuova.');
-   }
-   el('[data-mode]').value='automate';updateMode();
-  }
   if(!running()&&(!job?.draft||fresh))el('[data-prompt]').focus();
  }
 })();

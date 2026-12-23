@@ -127,17 +127,19 @@ try {
    if(!body)return response;
    if(url.endsWith('/confirm')){response.job={...response.job,draft:body.draft,status:'accepted'};return {ok:true,command:{id:'queued'}};}
    if(url.endsWith('/save'))return {...response,job:{...response.job,draft:body.draft}};
-   response.job={...ready,id:body.requestId};
-   return response;
+   throw Error('Una vecchia analisi non deve avviare generazioni');
   };
   const openAudit=id=>window.CriptaNpcSheetAi.open({actor:{name:'Karla',worldId:'world',actorId:'auto',foundryActorId:id},token:'test',initialMode:'automate',
     editorAdapters:{descriptionHtml:value=>value||'',descriptionValue:el=>el.innerHTML,resolveMedia:value=>value}});
   await page.evaluate(openAudit,actor._id);
-  assert.equal(await page.$eval('[data-mode]',el=>el.value),'automate');
-  assert.equal(requests.length,count);
-  await page.click('[data-generate]');
+  assert.equal(await page.$eval('[data-mode]',el=>el.value),'general');
+  assert.equal(await page.$eval('[data-mode]',el=>Array.from(el.options).some(o=>o.value==='automate'&&!o.hidden&&!o.disabled)),false);
+  await page.click('[data-close]');
+  response.job=ready;
+  await page.evaluate(openAudit,actor._id);
   await page.waitForFunction(()=>document.querySelectorAll('[data-audit-item]').length===2,{timeout:4000});
-  assert.equal(requests.at(-1).mode,'automate');assert.equal(requests.at(-1).details,'');
+  assert.equal(await page.$eval('[data-generate]',b=>b.hidden&&b.disabled),true);
+  assert.equal(requests.length,count);
   await page.click('[data-audit-all]');
   assert.equal(await page.$eval('[data-confirm]',b=>b.disabled),true);
   await page.click('[data-audit-item="'+newId+'"]');
@@ -152,14 +154,17 @@ try {
   assert.equal(await page.$eval('[data-audit-item="'+newId+'"]',b=>b.checked),true);
   await page.click('[data-confirm]');
   await page.waitForFunction(()=>document.querySelector('[data-confirm]').hidden,{timeout:5000});
-  assert.equal(requests.length,count+3);assert.equal(requests.at(-1).draft.items[0].data.flags['cripta-wiki-sync']?.legendaryUse,undefined);
+  assert.equal(requests.length,count+2);assert.equal(requests.at(-1).draft.items[0].data.flags['cripta-wiki-sync']?.legendaryUse,undefined);
   assert.equal(Object.values(requests.at(-1).draft.items[1].data.system.activities)[0].save.dc.formula,'16');
   await page.click('[data-close]');
   response.job={...ready,id:'empty',draft:compileNpcSheetProposal({...data,operations:[]},base,opts)};
   await page.evaluate(openAudit,actor._id);
   assert.equal(await page.$eval('[data-confirm]',b=>b.hidden),true);
   assert.equal(await page.$eval('[data-review-title]',el=>el.textContent),'Nessuna modifica proposta');
-  assert.equal(requests.length,count+3);
+  await page.click('[data-new]');
+  assert.equal(await page.$eval('[data-mode]',el=>el.value),'general');
+  assert.equal(await page.$eval('[data-generate]',b=>b.hidden||b.disabled),false);
+  assert.equal(requests.length,count+2);
  }
  console.log('Verified whole-sheet selection, reopening, confirmation, empty reviews, the legendary-use editor, statblock dialog, free repair of attack choices, draft saving and live synchronization on the same proposal.');
 } finally { await browser.close(); }

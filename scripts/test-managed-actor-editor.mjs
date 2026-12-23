@@ -38,7 +38,7 @@ const exposed = `
         getDocument() { return currentDocument; },
         baseline(control, value, baseValue = value) { managedFieldBaselines.set(control, { value, baseValue }); },
         collectManagedEntityPatches, collectManagedActorPatches, acceptManagedFieldPatches,
-        postManagedActorCommand, scheduleManagedCommandRefresh, renderManagedAbilityRules,
+        postManagedActorCommand, scheduleManagedCommandRefresh, renderManagedAbilityRules, renderManagedCommandBar,
         renderManagedActivitiesGuide, renderManagedActivityPreview, renderCoreStats, saveManagedActorPage, managedDossierAsideWidth, resolveMedia,
         enqueueManagedItemUpdate, enqueueManagedEffectUpdate, saveManagedActorPresentation,
         hasManagedUnsavedChanges, refreshManagedCommandState,
@@ -50,6 +50,21 @@ vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `${exposed}\n})();`), sandbox
 const editor = sandbox.editor;
 const actor = { worldId: "world", actorId: "npc", revision: 1, name: "Plexus", media: {}, visibility: { state: "dm" }, definition: { abilities: { str: { value: 20 } }, attributes: { ac: { calc: "natural", flat: 18 }, hp: { max: 100 } }, items: [] }, sync: { commands: [] } };
 latest = copy(actor);
+{
+    const bar = (editMode, isEditor = true, actorType = "npc") => editor.renderManagedCommandBar({
+        identityEntries: [], variants: [], effects: [], attackEntries: [], spellEntries: [], inventoryEntries: [],
+        editMode, canEdit: isEditor, canManageActor: isEditor,
+        actor: { ...actor, actorType, permissions: { isEditor }, definition: { editor: { automation: { composition: 1 } } } }
+    });
+    const view = bar(false);
+    check(/<button[^>]*data-npc-automations[^>]*disabled[^>]*>.*Automatizza NPC con Astra/.test(view), "Pulsante NPC visibile e sospeso");
+    check(view.includes('title="funzionalità temporaneamente disabilitata"'), "Messaggio di sospensione");
+    check(!bar(false, false).includes("data-npc-automations"), "Nessun accesso NPC al lettore");
+    check(!bar(false, true, "character").includes("data-npc-automations"), "Nessun accesso NPC sul PG");
+    const editing = bar(true);
+    check(!editing.includes("data-npc-automations") && editing.includes("data-khuzoe-rules"), "Editor manuale ancora disponibile in modifica");
+    check(editing.includes("data-managed-save") && editing.includes('data-managed-edit-toggle="view"'), "Salva e chiudi restano disponibili");
+}
 editor.setDocument(copy(actor), true);
 function field(kind, path, type, value, base = value) {
     const control = { dataset: {}, value: typeof value === "object" ? JSON.stringify(value) : String(value ?? ""), checked: value === true, reportValidity: () => true };

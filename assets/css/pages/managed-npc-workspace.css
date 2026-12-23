@@ -93,6 +93,9 @@
 .is-npc .managed-command-primary { background: #d9bd77; color: #211c13; border-color: #d9bd77; }
 .is-npc .managed-command-primary:hover { background: #ecd49b; }
 .is-npc .managed-command-secondary { background: transparent; border-color: var(--npc-line); color: #d3cabe; }
+/* Il contenitore riceve l'hover anche nei browser che ignorano i pulsanti disabilitati. */
+.is-npc .managed-paused-action { display: inline-flex; cursor: not-allowed; }
+.is-npc .managed-paused-action > button:disabled { pointer-events: none; opacity: .6; transform: none; }
 .is-npc .managed-sync-indicator { padding: 6px 8px; min-height: 38px; max-width: 215px; border: 0; border-radius: 8px; background: transparent; }
 .is-npc .managed-sync-indicator strong { font-size: .68rem; }
 .is-npc .managed-sync-indicator small { font-size: .62rem; }

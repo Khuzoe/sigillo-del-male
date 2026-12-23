@@ -26,11 +26,9 @@ L’immagine viene letta esclusivamente da R2 nella campagna corrente, con limit
 
 Senza un avatar disponibile la richiesta continua con dati e testi. La finestra indica se la richiesta include il riferimento visivo e distingue le vecchie proposte generate senza immagine. La capacità `nativeSheetVisualInput: 1` impedisce di inviare nuovi lavori a un coordinatore precedente che ignorerebbe l’avatar. Occorre pubblicare Worker e frontend aggiornati; questa modifica non richiede aggiornamenti a Foundry né riscritture dei JSON NPC.
 
-## Automatizza una scheda esistente
+## Proposte già salvate
 
-Dalla barra di un NPC scegli **Strumenti AI → Automatizza scheda**. Puoi lasciare vuote le indicazioni e premere **Analizza scheda**, oppure specificare un’eccezione come «Lascia invariata Parata». L’analisi usa il budget AI e la scheda sincronizzata, senza inviare il ritratto.
-
-L’assistente esamina tratti, azioni, incantesimi, armi, equipaggiamento, consumabili e strumenti. Propone i tiri, i danni, gli effetti e i blocchi Khuzoe mancanti, nei limiti del supporto del mondo. Le stime vanno controllate prima dell’invio. Le regole narrative e le decisioni manuali rimangono nel testo. Il DM decide la sequenza del multiattacco.
+La voce **Automatizza scheda** è stata rimossa dagli Strumenti AI. Le analisi già preparate si possono ancora leggere da **Modifica scheda NPC**, salvare e confermare. Non è possibile avviare o ripetere l’analisi da questa finestra.
 
 - Apri una voce per leggere cosa farà in Foundry. Le proposte sono inizialmente selezionate. Puoi deselezionarle singolarmente o tutte insieme.
 - **Salva bozza** mantiene l’intera proposta. Le spunte restano nella scheda del browser per quella proposta. Una nuova generazione va controllata di nuovo.

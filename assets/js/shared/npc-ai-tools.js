@@ -18,7 +18,6 @@
         ] },
         { id: 'sheet', name: 'Scheda NPC', tools: [
             { id: 'sheet', name: 'Modifica scheda NPC', icon: 'fa-scroll', description: 'Prepara o ribilancia l’intero NPC, oppure converti un blocco di statistiche.' },
-            { id: 'automate', name: 'Automatizza scheda', icon: 'fa-wand-magic-sparkles', description: 'Controlla le abilità, gli incantesimi e gli oggetti già presenti. Scegli quali automazioni aggiungere.' },
             { id: 'suggestions', name: 'Suggerisci miglioramenti', icon: 'fa-lightbulb', description: 'Valuta idee dalla scheda e dal ritratto. Scegli tu se svilupparne una.' }
         ] },
         { id: 'loot', name: 'Bottino', tools: [
